@@ -12,8 +12,15 @@ Future<void> setupLocator() async {
     () => const ConsoleErrorReporter(),
   );
 
+  locator.registerLazySingleton<ConnectivityService>(
+    () => const ConnectivityServiceImpl(),
+  );
+
   locator.registerLazySingleton<ApiClient>(
-    () => ApiClient(tokenProvider: () async => null),
+    () => ApiClient(
+      tokenProvider: () async => null,
+      connectivity: locator<ConnectivityService>(),
+    ),
   );
   locator
     ..registerLazySingleton<HomeService>(

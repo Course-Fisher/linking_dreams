@@ -4,17 +4,25 @@ import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 import '../../config/env/index.dart';
 import '../utils/index.dart';
 import 'api_interceptor.dart';
+import 'connectivity_interceptor.dart';
+import 'connectivity_service.dart';
 import 'failure_mapper.dart';
 
 class ApiClient {
-  ApiClient({Dio? dio, Future<String?> Function()? tokenProvider})
-    : _dio = dio ?? _buildDio(tokenProvider);
+  ApiClient({
+    Dio? dio,
+    Future<String?> Function()? tokenProvider,
+    ConnectivityService? connectivity,
+  }) : _dio = dio ?? _buildDio(tokenProvider, connectivity);
 
   final Dio _dio;
 
   Dio get raw => _dio;
 
-  static Dio _buildDio(Future<String?> Function()? tokenProvider) {
+  static Dio _buildDio(
+    Future<String?> Function()? tokenProvider,
+    ConnectivityService? connectivity,
+  ) {
     final config = AppConfig.instance;
     final dio = Dio(
       BaseOptions(
@@ -25,6 +33,11 @@ class ApiClient {
         responseType: ResponseType.json,
       ),
     );
+    // Connectivity first: an offline request is rejected here and never reaches
+    // auth/logging or the network.
+    if (connectivity != null) {
+      dio.interceptors.add(ConnectivityInterceptor(connectivity));
+    }
     dio.interceptors.add(ApiInterceptor(tokenProvider: tokenProvider));
 
     if (config.enableLogging) {
