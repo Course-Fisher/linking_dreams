@@ -20,6 +20,17 @@ abstract final class AppRouter {
         name: AppRoutes.search,
         builder: (context, state) => const SearchScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.courseDetailPath,
+        name: AppRoutes.courseDetail,
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          if (id == null) {
+            return const _RouteErrorScreen();
+          }
+          return CourseDetailScreen(courseId: id);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainNavigationScreen(navigationShell: navigationShell),

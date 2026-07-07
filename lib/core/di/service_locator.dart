@@ -27,5 +27,8 @@ Future<void> setupLocator() async {
       () => HomeServiceImpl(locator<ApiClient>()),
     )
     ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()))
-    ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()));
+    ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
+    ..registerFactory<CourseDetailCubit>(
+      () => CourseDetailCubit(locator<HomeService>()),
+    );
 }

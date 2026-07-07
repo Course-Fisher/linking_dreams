@@ -7,6 +7,10 @@ abstract interface class HomeService {
   Future<Result<List<CourseModel>>> fetchRecommended();
   Future<Result<List<CourseModel>>> fetchPopular();
 
+  /// `GET /courses/:id` — full course detail, including its published
+  /// sections. Fails with a 404-mapped [Failure] if not found/unpublished.
+  Future<Result<CourseModel>> fetchCourseDetail(int id);
+
   /// `GET /courses` — browse/search published courses.
   Future<Result<List<CourseModel>>> searchCourses({
     String? search,

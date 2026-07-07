@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/feature/index.dart';
 
 import '../../../../config/index.dart';
@@ -66,8 +67,16 @@ class _SearchViewState extends State<_SearchView> {
               return ListView.separated(
                 itemCount: state.results.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) =>
-                    CourseListTile(course: state.results[index]),
+                itemBuilder: (context, index) {
+                  final course = state.results[index];
+                  return CourseListTile(
+                    course: course,
+                    onTap: () => context.pushNamed(
+                      AppRoutes.courseDetail,
+                      pathParameters: {'id': '${course.id}'},
+                    ),
+                  );
+                },
               );
           }
         },

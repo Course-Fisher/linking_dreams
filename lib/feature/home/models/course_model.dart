@@ -1,4 +1,5 @@
 import 'category_model.dart';
+import 'course_section_summary.dart';
 import 'teacher_model.dart';
 
 enum CourseLevel { beginner, intermediate, advanced, unknown }
@@ -39,6 +40,7 @@ class CourseModel {
     this.teacher,
     this.sectionsCount,
     this.avgRating,
+    this.sections,
   });
 
   final int id;
@@ -61,6 +63,9 @@ class CourseModel {
   final TeacherModel? teacher;
   final int? sectionsCount;
   final double? avgRating;
+
+  /// Populated only on `GET /courses/:id` — the course's published sections.
+  final List<CourseSectionSummary>? sections;
 
   /// The price to show front-and-centre: the discounted price when present,
   /// else the base price.
@@ -92,6 +97,9 @@ class CourseModel {
           : null,
       sectionsCount: json['sectionsCount'] as int?,
       avgRating: (json['avgRating'] as num?)?.toDouble(),
+      sections: (json['sections'] as List<dynamic>?)
+          ?.map((e) => CourseSectionSummary.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

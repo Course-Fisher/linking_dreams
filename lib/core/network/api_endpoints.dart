@@ -16,4 +16,6 @@ abstract final class ApiEndpoints {
   // Courses
   static const String courses = '/courses';
   static const String coursesRecommended = '/courses/recommended';
+
+  static String courseDetail(int id) => '$courses/$id';
 }

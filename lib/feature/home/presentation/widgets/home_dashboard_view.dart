@@ -81,8 +81,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               itemCount: data.length,
               separatorBuilder: (_, _) =>
                   const SizedBox(width: AppConstants.spacingMd),
-              itemBuilder: (context, index) =>
-                  CourseCard(course: data[index]),
+              itemBuilder: (context, index) => CourseCard(
+                course: data[index],
+                onTap: () => _openCourseDetail(context, data[index].id),
+              ),
             ),
           ),
           ResultFailure(:final failure) => SectionErrorView(
@@ -116,7 +118,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           Success() => Column(
             children: [
               for (final course in filteredPopular)
-                CourseListTile(course: course),
+                CourseListTile(
+                  course: course,
+                  onTap: () => _openCourseDetail(context, course.id),
+                ),
             ],
           ),
         },
@@ -195,6 +200,13 @@ class _SearchBar extends StatelessWidget {
       ),
     );
   }
+}
+
+void _openCourseDetail(BuildContext context, int courseId) {
+  context.pushNamed(
+    AppRoutes.courseDetail,
+    pathParameters: {'id': '$courseId'},
+  );
 }
 
 class _SectionTitle extends StatelessWidget {
