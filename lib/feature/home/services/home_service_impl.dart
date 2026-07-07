@@ -1,4 +1,5 @@
 import 'package:linking_dreams/core/index.dart';
+import 'package:linking_dreams/demo_data.dart';
 import 'package:linking_dreams/feature/index.dart';
 
 class HomeServiceImpl implements HomeService {
@@ -7,10 +8,16 @@ class HomeServiceImpl implements HomeService {
   final ApiClient _apiClient;
 
   @override
-  Future<Result<List<BannerModel>>> fetchBanners() {
-    return _apiClient.get<List<BannerModel>>(
+  Future<Result<List<BannerModel>>> fetchBanners() async {
+    // TODO: Remove the demo-data fallback once `GET /banners` returns real data.
+    final result = await _apiClient.get<List<BannerModel>>(
       ApiEndpoints.banners,
       parser: (json) => _parseList(json, BannerModel.fromJson),
+    );
+    return result.when(
+      success: (data) =>
+          data.isEmpty ? Result.success(demoBanners) : Result.success(data),
+      failure: (_) => Result.success(demoBanners),
     );
   }
 
