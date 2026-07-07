@@ -11,6 +11,9 @@ abstract final class AppRoutes {
   static const String home = 'home';
   static const String homePath = '/home';
 
+  static const String search = 'search';
+  static const String searchPath = '/search';
+
   static const String myLearning = 'my-learning';
   static const String myLearningPath = '/my-learning';
 

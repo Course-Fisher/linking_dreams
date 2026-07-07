@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -168,7 +169,7 @@ class _SearchBar extends StatelessWidget {
     final colors = context.colors;
     return InkWell(
       borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-      onTap: () => context.showSnackBar('Search coming soon'),
+      onTap: () => context.pushNamed(AppRoutes.search),
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppConstants.spacingMd,

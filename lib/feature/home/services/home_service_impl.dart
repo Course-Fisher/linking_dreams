@@ -46,6 +46,39 @@ class HomeServiceImpl implements HomeService {
     );
   }
 
+  @override
+  Future<Result<List<CourseModel>>> searchCourses({
+    String? search,
+    int? categoryId,
+    bool? isFeatured,
+    CourseLevel? level,
+    CourseType? type,
+    String? sortBy,
+    double? minPrice,
+    double? maxPrice,
+    double? minRating,
+    int page = 1,
+    int limit = 10,
+  }) {
+    return _apiClient.get<List<CourseModel>>(
+      ApiEndpoints.courses,
+      queryParameters: {
+        'search': ?search,
+        'categoryId': ?categoryId,
+        'isFeatured': ?isFeatured,
+        'level': ?level?.name,
+        'type': ?type?.name,
+        'sortBy': ?sortBy,
+        'minPrice': ?minPrice,
+        'maxPrice': ?maxPrice,
+        'minRating': ?minRating,
+        'page': page,
+        'limit': limit,
+      },
+      parser: (json) => _parseList(json, CourseModel.fromJson),
+    );
+  }
+
   /// Accepts either a plain JSON array (e.g. `/courses/recommended`) or a
   /// paginated `{ data: [...] }` wrapper (e.g. `/courses`, `/banners`).
   List<T> _parseList<T>(

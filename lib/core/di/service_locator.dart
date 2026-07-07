@@ -26,5 +26,6 @@ Future<void> setupLocator() async {
     ..registerLazySingleton<HomeService>(
       () => HomeServiceImpl(locator<ApiClient>()),
     )
-    ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()));
+    ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()))
+    ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()));
 }

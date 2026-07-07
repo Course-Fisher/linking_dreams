@@ -15,6 +15,11 @@ abstract final class AppRouter {
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
     redirect: _redirect,
     routes: <RouteBase>[
+      GoRoute(
+        path: AppRoutes.searchPath,
+        name: AppRoutes.search,
+        builder: (context, state) => const SearchScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainNavigationScreen(navigationShell: navigationShell),

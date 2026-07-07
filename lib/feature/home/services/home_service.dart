@@ -6,4 +6,19 @@ abstract interface class HomeService {
   Future<Result<List<CategoryModel>>> fetchCategories();
   Future<Result<List<CourseModel>>> fetchRecommended();
   Future<Result<List<CourseModel>>> fetchPopular();
+
+  /// `GET /courses` — browse/search published courses.
+  Future<Result<List<CourseModel>>> searchCourses({
+    String? search,
+    int? categoryId,
+    bool? isFeatured,
+    CourseLevel? level,
+    CourseType? type,
+    String? sortBy,
+    double? minPrice,
+    double? maxPrice,
+    double? minRating,
+    int page = 1,
+    int limit = 10,
+  });
 }
