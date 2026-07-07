@@ -170,53 +170,71 @@ class DarkColor {
 class LightColor {
   const LightColor._();
 
-  static const Color primary = Color(0xFF0866FF);
+  // ── Brand ────────────────────────────────────────────────────────────────
+  // Primary: brand pink (#E91E64) used as-is, with a Material 3 tonal family
+  // (container / on-colours / inverse) derived around it for accessible
+  // contrast on buttons, FABs, selection and accents.
+  static const Color primary = Color(0xFFE91E64);
   static const Color onPrimary = Color(0xFFFFFFFF);
-  static const Color primaryContainer = Color(0xFFDBE1FF);
-  static const Color onPrimaryContainer = Color(0xFFFFFFFF);
-  static const Color secondary = Color(0xFF466464);
+  static const Color primaryContainer = Color(0xFFFFD9E2);
+  static const Color onPrimaryContainer = Color(0xFF3E001B);
+
+  // Secondary: black, with neutral container tones so it reads as an emphasis
+  // colour (input focus, labels) rather than a second brand hue.
+  static const Color secondary = Color(0xFF000000);
   static const Color onSecondary = Color(0xFFFFFFFF);
-  static const Color secondaryContainer = Color(0xFFBEDEDE);
-  static const Color onSecondaryContainer = Color(0xFF294647);
+  static const Color secondaryContainer = Color(0xFFE2E2E6);
+  static const Color onSecondaryContainer = Color(0xFF1B1B1F);
+
+  // Tertiary: a restrained warm-neutral accent that harmonises with pink+black.
   static const Color tertiary = Color(0xFF685C4F);
   static const Color onTertiary = Color(0xFFFFFFFF);
-  static const Color tertiaryContainer = Color(0xFFE2D2C1);
-  static const Color onTertiaryContainer = Color(0xFF483E31);
+  static const Color tertiaryContainer = Color(0xFFF0E0CE);
+  static const Color onTertiaryContainer = Color(0xFF221A10);
+
+  // ── Error ────────────────────────────────────────────────────────────────
   static const Color error = Color(0xFFB3261E);
   static const Color onError = Color(0xFFFFFFFF);
   static const Color errorContainer = Color(0xFFFFDAD6);
   static const Color onErrorContainer = Color(0xFF93000C);
-  static const Color background = Color(0xFFFAF8FF);
-  static const Color onBackground = Color(0xFF191B24);
-  static const Color surface = Color(0xFFFAF8FF);
-  static const Color onSurface = Color(0xFF191B24);
-  static const Color surfaceVariant = Color(0xFFDEE2F5);
-  static const Color onSurfaceVariant = Color(0xFF424656);
-  static const Color outline = Color(0xFF727687);
-  static const Color outlineVariant = Color(0xFFECEDFA);
-  static const Color surfaceTint = Color(0xFF0866FF);
+
+  // ── Neutrals ─────────────────────────────────────────────────────────────
+  // True neutral greys (no blue tint) so the pink brand stays the only accent.
+  static const Color background = Color(0xFFFCFCFC);
+  static const Color onBackground = Color(0xFF1B1B1B);
+  static const Color surface = Color(0xFFFCFCFC);
+  static const Color onSurface = Color(0xFF1B1B1B);
+  static const Color surfaceVariant = Color(0xFFE3E3E3);
+  static const Color onSurfaceVariant = Color(0xFF474747);
+  static const Color outline = Color(0xFF7A7A7A);
+  static const Color outlineVariant = Color(0xFFC7C7C7);
+  static const Color surfaceTint = Color(0xFFE91E64);
   static const Color shadow = Color(0xFF000000);
   static const Color scrim = Color(0xFF000000);
-  static const Color inverseSurface = Color(0xFF2E303A);
-  static const Color inverseOnSurface = Color(0xFFEFF0FD);
-  static const Color inversePrimary = Color(0xFFB3C5FF);
-  static const Color primaryFixed = Color(0xFFDBE1FF);
-  static const Color onPrimaryFixed = Color(0xFF00184A);
-  static const Color primaryFixedDim = Color(0xFFB3C5FF);
-  static const Color onPrimaryFixedVariant = Color(0xFF003FA5);
-  static const Color secondaryFixed = Color(0xFFC8E9E9);
-  static const Color onSecondaryFixed = Color(0xFF002020);
-  static const Color secondaryFixedDim = Color(0xFFADCDCD);
-  static const Color onSecondaryFixedVariant = Color(0xFF2E4C4C);
+  static const Color inverseSurface = Color(0xFF303030);
+  static const Color inverseOnSurface = Color(0xFFF1F1F1);
+  static const Color inversePrimary = Color(0xFFFFB1C8);
+
+  // ── Fixed roles ──────────────────────────────────────────────────────────
+  static const Color primaryFixed = Color(0xFFFFD9E2);
+  static const Color onPrimaryFixed = Color(0xFF3E001B);
+  static const Color primaryFixedDim = Color(0xFFFFB1C8);
+  static const Color onPrimaryFixedVariant = Color(0xFF8E0038);
+  static const Color secondaryFixed = Color(0xFFE2E2E6);
+  static const Color onSecondaryFixed = Color(0xFF1B1B1F);
+  static const Color secondaryFixedDim = Color(0xFFC6C6CA);
+  static const Color onSecondaryFixedVariant = Color(0xFF46464A);
   static const Color tertiaryFixed = Color(0xFFF0E0CE);
   static const Color onTertiaryFixed = Color(0xFF221A10);
   static const Color tertiaryFixedDim = Color(0xFFD4C4B3);
   static const Color onTertiaryFixedVariant = Color(0xFF504538);
-  static const Color surfaceDim = Color(0xFFD8D9E6);
-  static const Color surfaceBright = Color(0xFFFAF8FF);
+
+  // ── Surface containers (low → highest elevation tint) ────────────────────
+  static const Color surfaceDim = Color(0xFFDBDBDB);
+  static const Color surfaceBright = Color(0xFFFCFCFC);
   static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color surfaceContainerLow = Color(0xFFF2F3FF);
-  static const Color surfaceContainer = Color(0xFFECEDFA);
-  static const Color surfaceContainerHigh = Color(0xFFE6E7F4);
-  static const Color surfaceContainerHighest = Color(0xFFE1E2EE);
+  static const Color surfaceContainerLow = Color(0xFFF5F5F5);
+  static const Color surfaceContainer = Color(0xFFEFEFEF);
+  static const Color surfaceContainerHigh = Color(0xFFE9E9E9);
+  static const Color surfaceContainerHighest = Color(0xFFE3E3E3);
 }

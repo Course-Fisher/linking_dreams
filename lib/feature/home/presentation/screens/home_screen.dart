@@ -26,6 +26,10 @@ class _HomeView extends StatelessWidget {
       appBar: AppBar(title: const Text('Home')),
       onPullToRefresh: () => context.read<HomeCubit>().loadDashboard(),
       isScreenScrollable: true,
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.showSnackBar('Primary FAB tapped 🎨'),
+        child: const Icon(Icons.palette_outlined),
+      ),
       body: BlocBuilder<HomeCubit, HomeState>(
         builder: (context, state) {
           switch (state.status) {

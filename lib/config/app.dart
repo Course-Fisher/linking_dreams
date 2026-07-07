@@ -22,7 +22,9 @@ class App extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: lightTheme(context),
           darkTheme: darkTheme(context),
-          themeMode: ThemeMode.system,
+          // Force the (pink) light theme for now — the dark palette hasn't been
+          // rebranded yet, so we don't want the OS dark setting to show it.
+          themeMode: ThemeMode.light,
           routerConfig: AppRouter.router,
           builder: (context, child) =>
               DebugToolsHost(child: child ?? const SizedBox.shrink()),

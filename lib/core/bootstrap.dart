@@ -1,10 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'error/index.dart';
-import 'observer/index.dart';
 
 /// Boots the app inside a guarded zone so *every* error is captured in one
 /// place:
@@ -41,12 +39,14 @@ Future<void> bootstrap(
       };
 
       WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
-        reporter.report(error, stack, reason: 'PlatformDispatcher', fatal: true);
+        reporter.report(
+          error,
+          stack,
+          reason: 'PlatformDispatcher',
+          fatal: true,
+        );
         return true;
       };
-
-      Bloc.observer = AppBlocObserver(reporter);
-
       runApp(await builder());
     },
     (error, stack) =>
