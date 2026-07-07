@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
-/// Horizontally-scrolling row of category filter chips. Tapping the already
-/// selected chip clears the filter (handled by the caller via [onSelected]).
+/// Horizontally-scrolling row of premium category filter pills. Tapping the
+/// already selected pill clears the filter (handled by the caller via
+/// [onSelected]).
 class CategoryChipList extends StatelessWidget {
   const CategoryChipList({
     super.key,
@@ -28,12 +29,63 @@ class CategoryChipList extends StatelessWidget {
             const SizedBox(width: AppConstants.spacingSm),
         itemBuilder: (context, index) {
           final category = categories[index];
-          return ChoiceChip(
-            label: Text(category.title),
-            selected: category.id == selectedId,
-            onSelected: (_) => onSelected(category.id),
+          final selected = category.id == selectedId;
+          return _CategoryPill(
+            label: category.title,
+            selected: selected,
+            onTap: () => onSelected(category.id),
           );
         },
+      ),
+    );
+  }
+}
+
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingMd,
+        ),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? colors.primary : colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? colors.primary : colors.outlineVariant,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: colors.primary.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: context.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

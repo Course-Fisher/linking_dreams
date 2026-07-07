@@ -30,7 +30,7 @@ class _HomeView extends StatelessWidget {
           switch (state.status) {
             case HomeStatus.initial:
             case HomeStatus.loading:
-              return const Center(child: CircularProgressIndicator());
+              return const HomeSkeleton();
             case HomeStatus.success:
               return HomeDashboardView(data: state.data!);
           }

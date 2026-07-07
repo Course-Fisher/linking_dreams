@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/feature/wishlist/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -11,9 +12,9 @@ import 'category_chip_list.dart';
 import 'course_card.dart';
 import 'course_list_tile.dart';
 
-/// Udemy-style Home dashboard: a search bar, banner carousel, category filter
-/// chips, a "Recommended for you" rail and a "Popular courses" list — all
-/// sourced from a single [HomeData] load.
+/// Premium Udemy-style Home dashboard: a gradient hero with greeting + search,
+/// a banner carousel, category filter chips, a "Recommended for you" rail and a
+/// "Popular courses" list — all sourced from a single [HomeData] load.
 class HomeDashboardView extends StatefulWidget {
   const HomeDashboardView({super.key, required this.data});
 
@@ -25,6 +26,13 @@ class HomeDashboardView extends StatefulWidget {
 
 class _HomeDashboardViewState extends State<HomeDashboardView> {
   int? _selectedCategoryId;
+
+  void _openCourseDetail(int courseId) {
+    context.pushNamed(
+      AppRoutes.courseDetail,
+      pathParameters: {'id': '$courseId'},
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,9 +49,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
       padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
       children: [
         const SizedBox(height: AppConstants.spacingSm),
-        const _Greeting(),
-        const SizedBox(height: AppConstants.spacingMd),
-        const _SearchBar(),
+        const _HomeHero(),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.banners) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
@@ -70,21 +76,29 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),
-        const _SectionTitle('Recommended for you'),
-        const SizedBox(height: AppConstants.spacingSm),
+        SectionHeader(
+          title: 'Recommended for you',
+          actionLabel: 'See all',
+          onAction: () => context.pushNamed(AppRoutes.search),
+        ),
+        const SizedBox(height: AppConstants.spacingMd),
         switch (data.recommended) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
           Success(:final data) => SizedBox(
-            height: 232,
+            height: 248,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: data.length,
               separatorBuilder: (_, _) =>
                   const SizedBox(width: AppConstants.spacingMd),
-              itemBuilder: (context, index) => CourseCard(
-                course: data[index],
-                onTap: () => _openCourseDetail(context, data[index].id),
-              ),
+              itemBuilder: (context, index) {
+                final course = data[index];
+                return CourseCard(
+                  course: course,
+                  onTap: () => _openCourseDetail(course.id),
+                  overlay: WishlistHeartButton(course: course, size: 18),
+                );
+              },
             ),
           ),
           ResultFailure(:final failure) => SectionErrorView(
@@ -93,10 +107,12 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),
-        _SectionTitle(
-          _selectedCategoryId == null
+        SectionHeader(
+          title: _selectedCategoryId == null
               ? 'Popular courses'
               : 'Courses in this category',
+          actionLabel: 'See all',
+          onAction: () => context.pushNamed(AppRoutes.search),
         ),
         const SizedBox(height: AppConstants.spacingXs),
         switch (data.popular) {
@@ -120,7 +136,12 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               for (final course in filteredPopular)
                 CourseListTile(
                   course: course,
-                  onTap: () => _openCourseDetail(context, course.id),
+                  onTap: () => _openCourseDetail(course.id),
+                  trailing: WishlistHeartButton(
+                    course: course,
+                    size: 20,
+                    filledBackground: false,
+                  ),
                 ),
             ],
           ),
@@ -130,69 +151,118 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
   }
 }
 
-class _Greeting extends StatelessWidget {
-  const _Greeting();
+/// Gradient hero panel: greeting, avatar, a notification bell and the search
+/// entry point — the premium anchor at the top of Home.
+class _HomeHero extends StatelessWidget {
+  const _HomeHero();
+
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingLg),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppConstants.radius + 12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.primary,
+            Color.alphaBlend(
+              Colors.black.withValues(alpha: 0.18),
+              colors.primary,
+            ),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.primary.withValues(alpha: 0.3),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
             children: [
-              Text(
-                'Welcome back',
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: Colors.white.withValues(alpha: 0.22),
+                child: const Icon(Icons.person_rounded, color: Colors.white),
+              ),
+              const SizedBox(width: AppConstants.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _greeting,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                    Text(
+                      'Ready to learn?',
+                      style: context.textTheme.titleMedium?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                'Keep learning',
-                style: context.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+              _BellButton(
+                onTap: () =>
+                    context.showSnackBar('Notifications coming soon'),
               ),
             ],
           ),
-        ),
-        IconButton.filledTonal(
-          onPressed: () => context.showSnackBar('Notifications coming soon'),
-          icon: const Icon(Icons.notifications_outlined),
-        ),
-      ],
+          const SizedBox(height: AppConstants.spacingLg),
+          _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
+        ],
+      ),
     );
   }
 }
 
-class _SearchBar extends StatelessWidget {
-  const _SearchBar();
+class _BellButton extends StatelessWidget {
+  const _BellButton({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-      onTap: () => context.pushNamed(AppRoutes.search),
+    return GestureDetector(
+      onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd,
-          vertical: 14,
-        ),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-          border: Border.all(color: colors.outlineVariant),
+          color: Colors.white.withValues(alpha: 0.2),
+          shape: BoxShape.circle,
         ),
-        child: Row(
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            Icon(Icons.search, color: colors.onSurfaceVariant),
-            const SizedBox(width: AppConstants.spacingSm),
-            Text(
-              'Search courses',
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+            const Icon(Icons.notifications_outlined, color: Colors.white),
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: context.colors.error,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: context.colors.primary, width: 1.5),
+                ),
               ),
             ),
           ],
@@ -202,24 +272,58 @@ class _SearchBar extends StatelessWidget {
   }
 }
 
-void _openCourseDetail(BuildContext context, int courseId) {
-  context.pushNamed(
-    AppRoutes.courseDetail,
-    pathParameters: {'id': '$courseId'},
-  );
-}
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.onTap});
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.title);
-
-  final String title;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: context.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w700,
+    final colors = context.colors;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingMd,
+          vertical: 14,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search_rounded, color: colors.onSurfaceVariant),
+            const SizedBox(width: AppConstants.spacingSm),
+            Expanded(
+              child: Text(
+                'Search courses, topics, teachers',
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: BorderRadius.circular(AppConstants.radius - 2),
+              ),
+              child: Icon(
+                Icons.tune_rounded,
+                size: 18,
+                color: colors.onPrimary,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -4,6 +4,10 @@ import '../../feature/course/cubit/index.dart';
 import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
+import '../../feature/learning/cubit/index.dart';
+import '../../feature/learning/services/index.dart';
+import '../../feature/wishlist/cubit/index.dart';
+import '../../feature/wishlist/services/index.dart';
 import '../error/index.dart';
 import '../network/index.dart';
 
@@ -55,5 +59,24 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<ResourcesCubit>(
       () => ResourcesCubit(locator<CourseService>()),
+    );
+
+  // My Learning
+  locator
+    ..registerLazySingleton<LearningService>(
+      () => LearningServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<MyLearningCubit>(
+      () => MyLearningCubit(locator<LearningService>()),
+    );
+
+  // Wishlist — the cubit is a singleton so its state is shared app-wide
+  // (Home course cards and the Wishlist tab toggle the same source of truth).
+  locator
+    ..registerLazySingleton<WishlistService>(
+      () => WishlistServiceImpl(locator<ApiClient>()),
+    )
+    ..registerLazySingleton<WishlistCubit>(
+      () => WishlistCubit(locator<WishlistService>()),
     );
 }

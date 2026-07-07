@@ -7,10 +7,18 @@ import 'course_meta.dart';
 /// Horizontal row layout used for the vertical "Popular courses" list —
 /// thumbnail on the left, title/teacher/rating/price stacked on the right.
 class CourseListTile extends StatelessWidget {
-  const CourseListTile({super.key, required this.course, this.onTap});
+  const CourseListTile({
+    super.key,
+    required this.course,
+    this.onTap,
+    this.trailing,
+  });
 
   final CourseModel course;
   final VoidCallback? onTap;
+
+  /// Optional widget shown at the trailing edge (e.g. a wishlist heart).
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +84,10 @@ class CourseListTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppConstants.spacingXs),
+              trailing!,
+            ],
           ],
         ),
       ),

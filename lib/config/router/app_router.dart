@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../feature/course/index.dart';
 import '../../feature/home/index.dart';
+import '../../feature/learning/index.dart';
 import '../../feature/navigation/index.dart';
+import '../../feature/wishlist/index.dart';
 import 'app_routes.dart';
 
 abstract final class AppRouter {
@@ -110,10 +112,7 @@ abstract final class AppRouter {
               GoRoute(
                 path: AppRoutes.myLearningPath,
                 name: AppRoutes.myLearning,
-                builder: (context, state) => const ComingSoonScreen(
-                  title: 'My Learning',
-                  icon: Icons.school_outlined,
-                ),
+                builder: (context, state) => const MyLearningScreen(),
               ),
             ],
           ),
@@ -122,10 +121,7 @@ abstract final class AppRouter {
               GoRoute(
                 path: AppRoutes.wishlistPath,
                 name: AppRoutes.wishlist,
-                builder: (context, state) => const ComingSoonScreen(
-                  title: 'Wishlist',
-                  icon: Icons.favorite_border_rounded,
-                ),
+                builder: (context, state) => const WishlistScreen(),
               ),
             ],
           ),

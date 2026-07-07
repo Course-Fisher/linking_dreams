@@ -1,0 +1,176 @@
+// Headless smoke test for the new premium screens (My Learning + Wishlist).
+//
+// Swaps the network-backed services for fakes via the service locator, then
+// builds each screen and asserts it renders its success layout without throwing
+// (provider wiring, layout, premium widgets). Uses timed pumps rather than
+// pumpAndSettle because the shimmer/heart animations never settle.
+//
+// The screens rely on BaseScaffoldWrapper, which needs both a ScreenUtilInit
+// ancestor (for `.w`/`.sp`) and a GoRouter (for `context.canPop()`), so the
+// host wires up a minimal version of each.
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/config/index.dart';
+import 'package:linking_dreams/core/index.dart';
+import 'package:linking_dreams/feature/learning/index.dart';
+import 'package:linking_dreams/feature/wishlist/index.dart';
+
+Map<String, dynamic> _courseJson(int id, String title) => {
+  'id': id,
+  'slug': 'course-$id',
+  'title': title,
+  'description': 'A great course.',
+  'isFree': false,
+  'level': 'beginner',
+  'type': 'online',
+  'isFeatured': true,
+  'price': '1500.00',
+  'discountedPrice': '999.00',
+  'avgRating': 4.6,
+  'teacher': {'id': 't1', 'name': 'Ram Karki'},
+  'category': {'id': 4, 'slug': 'mobile', 'title': 'Mobile'},
+};
+
+class _FakeLearningService implements LearningService {
+  @override
+  Future<Result<List<EnrollmentModel>>> fetchMyLearning({
+    int page = 1,
+    int limit = 20,
+  }) async => Result.success([
+    EnrollmentModel.fromJson({
+      'id': 1,
+      'accessType': 'full',
+      'status': 'active',
+      'progress': 0.45,
+      'course': _courseJson(1, 'Flutter From Scratch'),
+    }),
+    EnrollmentModel.fromJson({
+      'id': 2,
+      'accessType': 'free',
+      'status': 'completed',
+      'progress': 1.0,
+      'course': _courseJson(2, 'Advanced Dart'),
+    }),
+  ]);
+}
+
+class _FakeWishlistService implements WishlistService {
+  @override
+  Future<Result<List<WishlistItemModel>>> fetchWishlist({
+    int page = 1,
+    int limit = 20,
+  }) async => Result.success([
+    WishlistItemModel.fromJson({'id': 10, 'course': _courseJson(3, 'UI/UX')}),
+    WishlistItemModel.fromJson({'id': 11, 'course': _courseJson(4, 'Firebase')}),
+  ]);
+
+  @override
+  Future<Result<WishlistItemModel>> addToWishlist(int courseId) async =>
+      Result.success(
+        WishlistItemModel.fromJson({
+          'id': 99,
+          'course': _courseJson(courseId, 'Added'),
+        }),
+      );
+
+  @override
+  Future<Result<void>> removeFromWishlist(int wishlistId) async =>
+      const Result.success(null);
+}
+
+/// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
+/// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
+/// 800×600 surface scales fonts ~2× and manufactures false overflows.
+void _usePhoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(375, 812);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+}
+
+/// Hosts [child] under ScreenUtilInit + a one-route GoRouter so
+/// BaseScaffoldWrapper's ScreenUtil and go_router lookups resolve.
+Widget _host(Widget child) {
+  final router = GoRouter(
+    routes: [GoRoute(path: '/', builder: (context, state) => child)],
+  );
+  return ScreenUtilInit(
+    designSize: const Size(375, 812),
+    builder: (context, _) =>
+        MaterialApp.router(theme: lightTheme(context), routerConfig: router),
+  );
+}
+
+void main() {
+  setUpAll(() async {
+    AppConfig.init();
+    await setupLocator();
+    locator
+      ..unregister<LearningService>()
+      ..registerLazySingleton<LearningService>(_FakeLearningService.new)
+      ..unregister<WishlistService>()
+      ..registerLazySingleton<WishlistService>(_FakeWishlistService.new);
+  });
+
+  testWidgets('My Learning renders enrollments with progress', (tester) async {
+    _usePhoneViewport(tester);
+    await tester.pumpWidget(_host(const MyLearningScreen()));
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('My Learning'), findsOneWidget);
+    // Appears in both the Continue-learning hero and the enrollment list.
+    expect(find.text('Flutter From Scratch'), findsWidgets);
+    expect(find.text('CONTINUE LEARNING'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Wishlist renders saved courses grid', (tester) async {
+    _usePhoneViewport(tester);
+    final cubit = locator<WishlistCubit>();
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<WishlistCubit>.value(
+          value: cubit..ensureLoaded(),
+          child: const WishlistScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Wishlist'), findsOneWidget);
+    expect(find.text('UI/UX'), findsOneWidget);
+    expect(find.text('2 saved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Wishlist heart toggle removes an item optimistically', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final cubit = locator<WishlistCubit>();
+    await cubit.load();
+    expect(cubit.isWishlisted(3), isTrue);
+
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<WishlistCubit>.value(
+          value: cubit,
+          child: const WishlistScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Tap the heart on the first saved card.
+    await tester.tap(find.byIcon(Icons.favorite_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(cubit.isWishlisted(3), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+}

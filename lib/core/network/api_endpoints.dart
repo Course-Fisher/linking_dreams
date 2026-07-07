@@ -30,4 +30,14 @@ abstract final class ApiEndpoints {
   static String sectionLessons(int sectionId) => '/sections/$sectionId/lessons';
   static String lessonDetail(int sectionId, int lessonId) =>
       '/sections/$sectionId/lessons/$lessonId';
+
+  // Enrollments (My Learning)
+  static const String enrollmentsHistory = '/enrollments/history';
+  static String enrollmentDetail(int id) => '/enrollments/$id';
+  static String enrollmentByCourse(int courseId) =>
+      '/enrollments/course/$courseId';
+
+  // Wishlist
+  static const String wishlists = '/wishlists';
+  static String wishlistItem(int id) => '/wishlists/$id';
 }

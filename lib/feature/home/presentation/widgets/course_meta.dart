@@ -117,27 +117,33 @@ class CoursePriceTag extends StatelessWidget {
     final display = course.displayPrice;
     if (display == null) return const SizedBox.shrink();
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Rs. ${display.toStringAsFixed(0)}',
-          style: context.textTheme.labelLarge?.copyWith(
-            color: colors.onSurface,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        if (course.hasDiscount && course.originalPrice != null) ...[
-          const SizedBox(width: AppConstants.spacingXs),
+    // Scale-down guards against overflow on narrow cards (e.g. the 2-up
+    // wishlist grid) when both the discounted and struck-through prices show.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Text(
-            'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              decoration: TextDecoration.lineThrough,
+            'Rs. ${display.toStringAsFixed(0)}',
+            style: context.textTheme.labelLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          if (course.hasDiscount && course.originalPrice != null) ...[
+            const SizedBox(width: AppConstants.spacingXs),
+            Text(
+              'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
+              style: context.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

@@ -6,10 +6,20 @@ import 'course_meta.dart';
 
 /// Vertical course card used in horizontal rails (e.g. "Recommended for you").
 class CourseCard extends StatelessWidget {
-  const CourseCard({super.key, required this.course, this.onTap});
+  const CourseCard({
+    super.key,
+    required this.course,
+    this.onTap,
+    this.overlay,
+  });
 
   final CourseModel course;
   final VoidCallback? onTap;
+
+  /// Optional widget pinned to the top-right of the thumbnail (e.g. a wishlist
+  /// heart). Kept generic so this widget stays decoupled from the wishlist
+  /// feature.
+  final Widget? overlay;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +46,8 @@ class CourseCard extends StatelessWidget {
                     top: 6,
                     child: CourseLevelBadge(level: course.level),
                   ),
+                  if (overlay != null)
+                    Positioned(right: 6, top: 6, child: overlay!),
                 ],
               ),
             ),

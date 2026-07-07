@@ -13,8 +13,18 @@ class CourseDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<CourseDetailCubit>(
-      create: (_) => locator<CourseDetailCubit>()..load(courseId),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<CourseDetailCubit>(
+          create: (_) => locator<CourseDetailCubit>()..load(courseId),
+        ),
+        // The shared wishlist singleton, so the heart here stays in sync with
+        // Home and the Wishlist tab even though this route sits outside the
+        // bottom-nav shell.
+        BlocProvider<WishlistCubit>.value(
+          value: locator<WishlistCubit>()..ensureLoaded(),
+        ),
+      ],
       child: const _CourseDetailView(),
     );
   }
@@ -27,7 +37,23 @@ class _CourseDetailView extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<CourseDetailCubit>();
     return BaseScaffoldWrapper(
-      appBar: AppBar(),
+      appBar: AppBar(
+        actions: [
+          BlocBuilder<CourseDetailCubit, CourseDetailState>(
+            builder: (context, state) {
+              final course = state.course;
+              if (course == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(right: AppConstants.spacingSm),
+                child: WishlistHeartButton(
+                  course: course,
+                  filledBackground: false,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       isScreenScrollable: true,
       body: BlocBuilder<CourseDetailCubit, CourseDetailState>(
         builder: (context, state) {
