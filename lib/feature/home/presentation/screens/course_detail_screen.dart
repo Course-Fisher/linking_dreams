@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/feature/index.dart';
 
 import '../../../../config/index.dart';
@@ -52,7 +53,6 @@ class _CourseDetailBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final sections = course.sections ?? const <CourseSectionSummary>[];
     return ListView(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
       children: [
@@ -98,30 +98,63 @@ class _CourseDetailBody extends StatelessWidget {
         ),
         const SizedBox(height: AppConstants.spacingSm),
         Text(course.description, style: context.textTheme.bodyMedium),
-        if (sections.isNotEmpty) ...[
-          const SizedBox(height: AppConstants.spacingLg),
-          Text(
-            'Content',
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+        const SizedBox(height: AppConstants.spacingLg),
+        _NavRow(
+          icon: Icons.menu_book_outlined,
+          label: 'Course content',
+          onTap: () => context.pushNamed(
+            AppRoutes.courseSections,
+            pathParameters: {'courseId': '${course.id}'},
           ),
-          const SizedBox(height: AppConstants.spacingSm),
-          for (final (index, section) in sections.indexed)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                radius: 14,
-                backgroundColor: colors.surfaceContainerHigh,
-                child: Text(
-                  '${index + 1}',
-                  style: context.textTheme.labelSmall,
-                ),
-              ),
-              title: Text(section.title),
-            ),
-        ],
+        ),
+        _NavRow(
+          icon: Icons.star_outline_rounded,
+          label: 'Reviews',
+          onTap: () => context.pushNamed(
+            AppRoutes.courseReviews,
+            pathParameters: {'courseId': '${course.id}'},
+          ),
+        ),
+        _NavRow(
+          icon: Icons.campaign_outlined,
+          label: 'Announcements',
+          onTap: () => context.pushNamed(
+            AppRoutes.courseAnnouncements,
+            pathParameters: {'courseId': '${course.id}'},
+          ),
+        ),
+        _NavRow(
+          icon: Icons.folder_outlined,
+          label: 'Resources',
+          onTap: () => context.pushNamed(
+            AppRoutes.courseResources,
+            pathParameters: {'courseId': '${course.id}'},
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: context.colors.onSurfaceVariant),
+      title: Text(label),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
     );
   }
 }

@@ -18,4 +18,16 @@ abstract final class ApiEndpoints {
   static const String coursesRecommended = '/courses/recommended';
 
   static String courseDetail(int id) => '$courses/$id';
+  static String courseSections(int courseId) => '$courses/$courseId/sections';
+  static String courseSectionDetail(int courseId, int sectionId) =>
+      '$courses/$courseId/sections/$sectionId';
+  static String courseReviews(int courseId) => '$courses/$courseId/reviews';
+  static String courseAnnouncements(int courseId) =>
+      '$courses/$courseId/announcements';
+  static String courseResources(int courseId) => '$courses/$courseId/resources';
+
+  // Sections & Lessons
+  static String sectionLessons(int sectionId) => '/sections/$sectionId/lessons';
+  static String lessonDetail(int sectionId, int lessonId) =>
+      '/sections/$sectionId/lessons/$lessonId';
 }

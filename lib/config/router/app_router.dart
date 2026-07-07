@@ -2,6 +2,7 @@ import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../feature/course/index.dart';
 import '../../feature/home/index.dart';
 import '../../feature/navigation/index.dart';
 import 'app_routes.dart';
@@ -29,6 +30,66 @@ abstract final class AppRouter {
             return const _RouteErrorScreen();
           }
           return CourseDetailScreen(courseId: id);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.courseSectionsPath,
+        name: AppRoutes.courseSections,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          return SectionsScreen(courseId: courseId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.sectionDetailPath,
+        name: AppRoutes.sectionDetail,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          final sectionId = int.tryParse(state.pathParameters['sectionId'] ?? '');
+          if (courseId == null || sectionId == null) {
+            return const _RouteErrorScreen();
+          }
+          return SectionDetailScreen(courseId: courseId, sectionId: sectionId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.lessonDetailPath,
+        name: AppRoutes.lessonDetail,
+        builder: (context, state) {
+          final sectionId = int.tryParse(state.pathParameters['sectionId'] ?? '');
+          final lessonId = int.tryParse(state.pathParameters['lessonId'] ?? '');
+          if (sectionId == null || lessonId == null) {
+            return const _RouteErrorScreen();
+          }
+          return LessonDetailScreen(sectionId: sectionId, lessonId: lessonId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.courseReviewsPath,
+        name: AppRoutes.courseReviews,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          return ReviewsScreen(courseId: courseId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.courseAnnouncementsPath,
+        name: AppRoutes.courseAnnouncements,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          return AnnouncementsScreen(courseId: courseId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.courseResourcesPath,
+        name: AppRoutes.courseResources,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          return ResourcesScreen(courseId: courseId);
         },
       ),
       StatefulShellRoute.indexedStack(

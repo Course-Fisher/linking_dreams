@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
 
+import '../../feature/course/cubit/index.dart';
+import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
 import '../error/index.dart';
@@ -30,5 +32,28 @@ Future<void> setupLocator() async {
     ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
     ..registerFactory<CourseDetailCubit>(
       () => CourseDetailCubit(locator<HomeService>()),
+    );
+
+  locator
+    ..registerLazySingleton<CourseService>(
+      () => CourseServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<SectionsCubit>(
+      () => SectionsCubit(locator<CourseService>()),
+    )
+    ..registerFactory<SectionDetailCubit>(
+      () => SectionDetailCubit(locator<CourseService>()),
+    )
+    ..registerFactory<LessonDetailCubit>(
+      () => LessonDetailCubit(locator<CourseService>()),
+    )
+    ..registerFactory<ReviewsCubit>(
+      () => ReviewsCubit(locator<CourseService>()),
+    )
+    ..registerFactory<AnnouncementsCubit>(
+      () => AnnouncementsCubit(locator<CourseService>()),
+    )
+    ..registerFactory<ResourcesCubit>(
+      () => ResourcesCubit(locator<CourseService>()),
     );
 }
