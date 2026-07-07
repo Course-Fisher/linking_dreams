@@ -1,15 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:linking_dreams/feature/home/home_screen.dart';
+import 'config/index.dart';
+import 'core/index.dart';
 
 void main() {
-  runApp(const MyApp());
-}
+  // Runs the app inside a guarded zone: Flutter, platform, async and bloc
+  // errors are all funnelled to the ErrorReporter. See core/bootstrap.dart.
+  bootstrap(() async {
+    // Choose the flavor here (or pass via --dart-define and read it).
+    AppConfig.init(AppFlavor.dev);
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+    await setupLocator();
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(title: 'Flutter Demo', home: HomeScreen());
-  }
+    return const App();
+  });
 }

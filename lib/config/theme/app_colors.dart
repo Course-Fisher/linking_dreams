@@ -1,0 +1,222 @@
+import 'package:flutter/material.dart';
+
+import '../../core/index.dart';
+
+/// Semantic, theme-aware colour accessors. Most getters take a [BuildContext]
+/// and resolve to the light/dark token via `context.isDarkTheme`. Raw tokens
+/// live in [LightColor] / [DarkColor].
+class AppColors {
+  AppColors._();
+
+  static const Color transparentColor = Colors.transparent;
+
+  static const Color lightScaffoldBackgroundColor = Color(0xFFF5FAFB);
+  static const Color darkScaffoldBackgroundColor = Color(0xFF191C1D);
+
+  static const Color uptrendBackgroundColor = Color(0xff49E59F);
+  static const Color downTrendBackgroundColor = Color(0xFFFFB4AB);
+  static const Color lightDownTrendColor = Color(0xFFE54800);
+  static const Color darkDownTrendColor = Color(0xFFFFB4AB);
+  static Color downTrendColor(BuildContext context) =>
+      context.isDarkTheme ? darkDownTrendColor : lightDownTrendColor;
+
+  static const Color lightSuccessColor = Color(0xFF006C45);
+  static const Color darkSuccessColor = Color(0xFF79FFBC);
+  static Color successColor(BuildContext context) =>
+      context.isDarkTheme ? darkSuccessColor : lightSuccessColor;
+
+  static const Color onSuccessColor = Color(0xFFFFFFFF);
+
+  static const Color lightSuccessContainerColor = Color(0xFFBFFFD8);
+  static const Color darkSuccessContainerColor = Color(0xFF005233);
+  static Color successContainerColor(BuildContext context) => context.isDarkTheme
+      ? darkSuccessContainerColor
+      : lightSuccessContainerColor;
+
+  static const Color lightOnSuccessContainerColor = Color(0xFF004329);
+  static const Color darkOnSuccessContainerColor = Color(0xFFACF2C8);
+  static Color onSuccessContainerColor(BuildContext context) =>
+      context.isDarkTheme
+          ? darkOnSuccessContainerColor
+          : lightOnSuccessContainerColor;
+
+  static Color errorContainerFillColorX =
+      AppColors.downTrendBackgroundColor.withValues(alpha: 0.3);
+  static Color successContainerFillColor = const Color(0xFF33D591);
+  static const Color homeBarColor = Color(0xFF49E59F);
+  static const Color grayLabelColor = Color(0xFF64748B);
+
+  static const Color infoColor = Color(0xFF00176B);
+  static const Color oninfoColor = Color(0xFFFFFFFF);
+  static const Color infoContainerColor = Color(0xFFDCE1FF);
+  static const Color pendingColor = Color(0xFF6B2100);
+  static const Color onPendingColor = Color(0xFF6B2100);
+  static const Color pendingContainerColor = Color.fromARGB(255, 62, 42, 34);
+  static const Color onPendingContainerColor = Color(0xFF360F00);
+  static const Color warningColor = Color(0xFF6B5300);
+  static const Color onWarningColor = Color(0xFFFFFFFF);
+  static const Color warningContainerColor = Color(0xFFFFC01E);
+  static const Color onWarningContainerColor = Color(0xFF241A00);
+  static const Color grayColor = Color(0xFFD2D2D2);
+  static const Color lightGrayColor = Color(0xFFD2D2D2);
+  static const Color gray5D6060 = Color(0xFF5D6060);
+
+  static Color primary(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.primary : LightColor.primary;
+  static Color onPrimary(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.onPrimary : LightColor.onPrimary;
+  static Color primaryContainer(BuildContext context) => context.isDarkTheme
+      ? DarkColor.primaryContainer
+      : LightColor.primaryContainer;
+  static Color onPrimaryContainer(BuildContext context) => context.isDarkTheme
+      ? DarkColor.onPrimaryContainer
+      : LightColor.onPrimaryContainer;
+  static Color secondary(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.secondary : LightColor.secondary;
+  static Color onSecondary(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.onSecondary : LightColor.onSecondary;
+  static Color secondaryContainer(BuildContext context) => context.isDarkTheme
+      ? DarkColor.secondaryContainer
+      : LightColor.secondaryContainer;
+  static Color onSecondaryContainer(BuildContext context) => context.isDarkTheme
+      ? DarkColor.onSecondaryContainer
+      : LightColor.onSecondaryContainer;
+  static Color tertiary(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.tertiary : LightColor.tertiary;
+  static Color error(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.error : LightColor.error;
+  static Color onError(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.onError : LightColor.onError;
+  static Color errorContainer(BuildContext context) => context.isDarkTheme
+      ? DarkColor.errorContainer
+      : LightColor.errorContainer;
+  static Color background(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.background : LightColor.background;
+  static Color surface(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.surface : LightColor.surface;
+  static Color onSurface(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.onSurface : LightColor.onSurface;
+  static Color onSurfaceVariant(BuildContext context) => context.isDarkTheme
+      ? DarkColor.onSurfaceVariant
+      : LightColor.onSurfaceVariant;
+  static Color outline(BuildContext context) =>
+      context.isDarkTheme ? DarkColor.outline : LightColor.outline;
+  static Color outlineVariant(BuildContext context) => context.isDarkTheme
+      ? DarkColor.outlineVariant
+      : LightColor.outlineVariant;
+  static Color surfaceContainerLow(BuildContext context) => context.isDarkTheme
+      ? DarkColor.surfaceContainerLow
+      : LightColor.surfaceContainerLow;
+  static Color surfaceContainerHighest(BuildContext context) =>
+      context.isDarkTheme
+          ? DarkColor.surfaceContainerHighest
+          : LightColor.surfaceContainerHighest;
+}
+
+class DarkColor {
+  const DarkColor._();
+
+  static const Color primary = Color(0xFFB3C5FF);
+  static const Color onPrimary = Color(0xFF00184A);
+  static const Color primaryContainer = Color(0xFF003B99);
+  static const Color onPrimaryContainer = Color(0xFFFFFFFF);
+  static const Color secondary = Color(0xFFDEFEFE);
+  static const Color onSecondary = Color(0xFF173536);
+  static const Color secondaryContainer = Color(0xFF004F51);
+  static const Color onSecondaryContainer = Color(0xFF9CF1F2);
+  static const Color tertiary = Color(0xFFFFF3E7);
+  static const Color onTertiary = Color(0xFF382F23);
+  static const Color tertiaryContainer = Color(0xFFD8C8B7);
+  static const Color onTertiaryContainer = Color(0xFF41372B);
+  static const Color error = Color(0xFFF2B8B5);
+  static const Color onError = Color(0xFF690006);
+  static const Color errorContainer = Color(0xFFD0322D);
+  static const Color onErrorContainer = Color(0xFFFFFFFF);
+  static const Color background = Color(0xFF10131C);
+  static const Color onBackground = Color(0xFFE1E2EE);
+  static const Color surface = Color(0xFF10131C);
+  static const Color onSurface = Color(0xFFE1E2EE);
+  static const Color surfaceVariant = Color(0xFF424656);
+  static const Color onSurfaceVariant = Color(0xFFC2C6D8);
+  static const Color outline = Color(0xFF8C90A1);
+  static const Color outlineVariant = Color(0xFF1D1F28);
+  static const Color surfaceTint = Color(0xFFB3C5FF);
+  static const Color shadow = Color(0xFF000000);
+  static const Color scrim = Color(0xFF000000);
+  static const Color inverseSurface = Color(0xFFE1E2EE);
+  static const Color inverseOnSurface = Color(0xFF2E303A);
+  static const Color inversePrimary = Color(0xFF0054D7);
+  static const Color primaryFixed = Color(0xFFDBE1FF);
+  static const Color onPrimaryFixed = Color(0xFF00184A);
+  static const Color primaryFixedDim = Color(0xFFB3C5FF);
+  static const Color onPrimaryFixedVariant = Color(0xFF003FA5);
+  static const Color secondaryFixed = Color(0xFFC8E9E9);
+  static const Color onSecondaryFixed = Color(0xFF002020);
+  static const Color secondaryFixedDim = Color(0xFFADCDCD);
+  static const Color onSecondaryFixedVariant = Color(0xFF2E4C4C);
+  static const Color tertiaryFixed = Color(0xFFF0E0CE);
+  static const Color onTertiaryFixed = Color(0xFF221A10);
+  static const Color tertiaryFixedDim = Color(0xFFD4C4B3);
+  static const Color onTertiaryFixedVariant = Color(0xFF504538);
+  static const Color surfaceDim = Color(0xFF10131C);
+  static const Color surfaceBright = Color(0xFF363942);
+  static const Color surfaceContainerLowest = Color(0xFF0B0E16);
+  static const Color surfaceContainerLow = Color(0xFF191B24);
+  static const Color surfaceContainer = Color(0xFF1D1F28);
+  static const Color surfaceContainerHigh = Color(0xFF272A33);
+  static const Color surfaceContainerHighest = Color(0xFF32343E);
+}
+
+class LightColor {
+  const LightColor._();
+
+  static const Color primary = Color(0xFF0866FF);
+  static const Color onPrimary = Color(0xFFFFFFFF);
+  static const Color primaryContainer = Color(0xFFDBE1FF);
+  static const Color onPrimaryContainer = Color(0xFFFFFFFF);
+  static const Color secondary = Color(0xFF466464);
+  static const Color onSecondary = Color(0xFFFFFFFF);
+  static const Color secondaryContainer = Color(0xFFBEDEDE);
+  static const Color onSecondaryContainer = Color(0xFF294647);
+  static const Color tertiary = Color(0xFF685C4F);
+  static const Color onTertiary = Color(0xFFFFFFFF);
+  static const Color tertiaryContainer = Color(0xFFE2D2C1);
+  static const Color onTertiaryContainer = Color(0xFF483E31);
+  static const Color error = Color(0xFFB3261E);
+  static const Color onError = Color(0xFFFFFFFF);
+  static const Color errorContainer = Color(0xFFFFDAD6);
+  static const Color onErrorContainer = Color(0xFF93000C);
+  static const Color background = Color(0xFFFAF8FF);
+  static const Color onBackground = Color(0xFF191B24);
+  static const Color surface = Color(0xFFFAF8FF);
+  static const Color onSurface = Color(0xFF191B24);
+  static const Color surfaceVariant = Color(0xFFDEE2F5);
+  static const Color onSurfaceVariant = Color(0xFF424656);
+  static const Color outline = Color(0xFF727687);
+  static const Color outlineVariant = Color(0xFFECEDFA);
+  static const Color surfaceTint = Color(0xFF0866FF);
+  static const Color shadow = Color(0xFF000000);
+  static const Color scrim = Color(0xFF000000);
+  static const Color inverseSurface = Color(0xFF2E303A);
+  static const Color inverseOnSurface = Color(0xFFEFF0FD);
+  static const Color inversePrimary = Color(0xFFB3C5FF);
+  static const Color primaryFixed = Color(0xFFDBE1FF);
+  static const Color onPrimaryFixed = Color(0xFF00184A);
+  static const Color primaryFixedDim = Color(0xFFB3C5FF);
+  static const Color onPrimaryFixedVariant = Color(0xFF003FA5);
+  static const Color secondaryFixed = Color(0xFFC8E9E9);
+  static const Color onSecondaryFixed = Color(0xFF002020);
+  static const Color secondaryFixedDim = Color(0xFFADCDCD);
+  static const Color onSecondaryFixedVariant = Color(0xFF2E4C4C);
+  static const Color tertiaryFixed = Color(0xFFF0E0CE);
+  static const Color onTertiaryFixed = Color(0xFF221A10);
+  static const Color tertiaryFixedDim = Color(0xFFD4C4B3);
+  static const Color onTertiaryFixedVariant = Color(0xFF504538);
+  static const Color surfaceDim = Color(0xFFD8D9E6);
+  static const Color surfaceBright = Color(0xFFFAF8FF);
+  static const Color surfaceContainerLowest = Color(0xFFFFFFFF);
+  static const Color surfaceContainerLow = Color(0xFFF2F3FF);
+  static const Color surfaceContainer = Color(0xFFECEDFA);
+  static const Color surfaceContainerHigh = Color(0xFFE6E7F4);
+  static const Color surfaceContainerHighest = Color(0xFFE1E2EE);
+}

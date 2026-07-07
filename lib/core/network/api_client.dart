@@ -1,0 +1,116 @@
+import 'package:dio/dio.dart';
+import 'package:pretty_dio_logger/pretty_dio_logger.dart';
+
+import '../../config/env/index.dart';
+import '../utils/index.dart';
+import 'api_interceptor.dart';
+import 'failure_mapper.dart';
+
+class ApiClient {
+  ApiClient({Dio? dio, Future<String?> Function()? tokenProvider})
+    : _dio = dio ?? _buildDio(tokenProvider);
+
+  final Dio _dio;
+
+  Dio get raw => _dio;
+
+  static Dio _buildDio(Future<String?> Function()? tokenProvider) {
+    final config = AppConfig.instance;
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: config.baseUrl,
+        connectTimeout: config.connectTimeout,
+        receiveTimeout: config.receiveTimeout,
+        contentType: Headers.jsonContentType,
+        responseType: ResponseType.json,
+      ),
+    );
+    dio.interceptors.add(ApiInterceptor(tokenProvider: tokenProvider));
+
+    if (config.enableLogging) {
+      dio.interceptors.add(
+        PrettyDioLogger(
+          requestHeader: true,
+          requestBody: true,
+          responseHeader: false,
+          responseBody: true,
+          error: true,
+          compact: true,
+          maxWidth: 120,
+        ),
+      );
+    }
+    return dio;
+  }
+
+  Future<Result<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) {
+    return _request(
+      () => _dio.get<dynamic>(
+        path,
+        queryParameters: queryParameters,
+        cancelToken: cancelToken,
+      ),
+      parser,
+    );
+  }
+
+  Future<Result<T>> post<T>(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) {
+    return _request(
+      () => _dio.post<dynamic>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+        cancelToken: cancelToken,
+      ),
+      parser,
+    );
+  }
+
+  Future<Result<T>> put<T>(
+    String path, {
+    Object? data,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) {
+    return _request(
+      () => _dio.put<dynamic>(path, data: data, cancelToken: cancelToken),
+      parser,
+    );
+  }
+
+  Future<Result<T>> delete<T>(
+    String path, {
+    Object? data,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) {
+    return _request(
+      () => _dio.delete<dynamic>(path, data: data, cancelToken: cancelToken),
+      parser,
+    );
+  }
+
+  Future<Result<T>> _request<T>(
+    Future<Response<dynamic>> Function() send,
+    T Function(dynamic json) parser,
+  ) async {
+    try {
+      final response = await send();
+      return Result.success(parser(response.data));
+    } catch (e) {
+      // Covers Dio errors, parser/ParseException failures and anything else.
+      return Result.failure(mapErrorToFailure(e));
+    }
+  }
+}
