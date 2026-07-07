@@ -45,4 +45,10 @@ abstract final class AppRoutes {
 
   static const String profile = 'profile';
   static const String profilePath = '/profile';
+
+  static const String editProfile = 'edit-profile';
+  static const String editProfilePath = '/profile/edit';
+
+  static const String preferences = 'preferences';
+  static const String preferencesPath = '/profile/preferences';
 }

@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/config/index.dart';
 import 'package:linking_dreams/core/index.dart';
 import 'package:linking_dreams/feature/learning/index.dart';
+import 'package:linking_dreams/feature/profile/index.dart';
 import 'package:linking_dreams/feature/wishlist/index.dart';
 
 Map<String, dynamic> _courseJson(int id, String title) => {
@@ -81,6 +82,42 @@ class _FakeWishlistService implements WishlistService {
       const Result.success(null);
 }
 
+class _FakeProfileService implements ProfileService {
+  @override
+  Future<Result<StudentModel>> fetchProfile() async => Result.success(
+    StudentModel.fromJson({
+      'id': 'usr_1',
+      'name': 'Asha Sharma',
+      'email': 'asha@example.com',
+      'accountType': 'student',
+      'phoneNumber': '+9779800000000',
+      'bio': 'Learning Flutter',
+    }),
+  );
+
+  @override
+  Future<Result<StudentModel>> updateProfile({
+    String? phoneNumber,
+    String? bio,
+  }) async => Result.success(
+    StudentModel.fromJson({
+      'id': 'usr_1',
+      'name': 'Asha Sharma',
+      'email': 'asha@example.com',
+      'accountType': 'student',
+      'phoneNumber': phoneNumber,
+      'bio': bio,
+    }),
+  );
+
+  @override
+  Future<Result<List<int>>> fetchPreferences() async => Result.success([4]);
+
+  @override
+  Future<Result<List<int>>> updatePreferences(List<int> categoryIds) async =>
+      Result.success(categoryIds);
+}
+
 /// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
 /// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
 /// 800×600 surface scales fonts ~2× and manufactures false overflows.
@@ -111,7 +148,9 @@ void main() {
       ..unregister<LearningService>()
       ..registerLazySingleton<LearningService>(_FakeLearningService.new)
       ..unregister<WishlistService>()
-      ..registerLazySingleton<WishlistService>(_FakeWishlistService.new);
+      ..registerLazySingleton<WishlistService>(_FakeWishlistService.new)
+      ..unregister<ProfileService>()
+      ..registerLazySingleton<ProfileService>(_FakeProfileService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -172,5 +211,43 @@ void main() {
 
     expect(cubit.isWishlisted(3), isFalse);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Profile renders header and settings menu', (tester) async {
+    _usePhoneViewport(tester);
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<WishlistCubit>.value(
+          value: locator<WishlistCubit>(),
+          child: const ProfileScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Asha Sharma'), findsOneWidget);
+    expect(find.text('asha@example.com'), findsOneWidget);
+    // "Edit profile" appears as both the header button and a menu tile.
+    expect(find.text('Edit profile'), findsWidgets);
+    // Higher-up menu items are laid out; "Log out" lives below the ListView
+    // fold and is built lazily, so it isn't asserted here.
+    expect(find.text('Learning preferences'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('ProfileCubit.updateProfile echoes edited bio into state', () async {
+    final cubit = locator<ProfileCubit>();
+    await cubit.load();
+    final failure = await cubit.updateProfile(bio: 'Building apps');
+    expect(failure, isNull);
+    expect(cubit.state.profile?.bio, 'Building apps');
+  });
+
+  test('ProfileCubit.savePreferences stores selected ids', () async {
+    final cubit = locator<ProfileCubit>();
+    final failure = await cubit.savePreferences([1, 4, 7]);
+    expect(failure, isNull);
+    expect(cubit.state.preferences, [1, 4, 7]);
   });
 }

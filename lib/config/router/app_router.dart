@@ -2,10 +2,14 @@ import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../core/index.dart';
 import '../../feature/course/index.dart';
 import '../../feature/home/index.dart';
 import '../../feature/learning/index.dart';
 import '../../feature/navigation/index.dart';
+import '../../feature/profile/index.dart';
 import '../../feature/wishlist/index.dart';
 import 'app_routes.dart';
 
@@ -94,6 +98,24 @@ abstract final class AppRouter {
           return ResourcesScreen(courseId: courseId);
         },
       ),
+      // Profile sub-routes are pushed on top of the shell, so they carry the
+      // shared ProfileCubit themselves to stay in sync with the Profile tab.
+      GoRoute(
+        path: AppRoutes.editProfilePath,
+        name: AppRoutes.editProfile,
+        builder: (context, state) => BlocProvider<ProfileCubit>.value(
+          value: locator<ProfileCubit>()..ensureLoaded(),
+          child: const EditProfileScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.preferencesPath,
+        name: AppRoutes.preferences,
+        builder: (context, state) => BlocProvider<ProfileCubit>.value(
+          value: locator<ProfileCubit>()..ensureLoaded(),
+          child: const PreferencesScreen(),
+        ),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainNavigationScreen(navigationShell: navigationShell),
@@ -130,10 +152,7 @@ abstract final class AppRouter {
               GoRoute(
                 path: AppRoutes.profilePath,
                 name: AppRoutes.profile,
-                builder: (context, state) => const ComingSoonScreen(
-                  title: 'Profile',
-                  icon: Icons.person_outline_rounded,
-                ),
+                builder: (context, state) => const ProfileScreen(),
               ),
             ],
           ),

@@ -9,6 +9,10 @@ abstract final class ApiEndpoints {
   static const String login = '/auth/login';
   static const String refresh = '/auth/refresh';
 
+  // Profile & Preferences
+  static const String studentsMe = '/students/me';
+  static const String studentsMePreferences = '/students/me/preferences';
+
   // Home
   static const String banners = '/banners';
   static const String categories = '/categories';

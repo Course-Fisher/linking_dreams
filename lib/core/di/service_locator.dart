@@ -6,6 +6,8 @@ import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
 import '../../feature/learning/cubit/index.dart';
 import '../../feature/learning/services/index.dart';
+import '../../feature/profile/cubit/index.dart';
+import '../../feature/profile/services/index.dart';
 import '../../feature/wishlist/cubit/index.dart';
 import '../../feature/wishlist/services/index.dart';
 import '../error/index.dart';
@@ -78,5 +80,18 @@ Future<void> setupLocator() async {
     )
     ..registerLazySingleton<WishlistCubit>(
       () => WishlistCubit(locator<WishlistService>()),
+    );
+
+  // Profile — the cubit is a singleton so the Profile tab, Edit Profile and
+  // Preferences screens share and mutate one profile state.
+  locator
+    ..registerLazySingleton<ProfileService>(
+      () => ProfileServiceImpl(locator<ApiClient>()),
+    )
+    ..registerLazySingleton<ProfileCubit>(
+      () => ProfileCubit(locator<ProfileService>()),
+    )
+    ..registerFactory<PreferencesCubit>(
+      () => PreferencesCubit(locator<HomeService>()),
     );
 }
