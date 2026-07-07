@@ -8,20 +8,21 @@ import 'api_interceptor.dart';
 import 'connectivity_interceptor.dart';
 import 'connectivity_service.dart';
 import 'failure_mapper.dart';
+import 'token_storage.dart';
 
 class ApiClient {
   ApiClient({
     Dio? dio,
-    Future<String?> Function()? tokenProvider,
+    TokenStorage? tokens,
     ConnectivityService? connectivity,
-  }) : _dio = dio ?? _buildDio(tokenProvider, connectivity);
+  }) : _dio = dio ?? _buildDio(tokens, connectivity);
 
   final Dio _dio;
 
   Dio get raw => _dio;
 
   static Dio _buildDio(
-    Future<String?> Function()? tokenProvider,
+    TokenStorage? tokens,
     ConnectivityService? connectivity,
   ) {
     final config = AppConfig.instance;
@@ -39,7 +40,10 @@ class ApiClient {
     if (connectivity != null) {
       dio.interceptors.add(ConnectivityInterceptor(connectivity));
     }
-    dio.interceptors.add(ApiInterceptor(tokenProvider: tokenProvider));
+    // Attaches the bearer token and captures `set-auth-token` on auth calls.
+    if (tokens != null) {
+      dio.interceptors.add(ApiInterceptor(tokens));
+    }
 
     if (config.enableLogging) {
       dio.interceptors.add(

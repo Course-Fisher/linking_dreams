@@ -4,3 +4,4 @@ export 'api_interceptor.dart';
 export 'connectivity_interceptor.dart';
 export 'connectivity_service.dart';
 export 'failure_mapper.dart';
+export 'token_storage.dart';

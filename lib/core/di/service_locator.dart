@@ -16,9 +16,11 @@ Future<void> setupLocator() async {
     () => const ConnectivityServiceImpl(),
   );
 
+  locator.registerLazySingleton<TokenStorage>(() => InMemoryTokenStorage());
+
   locator.registerLazySingleton<ApiClient>(
     () => ApiClient(
-      tokenProvider: () async => null,
+      tokens: locator<TokenStorage>(),
       connectivity: locator<ConnectivityService>(),
     ),
   );
