@@ -1,3 +1,4 @@
+import 'package:debug_deck/debug_deck.dart';
 import 'package:dio/dio.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
@@ -52,6 +53,12 @@ class ApiClient {
           maxWidth: 120,
         ),
       );
+    }
+
+    // Capture requests/responses for the debug_deck network inspector. Added
+    // last so it records the final, fully-decorated request. Inert in prod.
+    if (DebugTools.enabled) {
+      dio.interceptors.add(DebugTools.dioInterceptor());
     }
     return dio;
   }

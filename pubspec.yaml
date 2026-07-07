@@ -19,6 +19,7 @@ dependencies:
   pretty_dio_logger: ^1.4.0
   flutter_screenutil: ^5.9.3
   intl: ^0.20.3
+  debug_deck: ^0.5.1
 
 dev_dependencies:
   flutter_test:

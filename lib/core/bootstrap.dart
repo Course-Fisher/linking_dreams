@@ -17,7 +17,7 @@ import 'observer/index.dart';
 /// widget:
 /// ```dart
 /// void main() => bootstrap(() async {
-///   AppConfig.init(AppFlavor.dev);
+///   AppConfig.init();
 ///   await setupLocator();
 ///   return const App();
 /// });

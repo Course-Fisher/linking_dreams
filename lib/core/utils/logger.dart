@@ -3,7 +3,7 @@ import 'dart:developer' as developer;
 import '../../config/env/index.dart';
 
 /// Thin logging wrapper so call-sites don't sprinkle `print` around and so
-/// logging can be toggled per flavor via [AppConfig.enableLogging].
+/// logging can be toggled via [AppConfig.enableLogging].
 abstract final class AppLogger {
   const AppLogger._();
 

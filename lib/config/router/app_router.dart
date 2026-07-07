@@ -1,3 +1,4 @@
+import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +11,7 @@ abstract final class AppRouter {
   static final GoRouter router = GoRouter(
     initialLocation: AppRoutes.homePath,
     debugLogDiagnostics: true,
+    observers: [if (DebugTools.enabled) DebugTools.routeObserver],
     redirect: _redirect,
     routes: <RouteBase>[
       GoRoute(

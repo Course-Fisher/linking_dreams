@@ -1,3 +1,4 @@
+import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:linking_dreams/config/index.dart';
@@ -23,6 +24,8 @@ class App extends StatelessWidget {
           darkTheme: darkTheme(context),
           themeMode: ThemeMode.system,
           routerConfig: AppRouter.router,
+          builder: (context, child) =>
+              DebugToolsHost(child: child ?? const SizedBox.shrink()),
         );
       },
     );

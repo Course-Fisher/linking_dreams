@@ -169,6 +169,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.9"
+  debug_deck:
+    dependency: "direct main"
+    description:
+      name: debug_deck
+      sha256: "6b5f6e8e43215226e9693a50190c7b59f37cb78bd2ce2fbc3abd558b119164e5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.5.1"
   dio:
     dependency: "direct main"
     description:
