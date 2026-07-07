@@ -10,4 +10,13 @@ abstract final class AppRoutes {
 
   static const String home = 'home';
   static const String homePath = '/home';
+
+  static const String myLearning = 'my-learning';
+  static const String myLearningPath = '/my-learning';
+
+  static const String wishlist = 'wishlist';
+  static const String wishlistPath = '/wishlist';
+
+  static const String profile = 'profile';
+  static const String profilePath = '/profile';
 }

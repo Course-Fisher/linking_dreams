@@ -1,5 +1,7 @@
 /// Relative API endpoint paths. The base url is supplied by the Dio client
 /// from `AppConfig`, so only path segments live here.
+///
+/// See `docs/student_api.md` for the full student-facing API reference.
 abstract final class ApiEndpoints {
   const ApiEndpoints._();
 
@@ -8,8 +10,10 @@ abstract final class ApiEndpoints {
   static const String refresh = '/auth/refresh';
 
   // Home
-  // Sample public API (JSONPlaceholder) returning a real user payload. Absolute
-  // URL, so it bypasses `AppConfig.baseUrl` until the real backend is wired up;
-  // swap for a relative `'/home/dashboard'` path then.
-  static const String dashboard = 'https://jsonplaceholder.typicode.com/users/1';
+  static const String banners = '/banners';
+  static const String categories = '/categories';
+
+  // Courses
+  static const String courses = '/courses';
+  static const String coursesRecommended = '/courses/recommended';
 }

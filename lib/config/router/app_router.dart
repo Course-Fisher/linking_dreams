@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../feature/home/index.dart';
+import '../../feature/navigation/index.dart';
 import 'app_routes.dart';
 
 abstract final class AppRouter {
@@ -14,10 +15,56 @@ abstract final class AppRouter {
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
     redirect: _redirect,
     routes: <RouteBase>[
-      GoRoute(
-        path: AppRoutes.homePath,
-        name: AppRoutes.home,
-        builder: (context, state) => const HomeScreen(),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            MainNavigationScreen(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.homePath,
+                name: AppRoutes.home,
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.myLearningPath,
+                name: AppRoutes.myLearning,
+                builder: (context, state) => const ComingSoonScreen(
+                  title: 'My Learning',
+                  icon: Icons.school_outlined,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.wishlistPath,
+                name: AppRoutes.wishlist,
+                builder: (context, state) => const ComingSoonScreen(
+                  title: 'Wishlist',
+                  icon: Icons.favorite_border_rounded,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.profilePath,
+                name: AppRoutes.profile,
+                builder: (context, state) => const ComingSoonScreen(
+                  title: 'Profile',
+                  icon: Icons.person_outline_rounded,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     ],
     errorBuilder: (context, state) => _RouteErrorScreen(error: state.error),

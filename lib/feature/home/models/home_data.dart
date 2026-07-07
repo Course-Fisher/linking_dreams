@@ -1,42 +1,36 @@
-/// Domain model for the Home dashboard, parsed from the sample JSONPlaceholder
-/// user endpoint (`/users/1`).
-///
-/// Kept as a plain immutable value object with a hand-written [fromJson] so the
-/// feature compiles without codegen. If this grows, promote it to
-/// `freezed` + `json_serializable` like the rest of the app.
+import '../../../core/index.dart';
+import 'banner_model.dart';
+import 'category_model.dart';
+import 'course_model.dart';
+
+/// Aggregate payload backing the Home dashboard. Each section is fetched and
+/// fails independently — one endpoint erroring (e.g. a 500 on
+/// `/courses/recommended`) doesn't take down the rest of the page, it just
+/// shows a retry for that section.
 class HomeData {
   const HomeData({
-    required this.name,
-    required this.username,
-    required this.stats,
+    required this.banners,
+    required this.categories,
+    required this.recommended,
+    required this.popular,
   });
 
-  final String name;
-  final String username;
-  final List<HomeStat> stats;
+  final Result<List<BannerModel>> banners;
+  final Result<List<CategoryModel>> categories;
+  final Result<List<CourseModel>> recommended;
+  final Result<List<CourseModel>> popular;
 
-  /// Maps the JSONPlaceholder user shape into our dashboard model, flattening a
-  /// few nested fields into displayable [HomeStat]s.
-  factory HomeData.fromJson(Map<String, dynamic> json) {
-    final address = json['address'] as Map<String, dynamic>? ?? const {};
-    final company = json['company'] as Map<String, dynamic>? ?? const {};
-
+  HomeData copyWith({
+    Result<List<BannerModel>>? banners,
+    Result<List<CategoryModel>>? categories,
+    Result<List<CourseModel>>? recommended,
+    Result<List<CourseModel>>? popular,
+  }) {
     return HomeData(
-      name: json['name'] as String? ?? '',
-      username: json['username'] as String? ?? '',
-      stats: [
-        HomeStat(label: 'Company', value: company['name'] as String? ?? '—'),
-        HomeStat(label: 'City', value: address['city'] as String? ?? '—'),
-        HomeStat(label: 'Website', value: json['website'] as String? ?? '—'),
-      ],
+      banners: banners ?? this.banners,
+      categories: categories ?? this.categories,
+      recommended: recommended ?? this.recommended,
+      popular: popular ?? this.popular,
     );
   }
-}
-
-/// A single labelled metric shown on the dashboard (e.g. "City" · "Gwenborough").
-class HomeStat {
-  const HomeStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
 }

@@ -7,10 +7,48 @@ class HomeServiceImpl implements HomeService {
   final ApiClient _apiClient;
 
   @override
-  Future<Result<HomeData>> fetchDashboard() {
-    return _apiClient.get<HomeData>(
-      ApiEndpoints.dashboard,
-      parser: (json) => HomeData.fromJson(json as Map<String, dynamic>),
+  Future<Result<List<BannerModel>>> fetchBanners() {
+    return _apiClient.get<List<BannerModel>>(
+      ApiEndpoints.banners,
+      parser: (json) => _parseList(json, BannerModel.fromJson),
     );
+  }
+
+  @override
+  Future<Result<List<CategoryModel>>> fetchCategories() {
+    return _apiClient.get<List<CategoryModel>>(
+      ApiEndpoints.categories,
+      parser: (json) => _parseList(json, CategoryModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<CourseModel>>> fetchRecommended() {
+    return _apiClient.get<List<CourseModel>>(
+      ApiEndpoints.coursesRecommended,
+      parser: (json) => _parseList(json, CourseModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<CourseModel>>> fetchPopular() {
+    return _apiClient.get<List<CourseModel>>(
+      ApiEndpoints.courses,
+      queryParameters: const {'sortBy': 'popular', 'limit': 10},
+      parser: (json) => _parseList(json, CourseModel.fromJson),
+    );
+  }
+
+  /// Accepts either a plain JSON array (e.g. `/courses/recommended`) or a
+  /// paginated `{ data: [...] }` wrapper (e.g. `/courses`, `/banners`).
+  List<T> _parseList<T>(
+    dynamic json,
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    final list = json is List
+        ? json
+        : (json is Map<String, dynamic> ? json['data'] as List<dynamic>? : null) ??
+              const [];
+    return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
   }
 }
