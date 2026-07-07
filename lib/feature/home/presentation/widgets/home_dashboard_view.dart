@@ -302,12 +302,7 @@ class _ComponentsCardState extends State<_ComponentsCard> {
             ],
           ),
           const SizedBox(height: AppConstants.spacingMd),
-          TextField(
-            decoration: const InputDecoration(
-              labelText: 'Your name',
-              hintText: 'Focus me to see the accent',
-            ),
-          ),
+
           const SizedBox(height: AppConstants.spacingSm),
           Row(
             children: [
@@ -319,12 +314,13 @@ class _ComponentsCardState extends State<_ComponentsCard> {
               Text('Toggle', style: context.textTheme.bodyMedium),
               const Spacer(),
               TextButton.icon(
-                onPressed: () => context.showSnackBar('Themed snackbar 🎨'),
+                onPressed: () => context.showSnackBar('Themed snackbar'),
                 icon: const Icon(Icons.notifications_outlined),
                 label: const Text('Snackbar'),
               ),
             ],
           ),
+          const SizedBox(height: AppConstants.spacingSm),
         ],
       ),
     );
