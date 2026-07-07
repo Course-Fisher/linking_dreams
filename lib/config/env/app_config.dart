@@ -23,7 +23,7 @@ class AppConfig {
 
   static void init() {
     _instance = const AppConfig._(
-      baseUrl: 'https://api.linkingdreams.com',
+      baseUrl: 'https://linking-dreams-backend.onrender.com',
       connectTimeout: Duration(seconds: 30),
       receiveTimeout: Duration(seconds: 30),
       enableLogging: kDebugMode,
