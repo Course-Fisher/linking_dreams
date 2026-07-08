@@ -52,16 +52,13 @@ class _MyLearningView extends StatelessWidget {
   Widget build(BuildContext context) {
     final cubit = context.read<MyLearningCubit>();
     return BaseScaffoldWrapper(
-      isScreenScrollable: true,
       onPullToRefresh: cubit.load,
       body: BlocBuilder<MyLearningCubit, MyLearningState>(
         builder: (context, state) {
-          return ListView(
-            padding: const EdgeInsets.only(
-              top: AppConstants.spacingMd,
-              bottom: AppConstants.spacingXl,
-            ),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const SizedBox(height: AppConstants.spacingMd),
               Text(
                 'My Learning',
                 style: context.textTheme.headlineSmall?.copyWith(
@@ -76,7 +73,7 @@ class _MyLearningView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppConstants.spacingLg),
-              ..._buildBody(context, state, cubit),
+              Expanded(child: _buildBody(context, state, cubit)),
             ],
           );
         },
@@ -84,7 +81,7 @@ class _MyLearningView extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildBody(
+  Widget _buildBody(
     BuildContext context,
     MyLearningState state,
     MyLearningCubit cubit,
@@ -92,81 +89,74 @@ class _MyLearningView extends StatelessWidget {
     switch (state.status) {
       case MyLearningStatus.initial:
       case MyLearningStatus.loading:
-        return const [_LearningSkeleton()];
+        return const SingleChildScrollView(
+          physics: AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: AppConstants.spacingXl),
+          child: _LearningSkeleton(),
+        );
       case MyLearningStatus.failure:
-        return [
-          SizedBox(
-            height: 360,
-            child: AppErrorView(failure: state.failure!, onRetry: cubit.load),
-          ),
-        ];
+        return AppErrorView(failure: state.failure!, onRetry: cubit.load);
       case MyLearningStatus.success:
         if (state.enrollments.isEmpty) {
-          return [
-            SizedBox(
-              height: 360,
-              child: PremiumEmptyView(
-                icon: Icons.school_rounded,
-                title: 'No courses yet',
-                message:
-                    'Browse the catalog and enroll to start building your skills.',
-                actionLabel: 'Explore courses',
-                onAction: () => context.goNamed(AppRoutes.home),
-              ),
-            ),
-          ];
+          return PremiumEmptyView(
+            icon: Icons.school_rounded,
+            title: 'No courses yet',
+            message:
+                'Browse the catalog and enroll to start building your skills.',
+            actionLabel: 'Explore courses',
+            onAction: () => context.goNamed(AppRoutes.home),
+          );
         }
         return _buildContent(context, state, cubit);
     }
   }
 
-  List<Widget> _buildContent(
+  Widget _buildContent(
     BuildContext context,
     MyLearningState state,
     MyLearningCubit cubit,
   ) {
     final resume = state.continueLearning;
     final visible = state.visible;
-    return [
-      _StatsRow(
-        inProgress: state.inProgressCount,
-        completed: state.completedCount,
-        total: state.enrollments.length,
-      ),
-      if (resume != null) ...[
-        const SizedBox(height: AppConstants.spacingLg),
-        ContinueLearningCard(
-          enrollment: resume,
-          onTap: () => _openCourse(context, resume.course?.id),
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        _StatsRow(
+          inProgress: state.inProgressCount,
+          completed: state.completedCount,
+          total: state.enrollments.length,
         ),
+        if (resume != null) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          ContinueLearningCard(
+            enrollment: resume,
+            onTap: () => _openCourse(context, resume.course?.id),
+          ),
+        ],
+        const SizedBox(height: AppConstants.spacingLg),
+        _FilterTabs(selected: state.filter, onSelected: cubit.setFilter),
+        const SizedBox(height: AppConstants.spacingMd),
+        if (visible.isEmpty)
+          const SizedBox(
+            height: 360,
+            child: PremiumEmptyView(
+              icon: Icons.filter_list_off_rounded,
+              title: 'Nothing in this tab yet',
+              message: 'Switch filters or enroll in a course to see it here.',
+            ),
+          )
+        else
+          for (final enrollment in visible)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
+              child: EnrollmentCard(
+                enrollment: enrollment,
+                onTap: () => _openCourse(context, enrollment.course?.id),
+              ),
+            ),
       ],
-      const SizedBox(height: AppConstants.spacingLg),
-      _FilterTabs(
-        selected: state.filter,
-        onSelected: cubit.setFilter,
-      ),
-      const SizedBox(height: AppConstants.spacingMd),
-      if (visible.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingXl),
-          child: Text(
-            'Nothing in this tab yet.',
-            textAlign: TextAlign.center,
-            style: context.textTheme.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        )
-      else
-        for (final enrollment in visible)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
-            child: EnrollmentCard(
-              enrollment: enrollment,
-              onTap: () => _openCourse(context, enrollment.course?.id),
-            ),
-          ),
-    ];
+    );
   }
 }
 
@@ -230,7 +220,9 @@ class _StatTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(AppConstants.radius + 2),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
         ),
         child: Column(
           children: [
