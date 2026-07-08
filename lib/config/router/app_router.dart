@@ -202,6 +202,12 @@ abstract final class AppRouter {
       return (onSplash || onAuthFlow) ? AppRoutes.homePath : null;
     }
 
+    // Guest ("skipped" login): free to browse the app and to revisit the auth
+    // screens to sign in later; only the splash bounces them into the app.
+    if (auth.isGuest) {
+      return onSplash ? AppRoutes.homePath : null;
+    }
+
     // Unauthenticated: allow the auth-flow screens, send everything else to login.
     return onAuthFlow ? null : AppRoutes.loginPath;
   }

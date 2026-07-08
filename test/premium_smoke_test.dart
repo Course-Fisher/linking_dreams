@@ -9,12 +9,14 @@
 // ancestor (for `.w`/`.sp`) and a GoRouter (for `context.canPop()`), so the
 // host wires up a minimal version of each.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/config/index.dart';
 import 'package:linking_dreams/core/index.dart';
+import 'package:linking_dreams/feature/auth/index.dart';
 import 'package:linking_dreams/feature/home/index.dart';
 import 'package:linking_dreams/feature/learning/index.dart';
 import 'package:linking_dreams/feature/profile/index.dart';
@@ -185,8 +187,43 @@ Widget _host(Widget child) {
   );
 }
 
+/// Hosts the login screen with a `home` route present so its Skip →
+/// `goNamed(home)` navigation resolves.
+Widget _loginHost() {
+  final router = GoRouter(
+    initialLocation: '/login',
+    routes: [
+      GoRoute(
+        path: '/login',
+        name: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/home',
+        name: AppRoutes.home,
+        builder: (context, state) =>
+            const Scaffold(body: Center(child: Text('HOME'))),
+      ),
+    ],
+  );
+  return ScreenUtilInit(
+    designSize: const Size(375, 812),
+    builder: (context, _) =>
+        MaterialApp.router(theme: lightTheme(context), routerConfig: router),
+  );
+}
+
 void main() {
   setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // setupLocator() fires AuthCubit.bootstrap(), which reads the token from
+    // flutter_secure_storage — stub its channel so the read returns null (no
+    // session) instead of throwing MissingPluginException in the harness.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (call) async => null,
+        );
     AppConfig.init();
     await setupLocator();
     locator
@@ -310,6 +347,26 @@ void main() {
     expect(find.text('About this course'), findsOneWidget);
     expect(find.text('Course content'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Login shows Skip and enters guest mode on tap', (tester) async {
+    _usePhoneViewport(tester);
+    final auth = locator<AuthCubit>();
+    await tester.pumpWidget(_loginHost());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Log in to keep learning'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Skip'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(auth.state.isGuest, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

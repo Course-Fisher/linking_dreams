@@ -44,6 +44,12 @@ class AuthCubit extends AppCubit<AuthState> {
     safeEmit(AuthState(status: AuthStatus.authenticated, user: user));
   }
 
+  /// Enter the app without signing in ("Skip"). Ephemeral — a relaunch
+  /// resolves back to signed-out until the user actually logs in.
+  void continueAsGuest() {
+    safeEmit(const AuthState(status: AuthStatus.guest));
+  }
+
   /// Revoke the session and return to the signed-out state.
   Future<void> signOut() async {
     await _service.signOut();
