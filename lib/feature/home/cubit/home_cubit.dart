@@ -19,7 +19,9 @@ class HomeCubit extends AppCubit<HomeState> {
     safeEmit(
       result.when(
         success: (data) => HomeState(status: HomeStatus.success, data: data),
-        failure: (f) => HomeState(status: HomeStatus.failure, failure: f),
+        // Preserve any previously loaded data so a failed *refresh* keeps the
+        // content on screen; the view surfaces the error as a snackbar instead.
+        failure: (f) => state.copyWith(status: HomeStatus.failure, failure: f),
       ),
     );
   }

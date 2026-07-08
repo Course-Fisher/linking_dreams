@@ -1,0 +1,57 @@
+import '../../../core/index.dart';
+import '../models/index.dart';
+import '../services/index.dart';
+import 'auth_cubit.dart';
+import 'auth_form_status.dart';
+
+part 'login_state.dart';
+
+/// Drives the login form. On success it hands the session to [AuthCubit] (the
+/// source of truth) and lets the router redirect — it never navigates itself.
+class LoginCubit extends AppCubit<LoginState> {
+  LoginCubit(this._service, this._auth) : super(const LoginState());
+
+  final AuthService _service;
+  final AuthCubit _auth;
+
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+    bool rememberMe = true,
+  }) async {
+    emit(state.copyWith(status: AuthFormStatus.submitting, clearFailure: true));
+
+    final result = await _service.signIn(
+      SignInRequest(
+        email: email.trim(),
+        password: password,
+        rememberMe: rememberMe,
+      ),
+    );
+
+    _resolve(result);
+  }
+
+  Future<void> signInWithProvider(String provider) async {
+    emit(state.copyWith(status: AuthFormStatus.submitting, clearFailure: true));
+
+    final result = await _service.signInSocial(
+      SocialSignInRequest(provider: provider),
+    );
+
+    _resolve(result);
+  }
+
+  void _resolve(Result<AuthSession> result) {
+    safeEmit(
+      result.when(
+        success: (session) {
+          _auth.onAuthenticated(session.user);
+          return state.copyWith(status: AuthFormStatus.success);
+        },
+        failure: (failure) =>
+            state.copyWith(status: AuthFormStatus.failure, failure: failure),
+      ),
+    );
+  }
+}
