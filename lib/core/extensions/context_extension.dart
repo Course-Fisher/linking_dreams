@@ -27,5 +27,21 @@ extension BuildContextX on BuildContext {
       );
   }
 
+  /// Shows [message], keeps it on screen for [delay] so the user can read it,
+  /// then runs [action] (e.g. navigation). No-op if this widget is gone by the
+  /// time the delay elapses. Use this instead of firing a snackbar and
+  /// navigating in the same frame — otherwise the snackbar is lost behind the
+  /// new screen.
+  Future<void> showSnackBarThen(
+    String message, {
+    required VoidCallback action,
+    bool isError = false,
+    Duration delay = const Duration(seconds: 1),
+  }) async {
+    showSnackBar(message, isError: isError);
+    await Future<void>.delayed(delay);
+    if (mounted) action();
+  }
+
   void unfocus() => FocusScope.of(this).unfocus();
 }

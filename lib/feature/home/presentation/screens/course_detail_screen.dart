@@ -47,7 +47,7 @@ class _CourseDetailView extends StatelessWidget {
               child: AppErrorView(failure: state.failure!, onRetry: cubit.retry),
             );
           case CourseDetailStatus.success:
-            return _CourseDetailContent(course: state.course!);
+            return _CourseDetailContent(state: state);
         }
       },
     );
@@ -57,12 +57,13 @@ class _CourseDetailView extends StatelessWidget {
 // ─── Success layout ─────────────────────────────────────────────────────────
 
 class _CourseDetailContent extends StatelessWidget {
-  const _CourseDetailContent({required this.course});
+  const _CourseDetailContent({required this.state});
 
-  final CourseModel course;
+  final CourseDetailState state;
 
   @override
   Widget build(BuildContext context) {
+    final course = state.course!;
     return Scaffold(
       backgroundColor: context.colors.surface,
       extendBodyBehindAppBar: true,
@@ -94,7 +95,7 @@ class _CourseDetailContent extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _Hero(course: course)),
-          SliverToBoxAdapter(child: _Sheet(course: course)),
+          SliverToBoxAdapter(child: _Sheet(state: state)),
         ],
       ),
       bottomNavigationBar: _BottomCta(course: course),
@@ -164,12 +165,13 @@ class _Hero extends StatelessWidget {
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.course});
+  const _Sheet({required this.state});
 
-  final CourseModel course;
+  final CourseDetailState state;
 
   @override
   Widget build(BuildContext context) {
+    final course = state.course!;
     final colors = context.colors;
     return Transform.translate(
       offset: const Offset(0, -24),
@@ -229,44 +231,48 @@ class _Sheet extends StatelessWidget {
             const SizedBox(height: AppConstants.spacingSm),
             _ExpandableText(text: course.description),
             const SizedBox(height: AppConstants.spacingLg),
-            _ContentPreview(course: course),
+            _ContentPreview(course: course, unlocked: state.contentUnlocked),
             const SizedBox(height: AppConstants.spacingLg),
             _SectionLabel('Explore'),
             const SizedBox(height: AppConstants.spacingSm),
-            _NavCard(
-              icon: Icons.star_rounded,
-              color: Colors.amber.shade700,
-              label: 'Ratings & reviews',
-              subtitle: course.avgRating != null
-                  ? '${course.avgRating!.toStringAsFixed(1)} average rating'
-                  : 'Read what students say',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseReviews,
-                pathParameters: {'courseId': '${course.id}'},
+            // Reviews / announcements / resources unlock only after purchase.
+            if (state.hasPurchased) ...[
+              _NavCard(
+                icon: Icons.star_rounded,
+                color: Colors.amber.shade700,
+                label: 'Ratings & reviews',
+                subtitle: course.avgRating != null
+                    ? '${course.avgRating!.toStringAsFixed(1)} average rating'
+                    : 'Read what students say',
+                onTap: () => context.pushNamed(
+                  AppRoutes.courseReviews,
+                  pathParameters: {'courseId': '${course.id}'},
+                ),
               ),
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            _NavCard(
-              icon: Icons.campaign_rounded,
-              color: colors.primary,
-              label: 'Announcements',
-              subtitle: 'Updates from the instructor',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseAnnouncements,
-                pathParameters: {'courseId': '${course.id}'},
+              const SizedBox(height: AppConstants.spacingSm),
+              _NavCard(
+                icon: Icons.campaign_rounded,
+                color: colors.primary,
+                label: 'Announcements',
+                subtitle: 'Updates from the instructor',
+                onTap: () => context.pushNamed(
+                  AppRoutes.courseAnnouncements,
+                  pathParameters: {'courseId': '${course.id}'},
+                ),
               ),
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            _NavCard(
-              icon: Icons.folder_rounded,
-              color: Colors.blueGrey,
-              label: 'Resources',
-              subtitle: 'Downloads & materials',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseResources,
-                pathParameters: {'courseId': '${course.id}'},
+              const SizedBox(height: AppConstants.spacingSm),
+              _NavCard(
+                icon: Icons.folder_rounded,
+                color: Colors.blueGrey,
+                label: 'Resources',
+                subtitle: 'Downloads & materials',
+                onTap: () => context.pushNamed(
+                  AppRoutes.courseResources,
+                  pathParameters: {'courseId': '${course.id}'},
+                ),
               ),
-            ),
+            ] else
+              const _LockedExplore(),
           ],
         ),
       ),
@@ -503,9 +509,18 @@ class _ExpandableTextState extends State<_ExpandableText> {
 // ─── Content preview ────────────────────────────────────────────────────────
 
 class _ContentPreview extends StatelessWidget {
-  const _ContentPreview({required this.course});
+  const _ContentPreview({required this.course, required this.unlocked});
 
   final CourseModel course;
+
+  /// When false (signed-out / guest), taps prompt sign-in instead of opening
+  /// the content.
+  final bool unlocked;
+
+  void _openSections(BuildContext context) => context.pushNamed(
+    AppRoutes.courseSections,
+    pathParameters: {'courseId': '${course.id}'},
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -518,7 +533,9 @@ class _ContentPreview extends StatelessWidget {
         Row(
           children: [
             Expanded(child: _SectionLabel('Course content')),
-            if (total > 0)
+            if (!unlocked)
+              const _LockPill(label: 'Log in')
+            else if (total > 0)
               Text(
                 '$total sections',
                 style: context.textTheme.labelSmall?.copyWith(
@@ -533,11 +550,10 @@ class _ContentPreview extends StatelessWidget {
             icon: Icons.menu_book_rounded,
             color: context.colors.primary,
             label: 'View course content',
-            subtitle: 'Sections and lessons',
-            onTap: () => context.pushNamed(
-              AppRoutes.courseSections,
-              pathParameters: {'courseId': '${course.id}'},
-            ),
+            subtitle: unlocked ? 'Sections and lessons' : 'Log in to access',
+            locked: !unlocked,
+            onTap: () =>
+                unlocked ? _openSections(context) : _requireLogin(context),
           )
         else
           Container(
@@ -562,13 +578,16 @@ class _ContentPreview extends StatelessWidget {
                   _SectionRow(
                     index: index + 1,
                     title: section.title,
-                    onTap: () => context.pushNamed(
-                      AppRoutes.sectionDetail,
-                      pathParameters: {
-                        'courseId': '${course.id}',
-                        'sectionId': '${section.id}',
-                      },
-                    ),
+                    locked: !unlocked,
+                    onTap: () => unlocked
+                        ? context.pushNamed(
+                            AppRoutes.sectionDetail,
+                            pathParameters: {
+                              'courseId': '${course.id}',
+                              'sectionId': '${section.id}',
+                            },
+                          )
+                        : _requireLogin(context),
                   ),
                 ],
                 if (total > sections.take(4).length)
@@ -577,10 +596,9 @@ class _ContentPreview extends StatelessWidget {
                     child: SizedBox(
                       width: double.infinity,
                       child: TextButton(
-                        onPressed: () => context.pushNamed(
-                          AppRoutes.courseSections,
-                          pathParameters: {'courseId': '${course.id}'},
-                        ),
+                        onPressed: () => unlocked
+                            ? _openSections(context)
+                            : _requireLogin(context),
                         child: Text('View all $total sections'),
                       ),
                     ),
@@ -593,16 +611,114 @@ class _ContentPreview extends StatelessWidget {
   }
 }
 
+/// Prompts an un-signed-in user to log in before accessing course content —
+/// shows the notice, then navigates to login after a beat.
+void _requireLogin(BuildContext context) {
+  context.showSnackBarThen(
+    'Log in to access course content',
+    action: () => context.pushNamed(AppRoutes.login),
+  );
+}
+
+/// A small "locked" pill used in section headers.
+class _LockPill extends StatelessWidget {
+  const _LockPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_outline_rounded, size: 12, color: colors.onSurfaceVariant),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: context.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown in place of the Explore links until the student purchases/enrolls.
+class _LockedExplore extends StatelessWidget {
+  const _LockedExplore();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(AppConstants.radius),
+            ),
+            child: Icon(Icons.lock_outline_rounded, color: colors.primary),
+          ),
+          const SizedBox(width: AppConstants.spacingMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Unlocks after enrollment',
+                  style: context.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Reviews, announcements and resources become available once you enroll.',
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionRow extends StatelessWidget {
   const _SectionRow({
     required this.index,
     required this.title,
     required this.onTap,
+    this.locked = false,
   });
 
   final int index;
   final String title;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -643,7 +759,11 @@ class _SectionRow extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+            Icon(
+              locked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+              size: locked ? 18 : 24,
+              color: colors.onSurfaceVariant,
+            ),
           ],
         ),
       ),
@@ -677,6 +797,7 @@ class _NavCard extends StatelessWidget {
     required this.label,
     required this.subtitle,
     required this.onTap,
+    this.locked = false,
   });
 
   final IconData icon;
@@ -684,6 +805,7 @@ class _NavCard extends StatelessWidget {
   final String label;
   final String subtitle;
   final VoidCallback onTap;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -737,7 +859,13 @@ class _NavCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+              Icon(
+                locked
+                    ? Icons.lock_outline_rounded
+                    : Icons.chevron_right_rounded,
+                size: locked ? 18 : 24,
+                color: colors.onSurfaceVariant,
+              ),
             ],
           ),
         ),

@@ -84,6 +84,10 @@ class _FakeHomeService implements HomeService {
 
 class _FakeLearningService implements LearningService {
   @override
+  Future<Result<EnrollmentModel?>> fetchCourseEnrollment(int courseId) async =>
+      const Result<EnrollmentModel?>.success(null);
+
+  @override
   Future<Result<List<EnrollmentModel>>> fetchMyLearning({
     int page = 1,
     int limit = 20,
@@ -347,7 +351,81 @@ void main() {
     expect(find.text('About this course'), findsOneWidget);
     expect(find.text('Course content'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
+    // Not signed in: content is locked and Explore is gated behind purchase.
+    expect(find.text('Unlocks after enrollment'), findsOneWidget);
+    expect(find.text('Ratings & reviews'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  test('CourseDetailState gates content on login and Explore on purchase', () {
+    const guest = CourseDetailState(
+      status: CourseDetailStatus.success,
+      isLoggedIn: false,
+    );
+    expect(guest.contentUnlocked, isFalse);
+    expect(guest.hasPurchased, isFalse);
+
+    const loggedIn = CourseDetailState(
+      status: CourseDetailStatus.success,
+      isLoggedIn: true,
+    );
+    expect(loggedIn.contentUnlocked, isTrue);
+    expect(loggedIn.hasPurchased, isFalse);
+
+    final purchased = CourseDetailState(
+      status: CourseDetailStatus.success,
+      isLoggedIn: true,
+      enrollment: EnrollmentModel.fromJson({
+        'id': 1,
+        'accessType': 'full',
+        'status': 'active',
+      }),
+    );
+    expect(purchased.hasPurchased, isTrue);
+
+    final freeTier = CourseDetailState(
+      status: CourseDetailStatus.success,
+      isLoggedIn: true,
+      enrollment: EnrollmentModel.fromJson({
+        'id': 2,
+        'accessType': 'free',
+        'status': 'active',
+      }),
+    );
+    expect(freeTier.hasPurchased, isFalse);
+  });
+
+  testWidgets('showSnackBarThen shows the message, then runs action', (
+    tester,
+  ) async {
+    var ran = false;
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              ctx = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    ctx.showSnackBarThen(
+      'Log in to access course content',
+      action: () => ran = true,
+      delay: const Duration(milliseconds: 100),
+    );
+    await tester.pump();
+
+    // Message is visible immediately; the action hasn't fired yet.
+    expect(find.text('Log in to access course content'), findsOneWidget);
+    expect(ran, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(ran, isTrue);
   });
 
   testWidgets('Login shows Skip and enters guest mode on tap', (tester) async {
