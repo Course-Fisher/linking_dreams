@@ -4,8 +4,10 @@ import '../services/index.dart';
 
 part 'home_state.dart';
 
-/// Orchestrates the Home dashboard: asks the [HomeService] for data and maps the
-/// resulting [Result] onto view state. Holds no Flutter/UI dependencies.
+/// Orchestrates the Home dashboard. Each section (banners, categories,
+/// recommended, popular) is fetched independently and always lands in
+/// [HomeState.data] as its own [Result] — one section failing doesn't fail the
+/// whole dashboard, and each has its own retry.
 class HomeCubit extends AppCubit<HomeState> {
   HomeCubit(this._service) : super(const HomeState());
 
@@ -14,12 +16,62 @@ class HomeCubit extends AppCubit<HomeState> {
   Future<void> loadDashboard() async {
     emit(state.copyWith(status: HomeStatus.loading));
 
-    final result = await _service.fetchDashboard();
+    // Fire together — each call starts as soon as it's invoked, so awaiting
+    // them in sequence below still runs concurrently.
+    final bannersFuture = _service.fetchBanners();
+    final categoriesFuture = _service.fetchCategories();
+    final recommendedFuture = _service.fetchRecommended();
+    final popularFuture = _service.fetchPopular();
 
     safeEmit(
-      result.when(
-        success: (data) => HomeState(status: HomeStatus.success, data: data),
-        failure: (f) => HomeState(status: HomeStatus.failure, failure: f),
+      HomeState(
+        status: HomeStatus.success,
+        data: HomeData(
+          banners: await bannersFuture,
+          categories: await categoriesFuture,
+          recommended: await recommendedFuture,
+          popular: await popularFuture,
+        ),
+      ),
+    );
+  }
+
+  Future<void> retryBanners() async {
+    final result = await _service.fetchBanners();
+    _updateSection(banners: result);
+  }
+
+  Future<void> retryCategories() async {
+    final result = await _service.fetchCategories();
+    _updateSection(categories: result);
+  }
+
+  Future<void> retryRecommended() async {
+    final result = await _service.fetchRecommended();
+    _updateSection(recommended: result);
+  }
+
+  Future<void> retryPopular() async {
+    final result = await _service.fetchPopular();
+    _updateSection(popular: result);
+  }
+
+  void _updateSection({
+    Result<List<BannerModel>>? banners,
+    Result<List<CategoryModel>>? categories,
+    Result<List<CourseModel>>? recommended,
+    Result<List<CourseModel>>? popular,
+  }) {
+    final data = state.data;
+    if (data == null) return;
+    safeEmit(
+      state.copyWith(
+        data: data.copyWith(
+          banners: banners,
+          categories: categories,
+          recommended: recommended,
+          popular: popular,
+        ),
       ),
     );
   }

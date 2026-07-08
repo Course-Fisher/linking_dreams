@@ -109,6 +109,24 @@ class ApiClient {
     );
   }
 
+  Future<Result<T>> patch<T>(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) {
+    return _request(
+      () => _dio.patch<dynamic>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+        cancelToken: cancelToken,
+      ),
+      parser,
+    );
+  }
+
   Future<Result<T>> delete<T>(
     String path, {
     Object? data,
