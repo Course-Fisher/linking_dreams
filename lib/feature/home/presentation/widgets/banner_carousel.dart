@@ -65,7 +65,6 @@ class _BannerCarouselState extends State<BannerCarousel> {
                 child: AdaptiveImage(
                   imageUrl: banner.imageUrl,
                   width: double.infinity,
-                  borderRadius: BorderRadius.circular(AppConstants.radius),
                   loadingBuilder: (_) => const _BannerLoading(),
                   placeholderBuilder: (_) => _BannerFallback(title: banner.title),
                   errorBuilder: (_, _) => _BannerFallback(title: banner.title),

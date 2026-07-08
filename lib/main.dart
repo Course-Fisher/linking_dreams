@@ -6,20 +6,17 @@ import 'config/index.dart';
 import 'core/index.dart';
 
 void main() {
-  // Runs the app inside a guarded zone: Flutter, platform, async and bloc
-  // errors are all funnelled to the ErrorReporter. See core/bootstrap.dart.
   bootstrap(() async {
     AppConfig.init();
 
-    // Draw behind the system bars so screens (e.g. the login hero) can paint
-    // full-bleed up under the status bar. Paired with a transparent status-bar
-    // colour set per-screen via AnnotatedRegion.
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-    // On-device debug tools (network capture, perf, app info). Enabled in debug
-    // builds only; completely inert when disabled.
     DebugTools.init(
-      enabled: kDebugMode,
+      enabled:
+          kDebugMode &&
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS),
       appInfo: DebugAppInfo(
         version: AppConstants.appVersion,
         environmentName: kDebugMode ? 'debug' : 'release',

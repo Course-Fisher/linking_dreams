@@ -1,11 +1,4 @@
-/// Barrel for the core layer. Import this single file to get the shared
-/// infrastructure (network, errors, DI, extensions, utils, constants, widgets):
-///
-/// ```dart
-/// import 'package:linking_dreams/core/index.dart';
-/// ```
-library;
-
+export '../config/feature_custom_widgets/index.dart';
 export 'base/index.dart';
 export 'bootstrap.dart';
 export 'constants/index.dart';
@@ -14,4 +7,3 @@ export 'error/index.dart';
 export 'extensions/index.dart';
 export 'network/index.dart';
 export 'utils/index.dart';
-export '../config/feature_custom_widgets/index.dart';
