@@ -1,27 +1,45 @@
 import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
-
+import '../../core/di/index.dart';
 import '../../core/index.dart';
-import '../../feature/course/index.dart';
-import '../../feature/home/index.dart';
-import '../../feature/learning/index.dart';
-import '../../feature/navigation/index.dart';
-import '../../feature/profile/index.dart';
-import '../../feature/wishlist/index.dart';
+import '../../feature/index.dart';
 import 'app_routes.dart';
+import 'go_router_refresh_stream.dart';
 
 abstract final class AppRouter {
   const AppRouter._();
 
   static final GoRouter router = GoRouter(
-    initialLocation: AppRoutes.homePath,
+    initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
+    // Re-run [_redirect] whenever the session state changes.
+    refreshListenable: GoRouterRefreshStream(locator<AuthCubit>().stream),
     redirect: _redirect,
     routes: <RouteBase>[
+      GoRoute(
+        path: AppRoutes.splashPath,
+        name: AppRoutes.splash,
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.loginPath,
+        name: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.signupPath,
+        name: AppRoutes.signup,
+        builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.forgotPasswordPath,
+        name: AppRoutes.forgotPassword,
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
       GoRoute(
         path: AppRoutes.searchPath,
         name: AppRoutes.search,
@@ -52,7 +70,9 @@ abstract final class AppRouter {
         name: AppRoutes.sectionDetail,
         builder: (context, state) {
           final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
-          final sectionId = int.tryParse(state.pathParameters['sectionId'] ?? '');
+          final sectionId = int.tryParse(
+            state.pathParameters['sectionId'] ?? '',
+          );
           if (courseId == null || sectionId == null) {
             return const _RouteErrorScreen();
           }
@@ -63,7 +83,9 @@ abstract final class AppRouter {
         path: AppRoutes.lessonDetailPath,
         name: AppRoutes.lessonDetail,
         builder: (context, state) {
-          final sectionId = int.tryParse(state.pathParameters['sectionId'] ?? '');
+          final sectionId = int.tryParse(
+            state.pathParameters['sectionId'] ?? '',
+          );
           final lessonId = int.tryParse(state.pathParameters['lessonId'] ?? '');
           if (sectionId == null || lessonId == null) {
             return const _RouteErrorScreen();
@@ -162,10 +184,26 @@ abstract final class AppRouter {
     errorBuilder: (context, state) => _RouteErrorScreen(error: state.error),
   );
 
+  /// Central auth guard:
+  /// - while the session is still resolving → hold on the splash screen;
+  /// - signed out → only the auth-flow screens are reachable;
+  /// - signed in → the auth/splash screens bounce to home.
   static String? _redirect(BuildContext context, GoRouterState state) {
-    // Place auth / onboarding guards here, e.g.:
-    // if (!isLoggedIn && !state.matchedLocation.startsWith('/auth')) return '/auth';
-    return null;
+    final auth = locator<AuthCubit>().state;
+    final location = state.matchedLocation;
+    final onSplash = location == AppRoutes.splashPath;
+    final onAuthFlow = AppRoutes.authFlowPaths.contains(location);
+
+    if (!auth.isResolved) {
+      return onSplash ? null : AppRoutes.splashPath;
+    }
+
+    if (auth.isAuthenticated) {
+      return (onSplash || onAuthFlow) ? AppRoutes.homePath : null;
+    }
+
+    // Unauthenticated: allow the auth-flow screens, send everything else to login.
+    return onAuthFlow ? null : AppRoutes.homePath;
   }
 }
 

@@ -1,47 +1,130 @@
-/// Relative API endpoint paths. The base url is supplied by the Dio client
-/// from `AppConfig`, so only path segments live here.
+/// Relative API paths for the Linking Dreams **student** API.
 ///
+/// The host comes from `AppConfig.baseUrl`; these are path segments only.
+/// Constants are for fixed paths; methods build parameterised (`:id`) paths.
+/// Auth is mounted under `/api/auth/*`; everything else is rooted at the host.
 /// See `docs/student_api.md` for the full student-facing API reference.
 abstract final class ApiEndpoints {
   const ApiEndpoints._();
 
-  // Auth
-  static const String login = '/auth/login';
-  static const String refresh = '/auth/refresh';
+  // ── Auth — Better Auth (public) ────────────────────────────────────────────
+  static const String signUpEmail = '/api/auth/sign-up/email';
+  static const String signInEmail = '/api/auth/sign-in/email';
+  static const String signInSocial = '/api/auth/sign-in/social';
+  static const String signOut = '/api/auth/sign-out';
+  static const String getSession = '/api/auth/get-session';
+  static const String forgetPassword = '/api/auth/forget-password';
+  static const String resetPassword = '/api/auth/reset-password';
+  static const String sendVerificationEmail =
+      '/api/auth/send-verification-email';
 
-  // Profile & Preferences
+  // ── Profile & preferences ──────────────────────────────────────────────────
   static const String studentsMe = '/students/me';
   static const String studentsMePreferences = '/students/me/preferences';
+  static const String me = '/students/me';
+  static const String preferences = '/students/me/preferences';
 
-  // Home
+  // ── Home ────────────────────────────────────────────────────────────────────
   static const String banners = '/banners';
+  static String banner(Object id) => '/banners/$id';
   static const String categories = '/categories';
+  static String category(Object id) => '/categories/$id';
 
-  // Courses
+  // ── Courses ──────────────────────────────────────────────────────────────────
   static const String courses = '/courses';
   static const String coursesRecommended = '/courses/recommended';
-
-  static String courseDetail(int id) => '$courses/$id';
-  static String courseSections(int courseId) => '$courses/$courseId/sections';
+  static const String recommendedCourses = '/courses/recommended';
+  
+  static String courseDetail(int id) => '/courses/$id';
+  static String course(Object id) => '/courses/$id';
+  
+  static String courseSections(Object courseId) =>
+      '/courses/$courseId/sections';
+      
   static String courseSectionDetail(int courseId, int sectionId) =>
-      '$courses/$courseId/sections/$sectionId';
-  static String courseReviews(int courseId) => '$courses/$courseId/reviews';
-  static String courseAnnouncements(int courseId) =>
-      '$courses/$courseId/announcements';
-  static String courseResources(int courseId) => '$courses/$courseId/resources';
-
-  // Sections & Lessons
-  static String sectionLessons(int sectionId) => '/sections/$sectionId/lessons';
+      '/courses/$courseId/sections/$sectionId';
+  static String courseSection(Object courseId, Object id) =>
+      '/courses/$courseId/sections/$id';
+      
+  static String courseReviews(Object courseId) => '/courses/$courseId/reviews';
+  static String courseReview(Object courseId, Object id) =>
+      '/courses/$courseId/reviews/$id';
+      
+  static String courseAnnouncements(Object courseId) =>
+      '/courses/$courseId/announcements';
+      
+  static String courseResources(Object courseId) =>
+      '/courses/$courseId/resources';
+      
+  static String sectionLessons(Object sectionId) =>
+      '/sections/$sectionId/lessons';
+      
   static String lessonDetail(int sectionId, int lessonId) =>
       '/sections/$sectionId/lessons/$lessonId';
+  static String sectionLesson(Object sectionId, Object id) =>
+      '/sections/$sectionId/lessons/$id';
+      
+  static String resource(Object id) => '/resources/$id';
 
-  // Enrollments (My Learning)
+  // ── Enrollments & payments ──────────────────────────────────────────────────
+  static const String enrollmentIntent = '/enrollments/intent';
   static const String enrollmentsHistory = '/enrollments/history';
+  static const String enrollmentHistory = '/enrollments/history';
+  
   static String enrollmentDetail(int id) => '/enrollments/$id';
+  static String enrollment(Object id) => '/enrollments/$id';
+  
   static String enrollmentByCourse(int courseId) =>
       '/enrollments/course/$courseId';
+  static String enrollmentForCourse(Object courseId) =>
+      '/enrollments/course/$courseId';
+      
+  static const String myTransactions = '/transactions/my';
+  static String transaction(Object id) => '/transactions/$id';
+  static String transactionInvoice(Object id) => '/transactions/$id/invoice';
+  static String transactionReceipt(Object id) => '/transactions/$id/receipt';
+  static const String refunds = '/refunds';
 
-  // Wishlist
+  // ── Learning ─────────────────────────────────────────────────────────────────
+  static String lessonProgress(Object lessonId) =>
+      '/lessons/$lessonId/progress';
+  static String courseProgress(Object courseId) =>
+      '/courses/$courseId/progress';
+  static String courseQuizzes(Object courseId) => '/courses/$courseId/quizzes';
+  static String quiz(Object id) => '/quizzes/$id';
+  static String quizAttempts(Object id) => '/quizzes/$id/attempts';
+  static String courseQuestions(Object courseId) =>
+      '/courses/$courseId/questions';
+  static String question(Object id) => '/questions/$id';
+  static String questionAnswers(Object id) => '/questions/$id/answers';
+  static String answer(Object id) => '/answers/$id';
+  static String courseSessions(Object courseId) =>
+      '/courses/$courseId/sessions';
+  static String classSession(Object id) => '/sessions/$id';
+  static String courseAttendanceMe(Object courseId) =>
+      '/courses/$courseId/attendance/me';
+  static const String certificates = '/certificates';
+  static String verifyCertificate(Object uid) => '/certificates/verify/$uid';
+
+  // ── Wishlists ────────────────────────────────────────────────────────────────
   static const String wishlists = '/wishlists';
   static String wishlistItem(int id) => '/wishlists/$id';
+  static String wishlist(Object id) => '/wishlists/$id';
+
+  // ── Notifications ────────────────────────────────────────────────────────────
+  static const String notifications = '/notifications';
+  static const String unreadNotifications = '/notifications/unread';
+  static String notification(Object id) => '/notifications/$id';
+  static String readNotification(Object id) => '/notifications/$id/read';
+  static const String readAllNotifications = '/notifications/read-all';
+  static const String notificationStream = '/notifications/stream';
+  static const String notificationPreferences = '/notifications/preferences';
+  static const String deviceTokens = '/notifications/device-tokens';
+  static String deviceToken(String token) =>
+      '/notifications/device-tokens/$token';
+
+  // ── Sample (temporary) ───────────────────────────────────────────────────────
+  // The Home theme-showcase still calls this JSONPlaceholder URL until the real
+  // banners/categories home is built. Absolute, so it ignores the base URL.
+  static const String dashboard = 'https://jsonplaceholder.typicode.com/users/1';
 }

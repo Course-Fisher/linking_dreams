@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/config/router/app_routes.dart';
+import 'package:linking_dreams/core/index.dart';
+import 'package:linking_dreams/feature/auth/cubit/index.dart';
+
+import '../widgets/index.dart';
+
+class LoginScreen extends StatelessWidget {
+  const LoginScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider<LoginCubit>(
+      create: (_) => locator<LoginCubit>(),
+      child: const _LoginView(),
+    );
+  }
+}
+
+class _LoginView extends StatefulWidget {
+  const _LoginView();
+
+  @override
+  State<_LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<_LoginView> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  bool _rememberMe = true;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    context.unfocus();
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    context.read<LoginCubit>().signInWithEmail(
+      email: _emailController.text,
+      password: _passwordController.text,
+      rememberMe: _rememberMe,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardOpen = context.isKeyboardOpen;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+
+    final heroHeight = keyboardOpen
+        ? (screenHeight * 0.26).clamp(196.0, 260.0)
+        : (screenHeight * 0.34).clamp(240.0, 360.0);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark, // Android
+        statusBarBrightness: Brightness.light, // iOS
+      ),
+      // Success routing is handled centrally by the router's auth guard — we
+      // only surface failures here.
+      child: BlocListener<LoginCubit, LoginState>(
+        listenWhen: (previous, current) => previous.status != current.status,
+        listener: (context, state) {
+          if (state.status.isFailure && state.failure != null) {
+            context.showSnackBar(state.failure!.displayMessage, isError: true);
+          }
+        },
+        child: Scaffold(
+          // No SafeArea at the top: the hero paints full-bleed behind the
+          // status bar (it insets its own content).
+          body: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+                height: heroHeight.toDouble(),
+                width: double.infinity,
+                child: const AuthHeroIllustration(),
+              ),
+              // Idle: the form fits with slack, so it doesn't scroll. Keyboard:
+              // this area shrinks and the form scrolls to the focused field,
+              // while the hero above stays put.
+              Expanded(child: SingleChildScrollView(child: _formSection())),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _formSection() {
+    final colors = context.colors;
+    final textTheme = context.textTheme;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24.w),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 16.h),
+            const AuthHeadline(
+              title: 'Log in to keep learning',
+              subtitle:
+                  'Access your courses, quizzes and certificates from one student account.',
+            ),
+            SizedBox(height: 20.h),
+            Form(
+              key: _formKey,
+              child: Column(
+                children: [
+                  CustomTextField(
+                    controller: _emailController,
+                    labelText: 'Email',
+                    hintText: 'student@example.com',
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    prefixIcon: const Icon(Icons.mail_outline_rounded),
+                    validator: _validateEmail,
+                  ),
+                  SizedBox(height: 14.h),
+                  CustomTextField(
+                    controller: _passwordController,
+                    labelText: 'Password',
+                    hintText: 'Enter your password',
+                    isPassword: true,
+                    textInputAction: TextInputAction.done,
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    validator: _validatePassword,
+                    onFieldSubmitted: (_) => _submit(),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 4.h),
+            Row(
+              children: [
+                SizedBox(
+                  height: 24.h,
+                  width: 24.w,
+                  child: Checkbox(
+                    value: _rememberMe,
+                    onChanged: (value) =>
+                        setState(() => _rememberMe = value ?? false),
+                  ),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    'Keep me signed in',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.pushNamed(AppRoutes.forgotPassword),
+                  child: const Text('Forgot?'),
+                ),
+              ],
+            ),
+            SizedBox(height: 14.h),
+            BlocBuilder<LoginCubit, LoginState>(
+              buildWhen: (p, c) => p.status != c.status,
+              builder: (context, state) => AuthPrimaryButton(
+                label: 'Log in',
+                isLoading: state.status.isSubmitting,
+                onPressed: _submit,
+              ),
+            ),
+            SizedBox(height: 18.h),
+            const AuthDivider(label: 'or continue with'),
+            SizedBox(height: 16.h),
+            SocialSignInRow(
+              onSelected: (provider) =>
+                  context.read<LoginCubit>().signInWithProvider(provider.name),
+            ),
+            SizedBox(height: 16.h),
+            AuthFootnote(
+              prompt: 'New to Linking Dreams? ',
+              actionLabel: 'Create an account',
+              onPressed: () => context.pushNamed(AppRoutes.signup),
+            ),
+            SizedBox(height: 8.h),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty) return 'Enter your email';
+    if (!email.contains('@')) return 'Enter a valid email';
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    final password = value ?? '';
+    if (password.isEmpty) return 'Enter your password';
+    if (password.length < 8) return 'Password must be at least 8 characters';
+    return null;
+  }
+}

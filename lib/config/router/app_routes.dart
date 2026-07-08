@@ -8,8 +8,25 @@ abstract final class AppRoutes {
   static const String splash = 'splash';
   static const String splashPath = '/';
 
+  static const String login = 'login';
+  static const String loginPath = '/login';
+
+  static const String signup = 'signup';
+  static const String signupPath = '/signup';
+
+  static const String forgotPassword = 'forgot-password';
+  static const String forgotPasswordPath = '/forgot-password';
+
   static const String home = 'home';
   static const String homePath = '/home';
+
+  /// The unauthenticated entry points — the redirect guard lets these through
+  /// when there's no session.
+  static const Set<String> authFlowPaths = {
+    loginPath,
+    signupPath,
+    forgotPasswordPath,
+  };
 
   static const String search = 'search';
   static const String searchPath = '/search';

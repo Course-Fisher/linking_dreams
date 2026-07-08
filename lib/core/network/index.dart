@@ -5,3 +5,4 @@ export 'connectivity_interceptor.dart';
 export 'connectivity_service.dart';
 export 'failure_mapper.dart';
 export 'json_list_parser.dart';
+export 'token_storage.dart';

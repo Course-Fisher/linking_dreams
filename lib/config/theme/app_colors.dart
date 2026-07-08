@@ -29,7 +29,8 @@ class AppColors {
 
   static const Color lightSuccessContainerColor = Color(0xFFBFFFD8);
   static const Color darkSuccessContainerColor = Color(0xFF005233);
-  static Color successContainerColor(BuildContext context) => context.isDarkTheme
+  static Color successContainerColor(BuildContext context) =>
+      context.isDarkTheme
       ? darkSuccessContainerColor
       : lightSuccessContainerColor;
 
@@ -37,11 +38,11 @@ class AppColors {
   static const Color darkOnSuccessContainerColor = Color(0xFFACF2C8);
   static Color onSuccessContainerColor(BuildContext context) =>
       context.isDarkTheme
-          ? darkOnSuccessContainerColor
-          : lightOnSuccessContainerColor;
+      ? darkOnSuccessContainerColor
+      : lightOnSuccessContainerColor;
 
-  static Color errorContainerFillColorX =
-      AppColors.downTrendBackgroundColor.withValues(alpha: 0.3);
+  static Color errorContainerFillColorX = AppColors.downTrendBackgroundColor
+      .withValues(alpha: 0.3);
   static Color successContainerFillColor = const Color(0xFF33D591);
   static const Color homeBarColor = Color(0xFF49E59F);
   static const Color grayLabelColor = Color(0xFF64748B);
@@ -109,8 +110,8 @@ class AppColors {
       : LightColor.surfaceContainerLow;
   static Color surfaceContainerHighest(BuildContext context) =>
       context.isDarkTheme
-          ? DarkColor.surfaceContainerHighest
-          : LightColor.surfaceContainerHighest;
+      ? DarkColor.surfaceContainerHighest
+      : LightColor.surfaceContainerHighest;
 }
 
 class DarkColor {
