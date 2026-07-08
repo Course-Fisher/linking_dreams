@@ -176,8 +176,6 @@ class _LessonCard extends StatelessWidget {
             children: [
               // Progress lives *around* the play button, so the card needs no
               // separate loading bar — the focal element carries it.
-              const _ProgressRingPlay(value: 0.68),
-              SizedBox(width: 12.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,56 +215,6 @@ class _LessonCard extends StatelessWidget {
               // A tiny 'now playing' equalizer instead of a percentage readout.
               const _Equalizer(),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A thin progress ring wrapping a soft play button — the card's focal element,
-/// so progress reads at a glance without a separate loading bar.
-class _ProgressRingPlay extends StatelessWidget {
-  const _ProgressRingPlay({required this.value});
-
-  final double value;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final size = 50.w;
-
-    return SizedBox(
-      height: size,
-      width: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          SizedBox(
-            height: size,
-            width: size,
-            child: CircularProgressIndicator(
-              value: value,
-              strokeWidth: 3.w,
-              strokeCap: StrokeCap.round,
-              backgroundColor: colors.outlineVariant.withValues(alpha: 0.5),
-              valueColor: AlwaysStoppedAnimation(
-                colors.primary.withValues(alpha: 0.45),
-              ),
-            ),
-          ),
-          Container(
-            height: size - 15.w,
-            width: size - 15.w,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.09),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.play_arrow_rounded,
-              color: colors.primary.withValues(alpha: 0.6),
-              size: 22.sp,
-            ),
           ),
         ],
       ),
