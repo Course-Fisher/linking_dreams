@@ -203,7 +203,7 @@ abstract final class AppRouter {
     }
 
     // Unauthenticated: allow the auth-flow screens, send everything else to login.
-    return onAuthFlow ? null : AppRoutes.homePath;
+    return onAuthFlow ? null : AppRoutes.loginPath;
   }
 }
 

@@ -29,8 +29,8 @@ class AuthHeroIllustration extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              colors.primaryContainer.withValues(alpha: 0.65),
-              colors.primaryContainer.withValues(alpha: 0.30),
+              colors.primaryContainer.withValues(alpha: 0.24),
+              colors.primaryContainer.withValues(alpha: 0.09),
               colors.surface,
             ],
             stops: const [0.0, 0.5, 1.0],
@@ -43,10 +43,10 @@ class AuthHeroIllustration extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: _HeroBackdropPainter(
-                  blobA: colors.primary.withValues(alpha: 0.16),
-                  blobB: colors.tertiary.withValues(alpha: 0.12),
-                  dot: colors.onSurfaceVariant.withValues(alpha: 0.10),
-                  arc: colors.primary.withValues(alpha: 0.18),
+                  blobA: colors.primary.withValues(alpha: 0.06),
+                  blobB: colors.tertiary.withValues(alpha: 0.04),
+                  dot: colors.onSurfaceVariant.withValues(alpha: 0.06),
+                  arc: colors.onSurfaceVariant.withValues(alpha: 0.06),
                 ),
               ),
             ),
@@ -65,65 +65,72 @@ class AuthHeroIllustration extends StatelessWidget {
                     final blockHeight = constraints.maxHeight.isFinite
                         ? constraints.maxHeight.clamp(158.0, 248.h)
                         : 248.h;
-                    return Center(
-                      child: SizedBox(
-                        height: blockHeight.toDouble(),
-                        width: double.infinity,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            // A stack of course books, bottom-left of the scene.
-                            const Align(
-                              alignment: Alignment(-0.92, 0.98),
-                              child: _BookStack(),
-                            ),
-
-                            // Central focal element: a course-lesson screen.
-                            Align(
-                              alignment: const Alignment(0.06, 0.06),
-                              child: Transform.rotate(
-                                angle: -0.03,
-                                child: const _LessonCard(),
+                    return Opacity(
+                      // Ambient decoration only: the illustration sits far
+                      // down the visual hierarchy, so it only whispers.
+                      opacity: 0.6,
+                      child: Center(
+                        child: SizedBox(
+                          height: blockHeight.toDouble(),
+                          width: double.infinity,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              // A stack of course books, bottom-left of the scene.
+                              const Align(
+                                alignment: Alignment(-0.92, 0.98),
+                                child: _BookStack(),
                               ),
-                            ),
 
-                            // A graduation cap perched over the lesson screen — the
-                            // clearest "learning / LMS" signal in the scene.
-                            const Align(
-                              alignment: Alignment(-0.5, -0.98),
-                              child: _GradCap(),
-                            ),
-
-                            // "Certificate earned" chip, top-right.
-                            Align(
-                              alignment: const Alignment(0.98, -0.78),
-                              child: Transform.rotate(
-                                angle: 0.12,
-                                child: const _AchievementChip(
-                                  icon: Icons.workspace_premium_rounded,
-                                  label: 'Certified',
+                              // Central focal element: a course-lesson screen.
+                              Align(
+                                alignment: const Alignment(0.06, 0.06),
+                                child: Transform.rotate(
+                                  angle: -0.03,
+                                  child: const _LessonCard(),
                                 ),
                               ),
-                            ),
 
-                            // Rating chip, bottom-right.
-                            Align(
-                              alignment: const Alignment(0.94, 0.92),
-                              child: Transform.rotate(
-                                angle: -0.06,
-                                child: const _RatingChip(rating: '4.8'),
+                              // A graduation cap perched over the lesson screen — the
+                              // clearest "learning / LMS" signal in the scene.
+                              const Align(
+                                alignment: Alignment(-0.5, -0.98),
+                                child: _GradCap(),
                               ),
-                            ),
 
-                            // Small quiz bubble, mid-left.
-                            Align(
-                              alignment: const Alignment(-0.98, -0.2),
-                              child: _IconBubble(
-                                icon: Icons.task_alt_rounded,
-                                color: colors.primary,
+                              // "Certificate earned" chip, top-right.
+                              Align(
+                                alignment: const Alignment(0.98, -0.78),
+                                child: Transform.rotate(
+                                  angle: 0.12,
+                                  child: const _AchievementChip(
+                                    icon: Icons.workspace_premium_rounded,
+                                    label: 'Certified',
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+
+                              // Rating chip, bottom-right.
+                              Align(
+                                alignment: const Alignment(0.94, 0.92),
+                                child: Transform.rotate(
+                                  angle: -0.06,
+                                  child: const _RatingChip(rating: '4.8'),
+                                ),
+                              ),
+
+                              // Small quiz bubble, mid-left.
+                              Align(
+                                alignment: const Alignment(-0.98, -0.2),
+                                child: _IconBubble(
+                                  icon: Icons.task_alt_rounded,
+                                  color: colors.onSurfaceVariant.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -147,17 +154,17 @@ class _LessonCard extends StatelessWidget {
     final textTheme = context.textTheme;
 
     return Container(
-      width: 190.w,
-      padding: EdgeInsets.all(14.w),
+      width: 200.w,
+      padding: EdgeInsets.all(15.w),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.10),
-            blurRadius: 24,
-            offset: const Offset(0, 14),
+            color: colors.shadow.withValues(alpha: 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -167,28 +174,22 @@ class _LessonCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                height: 42.w,
-                width: 42.w,
-                decoration: BoxDecoration(
-                  color: colors.primary,
-                  borderRadius: BorderRadius.circular(13.r),
-                ),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: colors.onPrimary,
-                  size: 26.sp,
-                ),
-              ),
-              SizedBox(width: 11.w),
+              // Progress lives *around* the play button, so the card needs no
+              // separate loading bar — the focal element carries it.
+              const _ProgressRingPlay(value: 0.68),
+              SizedBox(width: 12.w),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Bar(width: 74.w, height: 8.h, color: colors.onSurface),
+                    _Bar(
+                      width: 78.w,
+                      height: 8.h,
+                      color: colors.onSurfaceVariant,
+                    ),
                     SizedBox(height: 7.h),
                     _Bar(
-                      width: 44.w,
+                      width: 50.w,
                       height: 6.h,
                       color: colors.outlineVariant,
                     ),
@@ -197,17 +198,7 @@ class _LessonCard extends StatelessWidget {
               ),
             ],
           ),
-          SizedBox(height: 15.h),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(100.r),
-            child: LinearProgressIndicator(
-              value: 0.68,
-              minHeight: 7.h,
-              backgroundColor: colors.primaryContainer.withValues(alpha: 0.6),
-              valueColor: AlwaysStoppedAnimation(colors.primary),
-            ),
-          ),
-          SizedBox(height: 10.h),
+          SizedBox(height: 16.h),
           Row(
             children: [
               Icon(
@@ -223,17 +214,93 @@ class _LessonCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Text(
-                '68%',
-                style: textTheme.labelSmall?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              // A tiny 'now playing' equalizer instead of a percentage readout.
+              const _Equalizer(),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A thin progress ring wrapping a soft play button — the card's focal element,
+/// so progress reads at a glance without a separate loading bar.
+class _ProgressRingPlay extends StatelessWidget {
+  const _ProgressRingPlay({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final size = 50.w;
+
+    return SizedBox(
+      height: size,
+      width: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            height: size,
+            width: size,
+            child: CircularProgressIndicator(
+              value: value,
+              strokeWidth: 3.w,
+              strokeCap: StrokeCap.round,
+              backgroundColor: colors.outlineVariant.withValues(alpha: 0.5),
+              valueColor: AlwaysStoppedAnimation(
+                colors.primary.withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          Container(
+            height: size - 15.w,
+            width: size - 15.w,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.09),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.play_arrow_rounded,
+              color: colors.primary.withValues(alpha: 0.6),
+              size: 22.sp,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small static equalizer — bars of varying height that read as 'playing now',
+/// a livelier, less literal cue than a percentage.
+class _Equalizer extends StatelessWidget {
+  const _Equalizer();
+
+  static const _heights = [7.0, 13.0, 9.0, 15.0, 8.0];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < _heights.length; i++) ...[
+          if (i != 0) SizedBox(width: 3.w),
+          Container(
+            width: 3.w,
+            height: _heights[i].h,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: i.isEven ? 0.25 : 0.4),
+              borderRadius: BorderRadius.circular(100.r),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -275,22 +342,22 @@ class _AchievementChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(100.r),
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.10),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
+            color: colors.shadow.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16.sp, color: colors.primary),
+          Icon(icon, size: 16.sp, color: colors.primary.withValues(alpha: 0.6)),
           SizedBox(width: 6.w),
           Text(
             label,
             style: context.textTheme.labelMedium?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w700,
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -315,22 +382,26 @@ class _RatingChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(100.r),
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.10),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
+            color: colors.shadow.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, size: 17.sp, color: const Color(0xFFF5A623)),
+          Icon(
+            Icons.star_rounded,
+            size: 17.sp,
+            color: const Color(0xFFF5A623).withValues(alpha: 0.7),
+          ),
           SizedBox(width: 5.w),
           Text(
             rating,
             style: context.textTheme.labelMedium?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w800,
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
@@ -357,9 +428,9 @@ class _IconBubble extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 7),
+            color: colors.shadow.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -382,8 +453,8 @@ class _GradCap extends StatelessWidget {
       child: CustomPaint(
         size: Size(58.w, 44.w),
         painter: _GradCapPainter(
-          board: colors.onSurface,
-          tassel: colors.primary,
+          board: colors.onSurfaceVariant,
+          tassel: colors.primary.withValues(alpha: 0.55),
         ),
       ),
     );
@@ -457,11 +528,23 @@ class _BookStack extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Book(width: 54.w, color: colors.primary, indent: 0),
+        _Book(
+          width: 54.w,
+          color: colors.primary.withValues(alpha: 0.3),
+          indent: 0,
+        ),
         SizedBox(height: 3.h),
-        _Book(width: 46.w, color: colors.tertiary, indent: 6.w),
+        _Book(
+          width: 46.w,
+          color: colors.onSurfaceVariant.withValues(alpha: 0.4),
+          indent: 6.w,
+        ),
         SizedBox(height: 3.h),
-        _Book(width: 58.w, color: colors.onSurface, indent: 2.w),
+        _Book(
+          width: 58.w,
+          color: colors.onSurfaceVariant.withValues(alpha: 0.55),
+          indent: 2.w,
+        ),
       ],
     );
   }

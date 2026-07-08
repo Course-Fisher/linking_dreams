@@ -59,8 +59,8 @@ class _LoginViewState extends State<_LoginView> {
     final screenHeight = MediaQuery.sizeOf(context).height;
 
     final heroHeight = keyboardOpen
-        ? (screenHeight * 0.26).clamp(196.0, 260.0)
-        : (screenHeight * 0.34).clamp(240.0, 360.0);
+        ? (screenHeight * 0.24).clamp(188.0, 240.0)
+        : (screenHeight * 0.30).clamp(220.0, 320.0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
