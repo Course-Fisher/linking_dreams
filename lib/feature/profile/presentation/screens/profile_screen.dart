@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/feature/auth/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -8,14 +9,31 @@ import '../../../wishlist/index.dart';
 import '../../cubit/index.dart';
 import '../widgets/index.dart';
 
+/// The Profile tab — login-only. Guests see a sign-in gate; signed-in users
+/// get their account, stats and settings.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<ProfileCubit>.value(
-      value: locator<ProfileCubit>()..ensureLoaded(),
-      child: const _ProfileView(),
+    return BlocBuilder<AuthCubit, AuthState>(
+      bloc: locator<AuthCubit>(),
+      builder: (context, auth) {
+        if (!auth.isAuthenticated) {
+          return const BaseScaffoldWrapper(
+            body: LoginRequiredView(
+              icon: Icons.person_outline_rounded,
+              title: 'Your profile',
+              message:
+                  'Log in to manage your account, preferences and certificates.',
+            ),
+          );
+        }
+        return BlocProvider<ProfileCubit>.value(
+          value: locator<ProfileCubit>()..ensureLoaded(),
+          child: const _ProfileView(),
+        );
+      },
     );
   }
 }

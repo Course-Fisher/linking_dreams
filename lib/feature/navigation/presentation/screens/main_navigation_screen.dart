@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/index.dart';
+import '../../../auth/index.dart';
 import '../../../wishlist/index.dart';
 
 /// Hosts the bottom-nav tabs (Home / My Learning / Wishlist / Profile) as a
@@ -18,8 +19,14 @@ class MainNavigationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Only fetch the wishlist for signed-in users — guests can't have one, and
+    // firing it would just 401.
+    final wishlistCubit = locator<WishlistCubit>();
+    if (locator<AuthCubit>().state.isAuthenticated) {
+      wishlistCubit.ensureLoaded();
+    }
     return BlocProvider<WishlistCubit>.value(
-      value: locator<WishlistCubit>()..ensureLoaded(),
+      value: wishlistCubit,
       child: BlocListener<WishlistCubit, WishlistState>(
         listenWhen: (previous, current) =>
             previous.feedbackId != current.feedbackId,

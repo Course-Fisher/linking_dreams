@@ -1,16 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/feature/auth/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../widgets/index.dart';
 
-/// The Wishlist tab. Reads the app-wide [WishlistCubit] (provided by the
-/// navigation shell) so hearts stay in sync with the rest of the app.
+/// The Wishlist tab. Login-only: guests see a sign-in gate. For signed-in
+/// users it reads the app-wide [WishlistCubit] (provided by the navigation
+/// shell) so hearts stay in sync with the rest of the app.
 class WishlistScreen extends StatelessWidget {
   const WishlistScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<AuthCubit, AuthState>(
+      bloc: locator<AuthCubit>(),
+      builder: (context, auth) {
+        if (!auth.isAuthenticated) {
+          return const BaseScaffoldWrapper(
+            body: LoginRequiredView(
+              icon: Icons.favorite_border_rounded,
+              title: 'Save your favourites',
+              message:
+                  'Log in to add courses to your wishlist and pick up where you left off.',
+            ),
+          );
+        }
+        return const _WishlistView();
+      },
+    );
+  }
+}
+
+class _WishlistView extends StatelessWidget {
+  const _WishlistView();
 
   @override
   Widget build(BuildContext context) {

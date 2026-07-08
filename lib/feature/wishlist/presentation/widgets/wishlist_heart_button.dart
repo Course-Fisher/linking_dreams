@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:linking_dreams/feature/auth/index.dart';
 
 import '../../../../core/index.dart';
 import '../../../home/models/index.dart';
@@ -44,6 +45,11 @@ class _WishlistHeartButtonState extends State<WishlistHeartButton>
   }
 
   void _onTap() {
+    // Saving to the wishlist is login-only — nudge guests to sign in.
+    if (!locator<AuthCubit>().state.isAuthenticated) {
+      promptLogin(context, message: 'Log in to save courses');
+      return;
+    }
     _controller.reverse().then((_) => _controller.forward());
     context.read<WishlistCubit>().toggle(widget.course);
   }

@@ -611,14 +611,9 @@ class _ContentPreview extends StatelessWidget {
   }
 }
 
-/// Prompts an un-signed-in user to log in before accessing course content —
-/// shows the notice, then navigates to login after a beat.
-void _requireLogin(BuildContext context) {
-  context.showSnackBarThen(
-    'Log in to access course content',
-    action: () => context.pushNamed(AppRoutes.login),
-  );
-}
+/// Prompts an un-signed-in user to log in before accessing course content.
+void _requireLogin(BuildContext context) =>
+    promptLogin(context, message: 'Log in to access course content');
 
 /// A small "locked" pill used in section headers.
 class _LockPill extends StatelessWidget {

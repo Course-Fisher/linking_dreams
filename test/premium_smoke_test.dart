@@ -217,6 +217,16 @@ Widget _loginHost() {
   );
 }
 
+/// The login-only tabs now gate on auth — sign a fake user in so their content
+/// renders in tests.
+void _signIn() => locator<AuthCubit>().onAuthenticated(
+  const AuthUser(id: 'u1', email: 'asha@example.com', name: 'Asha Sharma'),
+);
+
+/// Drop to a guest session — "not authenticated", without hitting the network
+/// that a real signOut() would.
+void _asGuest() => locator<AuthCubit>().continueAsGuest();
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -243,6 +253,7 @@ void main() {
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
     _usePhoneViewport(tester);
+    _signIn();
     await tester.pumpWidget(_host(const MyLearningScreen()));
     await tester.pump(); // kick off load()
     await tester.pump(const Duration(milliseconds: 300));
@@ -256,6 +267,7 @@ void main() {
 
   testWidgets('Wishlist renders saved courses grid', (tester) async {
     _usePhoneViewport(tester);
+    _signIn();
     final cubit = locator<WishlistCubit>();
     await tester.pumpWidget(
       _host(
@@ -278,6 +290,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
+    _signIn();
     final cubit = locator<WishlistCubit>();
     await cubit.load();
     expect(cubit.isWishlisted(3), isTrue);
@@ -303,6 +316,7 @@ void main() {
 
   testWidgets('Profile renders header and settings menu', (tester) async {
     _usePhoneViewport(tester);
+    _signIn();
     await tester.pumpWidget(
       _host(
         BlocProvider<WishlistCubit>.value(
@@ -343,6 +357,7 @@ void main() {
     tester,
   ) async {
     _usePhoneViewport(tester);
+    _asGuest(); // exercise the signed-out (locked) state
     await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -445,6 +460,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(auth.state.isGuest, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Login-only tab shows the sign-in gate for guests', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _asGuest();
+    await tester.pumpWidget(_host(const MyLearningScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Guests see the gate, not the tab's real content.
+    expect(find.text('Start learning'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+    expect(find.text('My Learning'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
