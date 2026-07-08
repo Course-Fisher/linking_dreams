@@ -1,0 +1,150 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../../core/index.dart';
+import '../../models/index.dart';
+
+/// Auto-advancing full-width carousel for `HomeData.banners`, with dot
+/// indicators tracking the current page.
+class BannerCarousel extends StatefulWidget {
+  const BannerCarousel({super.key, required this.banners});
+
+  final List<BannerModel> banners;
+
+  @override
+  State<BannerCarousel> createState() => _BannerCarouselState();
+}
+
+class _BannerCarouselState extends State<BannerCarousel> {
+  late final PageController _controller = PageController(
+    viewportFraction: 0.92,
+  );
+  int _page = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.banners.length > 1) {
+      _timer = Timer.periodic(const Duration(seconds: 4), (_) => _advance());
+    }
+  }
+
+  void _advance() {
+    if (!_controller.hasClients) return;
+    final next = (_page + 1) % widget.banners.length;
+    _controller.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          height: 160,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: widget.banners.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (context, index) {
+              final banner = widget.banners[index];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppConstants.radius),
+                  child: banner.imageUrl != null
+                      ? Image.network(
+                          banner.imageUrl!,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          errorBuilder: (_, _, _) =>
+                              _BannerFallback(title: banner.title),
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null ? child : const _BannerLoading(),
+                        )
+                      : _BannerFallback(title: banner.title),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.banners.length > 1) ...[
+          const SizedBox(height: AppConstants.spacingSm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < widget.banners.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _page ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i == _page
+                        ? context.colors.primary
+                        : context.colors.outlineVariant,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _BannerFallback extends StatelessWidget {
+  const _BannerFallback({this.title});
+
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [colors.primary, colors.primaryContainer],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      child: Text(
+        title ?? 'Linking Dreams',
+        textAlign: TextAlign.center,
+        style: context.textTheme.titleMedium?.copyWith(
+          color: colors.onPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _BannerLoading extends StatelessWidget {
+  const _BannerLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: context.colors.surfaceContainerHigh,
+      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+    );
+  }
+}

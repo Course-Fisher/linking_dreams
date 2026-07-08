@@ -3,6 +3,7 @@
 /// The host comes from `AppConfig.baseUrl`; these are path segments only.
 /// Constants are for fixed paths; methods build parameterised (`:id`) paths.
 /// Auth is mounted under `/api/auth/*`; everything else is rooted at the host.
+/// See `docs/student_api.md` for the full student-facing API reference.
 abstract final class ApiEndpoints {
   const ApiEndpoints._();
 
@@ -18,6 +19,8 @@ abstract final class ApiEndpoints {
       '/api/auth/send-verification-email';
 
   // ── Profile & preferences ──────────────────────────────────────────────────
+  static const String studentsMe = '/students/me';
+  static const String studentsMePreferences = '/students/me/preferences';
   static const String me = '/students/me';
   static const String preferences = '/students/me/preferences';
 
@@ -29,31 +32,53 @@ abstract final class ApiEndpoints {
 
   // ── Courses ──────────────────────────────────────────────────────────────────
   static const String courses = '/courses';
+  static const String coursesRecommended = '/courses/recommended';
   static const String recommendedCourses = '/courses/recommended';
+  
+  static String courseDetail(int id) => '/courses/$id';
   static String course(Object id) => '/courses/$id';
+  
   static String courseSections(Object courseId) =>
       '/courses/$courseId/sections';
+      
+  static String courseSectionDetail(int courseId, int sectionId) =>
+      '/courses/$courseId/sections/$sectionId';
   static String courseSection(Object courseId, Object id) =>
       '/courses/$courseId/sections/$id';
+      
   static String courseReviews(Object courseId) => '/courses/$courseId/reviews';
   static String courseReview(Object courseId, Object id) =>
       '/courses/$courseId/reviews/$id';
+      
   static String courseAnnouncements(Object courseId) =>
       '/courses/$courseId/announcements';
+      
   static String courseResources(Object courseId) =>
       '/courses/$courseId/resources';
+      
   static String sectionLessons(Object sectionId) =>
       '/sections/$sectionId/lessons';
+      
+  static String lessonDetail(int sectionId, int lessonId) =>
+      '/sections/$sectionId/lessons/$lessonId';
   static String sectionLesson(Object sectionId, Object id) =>
       '/sections/$sectionId/lessons/$id';
+      
   static String resource(Object id) => '/resources/$id';
 
   // ── Enrollments & payments ──────────────────────────────────────────────────
   static const String enrollmentIntent = '/enrollments/intent';
+  static const String enrollmentsHistory = '/enrollments/history';
   static const String enrollmentHistory = '/enrollments/history';
+  
+  static String enrollmentDetail(int id) => '/enrollments/$id';
   static String enrollment(Object id) => '/enrollments/$id';
+  
+  static String enrollmentByCourse(int courseId) =>
+      '/enrollments/course/$courseId';
   static String enrollmentForCourse(Object courseId) =>
       '/enrollments/course/$courseId';
+      
   static const String myTransactions = '/transactions/my';
   static String transaction(Object id) => '/transactions/$id';
   static String transactionInvoice(Object id) => '/transactions/$id/invoice';
@@ -83,6 +108,7 @@ abstract final class ApiEndpoints {
 
   // ── Wishlists ────────────────────────────────────────────────────────────────
   static const String wishlists = '/wishlists';
+  static String wishlistItem(int id) => '/wishlists/$id';
   static String wishlist(Object id) => '/wishlists/$id';
 
   // ── Notifications ────────────────────────────────────────────────────────────

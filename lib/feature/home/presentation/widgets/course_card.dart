@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/index.dart';
+import '../../models/index.dart';
+import 'course_meta.dart';
+
+/// Vertical course card used in horizontal rails (e.g. "Recommended for you").
+class CourseCard extends StatelessWidget {
+  const CourseCard({
+    super.key,
+    required this.course,
+    this.onTap,
+    this.overlay,
+  });
+
+  final CourseModel course;
+  final VoidCallback? onTap;
+
+  /// Optional widget pinned to the top-right of the thumbnail (e.g. a wishlist
+  /// heart). Kept generic so this widget stays decoupled from the wishlist
+  /// feature.
+  final Widget? overlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppConstants.radius),
+      child: SizedBox(
+        width: 168,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppConstants.radius),
+                    child: CourseThumbnail(url: course.thumbnail),
+                  ),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: CourseLevelBadge(level: course.level),
+                  ),
+                  if (overlay != null)
+                    Positioned(right: 6, top: 6, child: overlay!),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              course.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (course.teacher != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                course.teacher!.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            CourseRatingChip(avgRating: course.avgRating),
+            const SizedBox(height: 4),
+            CoursePriceTag(course: course),
+          ],
+        ),
+      ),
+    );
+  }
+}
