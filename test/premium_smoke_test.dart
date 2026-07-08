@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/config/index.dart';
 import 'package:linking_dreams/core/index.dart';
+import 'package:linking_dreams/feature/home/index.dart';
 import 'package:linking_dreams/feature/learning/index.dart';
 import 'package:linking_dreams/feature/profile/index.dart';
 import 'package:linking_dreams/feature/wishlist/index.dart';
@@ -34,6 +35,50 @@ Map<String, dynamic> _courseJson(int id, String title) => {
   'teacher': {'id': 't1', 'name': 'Ram Karki'},
   'category': {'id': 4, 'slug': 'mobile', 'title': 'Mobile'},
 };
+
+class _FakeHomeService implements HomeService {
+  @override
+  Future<Result<CourseModel>> fetchCourseDetail(int id) async {
+    final json = _courseJson(id, 'Flutter From Scratch');
+    json['sectionsCount'] = 8;
+    json['sections'] = [
+      {'id': 3, 'slug': 'intro', 'title': 'Getting started'},
+      {'id': 4, 'slug': 'widgets', 'title': 'Widgets 101'},
+    ];
+    return Result.success(CourseModel.fromJson(json));
+  }
+
+  @override
+  Future<Result<List<BannerModel>>> fetchBanners() async =>
+      const Result.success([]);
+
+  @override
+  Future<Result<List<CategoryModel>>> fetchCategories() async =>
+      const Result.success([]);
+
+  @override
+  Future<Result<List<CourseModel>>> fetchRecommended() async =>
+      const Result.success([]);
+
+  @override
+  Future<Result<List<CourseModel>>> fetchPopular() async =>
+      const Result.success([]);
+
+  @override
+  Future<Result<List<CourseModel>>> searchCourses({
+    String? search,
+    int? categoryId,
+    bool? isFeatured,
+    CourseLevel? level,
+    CourseType? type,
+    String? sortBy,
+    double? minPrice,
+    double? maxPrice,
+    double? minRating,
+    int page = 1,
+    int limit = 10,
+  }) async => const Result.success([]);
+}
 
 class _FakeLearningService implements LearningService {
   @override
@@ -150,7 +195,9 @@ void main() {
       ..unregister<WishlistService>()
       ..registerLazySingleton<WishlistService>(_FakeWishlistService.new)
       ..unregister<ProfileService>()
-      ..registerLazySingleton<ProfileService>(_FakeProfileService.new);
+      ..registerLazySingleton<ProfileService>(_FakeProfileService.new)
+      ..unregister<HomeService>()
+      ..registerLazySingleton<HomeService>(_FakeHomeService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -249,5 +296,20 @@ void main() {
     final failure = await cubit.savePreferences([1, 4, 7]);
     expect(failure, isNull);
     expect(cubit.state.preferences, [1, 4, 7]);
+  });
+
+  testWidgets('Course detail renders premium hero, content and CTA', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Flutter From Scratch'), findsWidgets);
+    expect(find.text('About this course'), findsOneWidget);
+    expect(find.text('Course content'), findsOneWidget);
+    expect(find.text('Enroll now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
