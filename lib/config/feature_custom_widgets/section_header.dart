@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/index.dart';
-import '../extensions/index.dart';
+import '../../core/constants/index.dart';
+import '../../core/extensions/index.dart';
 
 /// A bold section title with an optional "See all" action, used to head the
 /// rails and lists across Home, My Learning and Wishlist so every section reads

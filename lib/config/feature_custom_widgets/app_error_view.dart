@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/index.dart';
-import '../error/index.dart';
-import '../extensions/index.dart';
+import '../../core/constants/index.dart';
+import '../../core/error/index.dart';
+import '../../core/extensions/index.dart';
 
 /// A reusable full-screen error state driven by a [Failure]. Shows the failure
 /// icon, title and message, and a Retry button when the failure is retryable

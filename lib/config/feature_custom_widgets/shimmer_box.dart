@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/index.dart';
-import '../extensions/index.dart';
+import '../../core/constants/index.dart';
+import '../../core/extensions/index.dart';
 
 /// A shimmering placeholder block for skeleton loading states. Animates a soft
 /// highlight sweep across a rounded rectangle — drop several of these into the

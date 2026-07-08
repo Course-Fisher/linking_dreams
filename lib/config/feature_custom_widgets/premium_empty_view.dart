@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/index.dart';
-import '../extensions/index.dart';
+import '../../core/constants/index.dart';
+import '../../core/extensions/index.dart';
 
 /// A polished empty-state: a tinted icon medallion, a headline, a supporting
 /// line and an optional call-to-action button. Use instead of bare "Nothing

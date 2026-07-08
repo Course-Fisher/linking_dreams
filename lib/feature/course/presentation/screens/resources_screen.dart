@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:linking_dreams/feature/course/index.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
 class ResourcesScreen extends StatelessWidget {
@@ -34,7 +33,10 @@ class _ResourcesView extends StatelessWidget {
             case ResourcesStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case ResourcesStatus.failure:
-              return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
+              return AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              );
             case ResourcesStatus.success:
               if (state.resources.isEmpty) {
                 return Center(

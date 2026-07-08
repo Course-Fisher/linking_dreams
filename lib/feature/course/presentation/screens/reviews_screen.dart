@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:linking_dreams/feature/course/index.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
 class ReviewsScreen extends StatelessWidget {
@@ -55,7 +54,9 @@ class _ReviewsView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppConstants.spacingMd),
-              Expanded(child: _ReviewsBody(state: state, cubit: cubit)),
+              Expanded(
+                child: _ReviewsBody(state: state, cubit: cubit),
+              ),
             ],
           );
         },
@@ -91,7 +92,8 @@ class _ReviewsBody extends StatelessWidget {
         return ListView.separated(
           itemCount: state.reviews.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
-          itemBuilder: (context, index) => ReviewTile(review: state.reviews[index]),
+          itemBuilder: (context, index) =>
+              ReviewTile(review: state.reviews[index]),
         );
     }
   }

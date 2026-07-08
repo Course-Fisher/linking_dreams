@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:linking_dreams/feature/index.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
 class HomeScreen extends StatelessWidget {

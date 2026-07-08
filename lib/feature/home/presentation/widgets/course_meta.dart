@@ -14,13 +14,11 @@ class CourseThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url == null || url!.isEmpty) return _placeholder(context);
-    return Image.network(
-      url!,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _placeholder(context),
-      loadingBuilder: (context, child, progress) =>
-          progress == null ? child : _placeholder(context, loading: true),
+    return AdaptiveImage(
+      imageUrl: url,
+      placeholderBuilder: (context) => _placeholder(context),
+      loadingBuilder: (context) => _placeholder(context, loading: true),
+      errorBuilder: (context, _) => _placeholder(context),
     );
   }
 

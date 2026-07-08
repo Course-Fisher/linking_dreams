@@ -24,16 +24,28 @@ class ConnectivityInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (await _connectivity.isConnected) {
-      handler.next(options);
-      return;
+    try {
+      if (await _connectivity.isConnected) {
+        handler.next(options);
+        return;
+      }
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          message: 'No internet connection.',
+        ),
+      );
+    } catch (e) {
+      // [ConnectivityService.isConnected] is documented as never-throwing, but
+      // guard anyway: a throw here must surface as a Failure, not a hang.
+      handler.reject(
+        DioException(
+          requestOptions: options,
+          error: e,
+          type: DioExceptionType.unknown,
+        ),
+      );
     }
-    handler.reject(
-      DioException(
-        requestOptions: options,
-        type: DioExceptionType.connectionError,
-        message: 'No internet connection.',
-      ),
-    );
   }
 }

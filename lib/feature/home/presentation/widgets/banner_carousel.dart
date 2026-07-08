@@ -62,19 +62,13 @@ class _BannerCarouselState extends State<BannerCarousel> {
               final banner = widget.banners[index];
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ClipRRect(
+                child: AdaptiveImage(
+                  imageUrl: banner.imageUrl,
+                  width: double.infinity,
                   borderRadius: BorderRadius.circular(AppConstants.radius),
-                  child: banner.imageUrl != null
-                      ? Image.network(
-                          banner.imageUrl!,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          errorBuilder: (_, _, _) =>
-                              _BannerFallback(title: banner.title),
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null ? child : const _BannerLoading(),
-                        )
-                      : _BannerFallback(title: banner.title),
+                  loadingBuilder: (_) => const _BannerLoading(),
+                  placeholderBuilder: (_) => _BannerFallback(title: banner.title),
+                  errorBuilder: (_, _) => _BannerFallback(title: banner.title),
                 ),
               );
             },

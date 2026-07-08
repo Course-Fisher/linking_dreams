@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:linking_dreams/feature/course/index.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
 class LessonDetailScreen extends StatelessWidget {
@@ -39,7 +38,10 @@ class _LessonDetailView extends StatelessWidget {
             case LessonDetailStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case LessonDetailStatus.failure:
-              return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
+              return AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              );
             case LessonDetailStatus.success:
               final lesson = state.lesson!;
               return ListView(
@@ -56,10 +58,16 @@ class _LessonDetailView extends StatelessWidget {
                     _LockedNotice()
                   else ...[
                     if (lesson.videoUrl != null)
-                      _VideoPlaceholder(onTap: () => context.showSnackBar('Video playback coming soon')),
+                      _VideoPlaceholder(
+                        onTap: () =>
+                            context.showSnackBar('Video playback coming soon'),
+                      ),
                     if (lesson.content != null) ...[
                       const SizedBox(height: AppConstants.spacingLg),
-                      Text(lesson.content!, style: context.textTheme.bodyMedium),
+                      Text(
+                        lesson.content!,
+                        style: context.textTheme.bodyMedium,
+                      ),
                     ],
                   ],
                 ],

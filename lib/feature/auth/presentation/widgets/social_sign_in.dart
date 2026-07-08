@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:linking_dreams/core/index.dart';
 
 /// A third-party sign-in provider: its brand mark plus whether that mark is
@@ -76,13 +75,12 @@ class _SocialTile extends StatelessWidget {
               border: Border.all(color: colors.outlineVariant),
             ),
             child: Center(
-              child: SvgPicture.asset(
-                provider.asset,
+              child: AdaptiveImage(
+                imageUrl: provider.asset,
                 height: 24.w,
                 width: 24.w,
-                colorFilter: provider.monochrome
-                    ? ColorFilter.mode(colors.onSurface, BlendMode.srcIn)
-                    : null,
+                fit: BoxFit.contain,
+                color: provider.monochrome ? colors.onSurface : null,
               ),
             ),
           ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../extensions/index.dart';
+import '../../core/extensions/index.dart';
 
 /// A rounded, gradient-filled progress bar (0–1). Used for course completion
 /// on My Learning cards.

@@ -115,28 +115,27 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = student.avatarUrl;
-    return Container(
+    return AdaptiveImage(
+      imageUrl: student.avatarUrl,
       width: 64,
       height: 64,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2),
-        image: (url != null && url.isNotEmpty)
-            ? DecorationImage(image: NetworkImage(url), fit: BoxFit.cover)
-            : null,
+      shape: BoxShape.circle,
+      backgroundColor: Colors.white.withValues(alpha: 0.22),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.6), width: 2),
+      placeholderBuilder: (context) => _initials(context),
+      errorBuilder: (context, _) => _initials(context),
+    );
+  }
+
+  Widget _initials(BuildContext context) {
+    return Center(
+      child: Text(
+        student.initials,
+        style: context.textTheme.titleLarge?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+        ),
       ),
-      alignment: Alignment.center,
-      child: (url == null || url.isEmpty)
-          ? Text(
-              student.initials,
-              style: context.textTheme.titleLarge?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
-            )
-          : null,
     );
   }
 }

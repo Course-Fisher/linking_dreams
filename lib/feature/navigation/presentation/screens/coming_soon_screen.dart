@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
 /// Placeholder body for a bottom-nav tab that hasn't been built out yet.
