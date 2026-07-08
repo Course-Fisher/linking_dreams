@@ -53,10 +53,18 @@ class _LoginViewState extends State<_LoginView> {
     );
   }
 
+  void _skip() {
+    // Login is optional: enter the app as a guest. The auth guard lets guests
+    // browse, and they can still sign in later from Profile.
+    locator<AuthCubit>().continueAsGuest();
+    context.goNamed(AppRoutes.home);
+  }
+
   @override
   Widget build(BuildContext context) {
     final keyboardOpen = context.isKeyboardOpen;
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final topInset = MediaQuery.paddingOf(context).top;
 
     final heroHeight = keyboardOpen
         ? (screenHeight * 0.24).clamp(188.0, 240.0)
@@ -80,19 +88,31 @@ class _LoginViewState extends State<_LoginView> {
         child: Scaffold(
           // No SafeArea at the top: the hero paints full-bleed behind the
           // status bar (it insets its own content).
-          body: Column(
+          body: Stack(
             children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                height: heroHeight.toDouble(),
-                width: double.infinity,
-                child: const AuthHeroIllustration(),
+              Column(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                    height: heroHeight.toDouble(),
+                    width: double.infinity,
+                    child: const AuthHeroIllustration(),
+                  ),
+                  // Idle: the form fits with slack, so it doesn't scroll.
+                  // Keyboard: this area shrinks and the form scrolls to the
+                  // focused field, while the hero above stays put.
+                  Expanded(
+                    child: SingleChildScrollView(child: _formSection()),
+                  ),
+                ],
               ),
-              // Idle: the form fits with slack, so it doesn't scroll. Keyboard:
-              // this area shrinks and the form scrolls to the focused field,
-              // while the hero above stays put.
-              Expanded(child: SingleChildScrollView(child: _formSection())),
+              // Login is optional — Skip sits in the hero's top-right corner.
+              Positioned(
+                top: topInset + 8.h,
+                right: 16.w,
+                child: _SkipButton(onTap: _skip),
+              ),
             ],
           ),
         ),
@@ -214,5 +234,49 @@ class _LoginViewState extends State<_LoginView> {
     if (password.isEmpty) return 'Enter your password';
     if (password.length < 8) return 'Password must be at least 8 characters';
     return null;
+  }
+}
+
+/// A subtle floating "Skip" pill shown over the hero — login is optional, so
+/// this drops the user into the app as a guest.
+class _SkipButton extends StatelessWidget {
+  const _SkipButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.surface.withValues(alpha: 0.72),
+      shape: StadiumBorder(
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Skip',
+                style: context.textTheme.labelLarge?.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(width: 4.w),
+              Icon(
+                Icons.arrow_forward_rounded,
+                size: 16.sp,
+                color: colors.onSurface,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

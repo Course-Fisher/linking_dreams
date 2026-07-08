@@ -98,17 +98,7 @@ class AuthHeroIllustration extends StatelessWidget {
                                 child: _GradCap(),
                               ),
 
-                              // "Certificate earned" chip, top-right.
-                              Align(
-                                alignment: const Alignment(0.98, -0.78),
-                                child: Transform.rotate(
-                                  angle: 0.12,
-                                  child: const _AchievementChip(
-                                    icon: Icons.workspace_premium_rounded,
-                                    label: 'Certified',
-                                  ),
-                                ),
-                              ),
+                              // (Top-right is kept clear for the Skip button.)
 
                               // Rating chip, bottom-right.
                               Align(
@@ -268,47 +258,6 @@ class _Bar extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(100.r),
-      ),
-    );
-  }
-}
-
-class _AchievementChip extends StatelessWidget {
-  const _AchievementChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 11.w, vertical: 8.h),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(100.r),
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16.sp, color: colors.primary.withValues(alpha: 0.6)),
-          SizedBox(width: 6.w),
-          Text(
-            label,
-            style: context.textTheme.labelMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }
