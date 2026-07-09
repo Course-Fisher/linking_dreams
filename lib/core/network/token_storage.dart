@@ -13,8 +13,12 @@ abstract interface class TokenStorage {
   /// Persists [token] as the active session token.
   Future<void> write(String token);
 
-  /// Clears the session token (sign-out / 401).
+  /// Clears the session token (401 / stale-token recovery).
   Future<void> clear();
+
+  /// Wipes **all** locally persisted data (used on explicit sign-out), so no
+  /// trace of the previous session survives on the device.
+  Future<void> clearAll();
 }
 
 /// In-memory implementation — handy for tests and for exercising the network
@@ -30,6 +34,9 @@ class InMemoryTokenStorage implements TokenStorage {
 
   @override
   Future<void> clear() async => _token = null;
+
+  @override
+  Future<void> clearAll() async => _token = null;
 }
 
 /// Keychain/Keystore-backed implementation via `flutter_secure_storage`.
@@ -73,5 +80,14 @@ class SecureTokenStorage implements TokenStorage {
     _cached = null;
     _loaded = true;
     await _storage.delete(key: _tokenKey);
+  }
+
+  @override
+  Future<void> clearAll() async {
+    _cached = null;
+    _loaded = true;
+    // deleteAll wipes every key this app has written (token + anything added
+    // later), so sign-out leaves nothing behind in the Keychain/Keystore.
+    await _storage.deleteAll();
   }
 }

@@ -344,6 +344,26 @@ void main() {
     await cubit.close();
   });
 
+  test('AuthCubit.signOut returns to the unauthenticated state', () async {
+    final auth = locator<AuthCubit>();
+    auth.onAuthenticated(
+      const AuthUser(id: 'u1', email: 'student@example.com', name: 'Asha'),
+    );
+    expect(auth.state.isAuthenticated, isTrue);
+
+    await auth.signOut();
+
+    expect(auth.state.isAuthenticated, isFalse);
+  });
+
+  test('InMemoryTokenStorage.clearAll wipes the token', () async {
+    final storage = InMemoryTokenStorage();
+    await storage.write('tok_abc');
+    expect(await storage.read(), 'tok_abc');
+    await storage.clearAll();
+    expect(await storage.read(), isNull);
+  });
+
   test('otpRejectionMessage maps the documented error codes', () {
     expect(
       otpRejectionMessage(

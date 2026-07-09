@@ -62,13 +62,13 @@ class AuthServiceImpl implements AuthService {
 
   @override
   Future<Result<void>> signOut() async {
-    // Best-effort server revoke; the local token is cleared regardless so the
-    // user is signed out even if the network call fails.
+    // Best-effort server revoke; all local storage is wiped regardless so the
+    // user is fully signed out even if the network call fails.
     final result = await _api.post<void>(
       ApiEndpoints.signOut,
       parser: (_) {},
     );
-    await _tokens.clear();
+    await _tokens.clearAll();
     return result;
   }
 

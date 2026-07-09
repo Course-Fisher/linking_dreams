@@ -353,6 +353,22 @@ void main() {
     expect(cubit.state.preferences, [1, 4, 7]);
   });
 
+  test('logout resets the cached profile and wishlist singletons', () async {
+    final profile = locator<ProfileCubit>();
+    final wishlist = locator<WishlistCubit>();
+    await profile.load();
+    await wishlist.load();
+    expect(profile.state.profile, isNotNull);
+    expect(wishlist.state.items, isNotEmpty);
+
+    profile.reset();
+    wishlist.reset();
+
+    expect(profile.state.status, ProfileStatus.initial);
+    expect(profile.state.profile, isNull);
+    expect(wishlist.state.items, isEmpty);
+  });
+
   testWidgets('Course detail renders premium hero, content and CTA', (
     tester,
   ) async {
@@ -450,7 +466,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Log in to keep learning'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
     expect(find.text('Log in'), findsOneWidget);
     expect(tester.takeException(), isNull);

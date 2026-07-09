@@ -216,7 +216,7 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 16.h),
             AuthFootnote(
-              prompt: 'New to Linking Dreams? ',
+              prompt: 'New to Linking Dreams?',
               actionLabel: 'Create an account',
               onPressed: () => context.pushNamed(AppRoutes.signup),
             ),

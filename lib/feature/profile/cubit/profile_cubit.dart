@@ -16,6 +16,10 @@ class ProfileCubit extends AppCubit<ProfileState> {
     if (state.status == ProfileStatus.initial) await load();
   }
 
+  /// Drops the cached profile back to the initial state — called on sign-out so
+  /// the next user doesn't briefly see the previous account's data.
+  void reset() => safeEmit(const ProfileState());
+
   Future<void> load() async {
     emit(state.copyWith(status: ProfileStatus.loading));
 

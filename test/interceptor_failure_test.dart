@@ -18,6 +18,9 @@ class _ThrowingTokenStorage implements TokenStorage {
 
   @override
   Future<void> clear() async {}
+
+  @override
+  Future<void> clearAll() async {}
 }
 
 /// Connectivity that always throws, to prove the connectivity guard also fails

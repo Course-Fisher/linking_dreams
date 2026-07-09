@@ -62,9 +62,15 @@ class _ProfileView extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true && context.mounted) {
-      context.showSnackBar('Sign-in / out arrives with authentication');
-    }
+    if (confirmed != true || !context.mounted) return;
+
+    // Revoke the session server-side and wipe all local storage (token +
+    // anything else persisted). The router's auth guard sees the state flip to
+    // signed-out and routes to the login screen automatically.
+    await locator<AuthCubit>().signOut();
+    // Drop the singleton caches so the next account starts clean.
+    locator<ProfileCubit>().reset();
+    locator<WishlistCubit>().reset();
   }
 
   @override

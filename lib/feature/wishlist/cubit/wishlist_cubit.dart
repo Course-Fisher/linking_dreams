@@ -21,6 +21,10 @@ class WishlistCubit extends AppCubit<WishlistState> {
     if (state.status == WishlistStatus.initial) await load();
   }
 
+  /// Drops the cached wishlist back to the initial state — called on sign-out so
+  /// the next user doesn't inherit the previous account's saved courses.
+  void reset() => safeEmit(const WishlistState());
+
   Future<void> load() async {
     emit(state.copyWith(status: WishlistStatus.loading));
     final result = await _service.fetchWishlist();
