@@ -1,18 +1,17 @@
 import '../../../core/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
-import 'auth_cubit.dart';
 import 'auth_form_status.dart';
 
 part 'signup_state.dart';
 
-/// Drives the sign-up form. Mirrors [LoginCubit]: on success it promotes the
-/// new user via [AuthCubit] and the router takes them into the app.
+/// Drives the sign-up form. Registering the account does **not** sign the user
+/// in — the view then sends them to the OTP screen, and verifying the emailed
+/// code is what promotes them to a real session (see [OtpVerificationCubit]).
 class SignupCubit extends AppCubit<SignupState> {
-  SignupCubit(this._service, this._auth) : super(const SignupState());
+  SignupCubit(this._service) : super(const SignupState());
 
   final AuthService _service;
-  final AuthCubit _auth;
 
   Future<void> submit({
     required String name,
@@ -35,10 +34,8 @@ class SignupCubit extends AppCubit<SignupState> {
 
     safeEmit(
       result.when(
-        success: (session) {
-          _auth.onAuthenticated(session.user);
-          return state.copyWith(status: AuthFormStatus.success);
-        },
+        // Account created — the view routes to email OTP verification next.
+        success: (_) => state.copyWith(status: AuthFormStatus.success),
         failure: (failure) =>
             state.copyWith(status: AuthFormStatus.failure, failure: failure),
       ),

@@ -131,7 +131,7 @@ class AuthPrimaryButton extends StatelessWidget {
           disabledBackgroundColor: colors.onSurface.withValues(alpha: 0.5),
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14.r),
+            borderRadius: BorderRadius.circular(AppConstants.radius.r),
           ),
         ),
         child: isLoading

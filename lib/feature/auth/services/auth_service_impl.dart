@@ -10,6 +10,10 @@ class AuthServiceImpl implements AuthService {
 
   @override
   Future<Result<AuthSession>> signUp(SignUpRequest request) {
+    // Sign-up returns NO session (`token: null`) and emails a verification OTP —
+    // email verification is mandatory. `_authenticate` no-ops the token write for
+    // a null token; the app then routes to the OTP screen, and verify-email is
+    // what actually signs the user in.
     return _authenticate(ApiEndpoints.signUpEmail, request.toJson());
   }
 
@@ -75,6 +79,42 @@ class AuthServiceImpl implements AuthService {
       data: request.toJson(),
       parser: (_) {},
     );
+  }
+
+  @override
+  Future<Result<void>> requestPasswordResetOtp(
+    RequestPasswordResetOtpRequest request,
+  ) {
+    return _api.post<void>(
+      ApiEndpoints.emailOtpRequestPasswordReset,
+      data: request.toJson(),
+      parser: (_) {},
+    );
+  }
+
+  @override
+  Future<Result<void>> resetPasswordWithOtp(ResetPasswordOtpRequest request) {
+    return _api.post<void>(
+      ApiEndpoints.emailOtpResetPassword,
+      data: request.toJson(),
+      parser: (_) {},
+    );
+  }
+
+  @override
+  Future<Result<void>> sendVerificationOtp(SendVerificationOtpRequest request) {
+    return _api.post<void>(
+      ApiEndpoints.emailOtpSendVerification,
+      data: request.toJson(),
+      parser: (_) {},
+    );
+  }
+
+  @override
+  Future<Result<AuthSession>> verifyEmailOtp(VerifyEmailOtpRequest request) {
+    // verify-email returns `{ status, token, user }` — parse + persist the token
+    // exactly like a sign-in so the user is signed in on success.
+    return _authenticate(ApiEndpoints.emailOtpVerifyEmail, request.toJson());
   }
 
   @override

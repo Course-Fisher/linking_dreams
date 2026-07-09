@@ -9,7 +9,11 @@ enum SocialProvider {
   apple(AppAssets.appleLogo, monochrome: true, label: 'Apple'),
   facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
 
-  const SocialProvider(this.asset, {required this.monochrome, required this.label});
+  const SocialProvider(
+    this.asset, {
+    required this.monochrome,
+    required this.label,
+  });
 
   final String asset;
   final bool monochrome;
@@ -56,33 +60,21 @@ class _SocialTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final radius = BorderRadius.circular(16.r);
 
     return Semantics(
       button: true,
       label: 'Continue with ${provider.label}',
-      child: Material(
-        color: colors.surface,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: radius,
-          child: Ink(
-            height: 56.w,
-            width: 72.w,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: Center(
-              child: AdaptiveImage(
-                imageUrl: provider.asset,
-                height: 24.w,
-                width: 24.w,
-                fit: BoxFit.contain,
-                color: provider.monochrome ? colors.onSurface : null,
-              ),
-            ),
+      child: InkResponse(
+        onTap: onPressed,
+        radius: 28.w,
+        child: Padding(
+          padding: EdgeInsets.all(16.w),
+          child: AdaptiveImage(
+            imageUrl: provider.asset,
+            height: 24.w,
+            width: 24.w,
+            fit: BoxFit.contain,
+            color: provider.monochrome ? colors.onSurface : null,
           ),
         ),
       ),

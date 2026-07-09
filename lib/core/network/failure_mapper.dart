@@ -47,10 +47,17 @@ Failure _fromResponse(Response<dynamic>? response) {
   final data = response?.data;
   final message = _extractMessage(data) ?? 'Request failed ($statusCode).';
 
+  final code = data is Map<String, dynamic> ? data['code']?.toString() : null;
+
   switch (statusCode) {
     case 401:
-    case 403:
       return Failure.unauthorized(message);
+    case 403:
+      // Preserve coded 403s (e.g. EMAIL_NOT_VERIFIED) so callers can branch on
+      // them; plain permission 403s stay a generic unauthorized failure.
+      return code != null
+          ? Failure.server(statusCode: 403, message: message, code: code)
+          : Failure.unauthorized(message);
     case 404:
       return Failure.notFound(message);
     case 422:
@@ -59,11 +66,7 @@ Failure _fromResponse(Response<dynamic>? response) {
         message: message,
       );
     default:
-      return Failure.server(
-        statusCode: statusCode,
-        message: message,
-        code: data is Map<String, dynamic> ? data['code']?.toString() : null,
-      );
+      return Failure.server(statusCode: statusCode, message: message, code: code);
   }
 }
 

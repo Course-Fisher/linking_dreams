@@ -84,3 +84,59 @@ class ForgetPasswordRequest {
     if (redirectTo != null) 'redirectTo': redirectTo,
   };
 }
+
+/// `POST /api/auth/email-otp/request-password-reset` — Step 1 of the reset flow.
+/// Always returns `{ success: true }` (whether or not the email is registered).
+class RequestPasswordResetOtpRequest {
+  const RequestPasswordResetOtpRequest({required this.email});
+
+  final String email;
+
+  Map<String, dynamic> toJson() => {'email': email};
+}
+
+/// `POST /api/auth/email-otp/reset-password` — Step 2 of the reset flow.
+/// Verifies the 6-digit [otp] and sets [password] in one call. On a bad code the
+/// API returns `400` with a `code` (`INVALID_OTP` / `OTP_EXPIRED` /
+/// `TOO_MANY_ATTEMPTS`).
+class ResetPasswordOtpRequest {
+  const ResetPasswordOtpRequest({
+    required this.email,
+    required this.otp,
+    required this.password,
+  });
+
+  final String email;
+  final String otp;
+  final String password;
+
+  Map<String, dynamic> toJson() => {
+    'email': email,
+    'otp': otp,
+    'password': password,
+  };
+}
+
+/// `POST /api/auth/email-otp/send-verification-otp` — sign-up email verification.
+/// [type] is the Better Auth OTP kind; sign-up uses `email-verification`.
+class SendVerificationOtpRequest {
+  const SendVerificationOtpRequest({
+    required this.email,
+    this.type = 'email-verification',
+  });
+
+  final String email;
+  final String type;
+
+  Map<String, dynamic> toJson() => {'email': email, 'type': type};
+}
+
+/// `POST /api/auth/email-otp/verify-email` — verifies the sign-up [otp].
+class VerifyEmailOtpRequest {
+  const VerifyEmailOtpRequest({required this.email, required this.otp});
+
+  final String email;
+  final String otp;
+
+  Map<String, dynamic> toJson() => {'email': email, 'otp': otp};
+}

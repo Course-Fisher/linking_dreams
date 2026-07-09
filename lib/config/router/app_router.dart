@@ -41,6 +41,27 @@ abstract final class AppRouter {
         builder: (context, state) => const ForgotPasswordScreen(),
       ),
       GoRoute(
+        path: AppRoutes.otpVerificationPath,
+        name: AppRoutes.otpVerification,
+        builder: (context, state) {
+          // The email + purpose ride in via `extra` (never in the URL). Without
+          // them there's nothing to verify, so fall back to the error screen.
+          final args = state.extra;
+          if (args is! OtpVerificationArgs) return const _RouteErrorScreen();
+          return OtpVerificationScreen(args: args);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.resetPasswordPath,
+        name: AppRoutes.resetPassword,
+        builder: (context, state) {
+          // Carries the verified email + entered OTP via `extra`.
+          final args = state.extra;
+          if (args is! ResetPasswordArgs) return const _RouteErrorScreen();
+          return ResetPasswordScreen(args: args);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.searchPath,
         name: AppRoutes.search,
         builder: (context, state) => const SearchScreen(),

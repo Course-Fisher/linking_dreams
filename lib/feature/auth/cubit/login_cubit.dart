@@ -49,9 +49,16 @@ class LoginCubit extends AppCubit<LoginState> {
           _auth.onAuthenticated(session.user);
           return state.copyWith(status: AuthFormStatus.success);
         },
-        failure: (failure) =>
-            state.copyWith(status: AuthFormStatus.failure, failure: failure),
+        failure: (failure) => state.copyWith(
+          status: AuthFormStatus.failure,
+          failure: failure,
+          // 403 EMAIL_NOT_VERIFIED → the view routes to OTP verification.
+          emailNeedsVerification: _isEmailNotVerified(failure),
+        ),
       ),
     );
   }
+
+  static bool _isEmailNotVerified(Failure failure) =>
+      failure is ServerFailure && failure.code == 'EMAIL_NOT_VERIFIED';
 }

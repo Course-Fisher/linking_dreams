@@ -19,8 +19,23 @@ abstract interface class AuthService {
   /// Revoke the session server-side and clear the local token.
   Future<Result<void>> signOut();
 
-  /// Trigger a password-reset email.
+  /// Trigger a link-based password-reset email (web dashboard flow).
   Future<Result<void>> forgetPassword(ForgetPasswordRequest request);
+
+  /// Password reset — Step 1: email a 6-digit reset code.
+  Future<Result<void>> requestPasswordResetOtp(
+    RequestPasswordResetOtpRequest request,
+  );
+
+  /// Password reset — Step 2: verify the code and set a new password.
+  Future<Result<void>> resetPasswordWithOtp(ResetPasswordOtpRequest request);
+
+  /// Sign-up verification — send the email-verification OTP.
+  Future<Result<void>> sendVerificationOtp(SendVerificationOtpRequest request);
+
+  /// Sign-up verification — verify the email-verification OTP. On success the
+  /// email is verified and a session is returned (auto sign-in) and persisted.
+  Future<Result<AuthSession>> verifyEmailOtp(VerifyEmailOtpRequest request);
 
   /// Resend the email-verification link for [email].
   Future<Result<void>> sendVerificationEmail(String email);

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/config/router/app_routes.dart';
 import 'package:linking_dreams/core/index.dart';
 import 'package:linking_dreams/feature/auth/cubit/index.dart';
+import 'package:linking_dreams/feature/auth/models/index.dart';
 
 import '../widgets/index.dart';
 
@@ -74,7 +76,14 @@ class _SignupViewState extends State<_SignupView> {
       listenWhen: (previous, current) => previous.status != current.status,
       listener: (context, state) {
         if (state.status.isSuccess) {
-          context.showSnackBar('Account created successfully');
+          // Account created — verify the emailed code before entering the app.
+          context.pushNamed(
+            AppRoutes.otpVerification,
+            extra: OtpVerificationArgs(
+              email: _emailController.text.trim(),
+              purpose: OtpPurpose.signup,
+            ),
+          );
         } else if (state.status.isFailure && state.failure != null) {
           context.showSnackBar(state.failure!.displayMessage, isError: true);
         }

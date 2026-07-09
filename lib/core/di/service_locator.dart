@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:get_it/get_it.dart';
 
 import '../../feature/auth/cubit/index.dart';
+import '../../feature/auth/models/index.dart';
 import '../../feature/auth/services/index.dart';
 import '../../feature/course/cubit/index.dart';
 import '../../feature/course/services/index.dart';
@@ -50,10 +51,29 @@ Future<void> setupLocator() async {
       () => LoginCubit(locator<AuthService>(), locator<AuthCubit>()),
     )
     ..registerFactory<SignupCubit>(
-      () => SignupCubit(locator<AuthService>(), locator<AuthCubit>()),
+      () => SignupCubit(locator<AuthService>()),
     )
     ..registerFactory<ForgotPasswordCubit>(
       () => ForgotPasswordCubit(locator<AuthService>()),
+    )
+    // One OTP cubit per screen, parameterised by the email + purpose the caller
+    // (sign-up / forgot-password) hands over.
+    ..registerFactoryParam<OtpVerificationCubit, OtpVerificationArgs, void>(
+      (args, _) => OtpVerificationCubit(
+        locator<AuthService>(),
+        locator<AuthCubit>(),
+        email: args.email,
+        purpose: args.purpose,
+      ),
+    )
+    // Reset-password cubit, parameterised by the verified email + OTP.
+    ..registerFactoryParam<ResetPasswordCubit, ResetPasswordArgs, void>(
+      (args, _) => ResetPasswordCubit(
+        locator<AuthService>(),
+        locator<AuthCubit>(),
+        email: args.email,
+        otp: args.otp,
+      ),
     );
   unawaited(locator<AuthCubit>().bootstrap());
 

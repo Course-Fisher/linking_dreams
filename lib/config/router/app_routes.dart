@@ -17,15 +17,24 @@ abstract final class AppRoutes {
   static const String forgotPassword = 'forgot-password';
   static const String forgotPasswordPath = '/forgot-password';
 
+  static const String otpVerification = 'otp-verification';
+  static const String otpVerificationPath = '/verify-otp';
+
+  static const String resetPassword = 'reset-password';
+  static const String resetPasswordPath = '/reset-password';
+
   static const String home = 'home';
   static const String homePath = '/home';
 
   /// The unauthenticated entry points — the redirect guard lets these through
-  /// when there's no session.
+  /// when there's no session. The OTP + reset screens are reachable while signed
+  /// out (they're the steps before the session exists).
   static const Set<String> authFlowPaths = {
     loginPath,
     signupPath,
     forgotPasswordPath,
+    otpVerificationPath,
+    resetPasswordPath,
   };
 
   static const String search = 'search';

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/config/router/app_routes.dart';
 import 'package:linking_dreams/core/index.dart';
 import 'package:linking_dreams/feature/auth/cubit/index.dart';
+import 'package:linking_dreams/feature/auth/models/index.dart';
 
 import '../widgets/index.dart';
 
@@ -68,8 +69,7 @@ class _LoginViewState extends State<_LoginView> {
 
     final heroHeight = keyboardOpen
         ? (screenHeight * 0.24).clamp(188.0, 240.0)
-        : (screenHeight * 0.30).clamp(220.0, 320.0);
-
+        : (screenHeight * 0.40).clamp(220.0, 280.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -81,7 +81,21 @@ class _LoginViewState extends State<_LoginView> {
       child: BlocListener<LoginCubit, LoginState>(
         listenWhen: (previous, current) => previous.status != current.status,
         listener: (context, state) {
-          if (state.status.isFailure && state.failure != null) {
+          if (!state.status.isFailure || state.failure == null) return;
+          if (state.emailNeedsVerification) {
+            // Account exists but the email isn't verified — send them to the OTP
+            // screen (it resends a fresh code) to finish verification.
+            context.showSnackBarThen(
+              'Please verify your email to continue.',
+              action: () => context.pushNamed(
+                AppRoutes.otpVerification,
+                extra: OtpVerificationArgs(
+                  email: _emailController.text.trim(),
+                  purpose: OtpPurpose.signup,
+                ),
+              ),
+            );
+          } else {
             context.showSnackBar(state.failure!.displayMessage, isError: true);
           }
         },
@@ -102,9 +116,7 @@ class _LoginViewState extends State<_LoginView> {
                   // Idle: the form fits with slack, so it doesn't scroll.
                   // Keyboard: this area shrinks and the form scrolls to the
                   // focused field, while the hero above stays put.
-                  Expanded(
-                    child: SingleChildScrollView(child: _formSection()),
-                  ),
+                  Expanded(child: SingleChildScrollView(child: _formSection())),
                 ],
               ),
               // Login is optional — Skip sits in the hero's top-right corner.
@@ -132,13 +144,7 @@ class _LoginViewState extends State<_LoginView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(height: 16.h),
-            const AuthHeadline(
-              title: 'Log in to keep learning',
-              subtitle:
-                  'Access your courses, quizzes and certificates from one student account.',
-            ),
-            SizedBox(height: 20.h),
+            SizedBox(height: 64.h),
             Form(
               key: _formKey,
               child: Column(
@@ -204,7 +210,6 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 18.h),
             const AuthDivider(label: 'or continue with'),
-            SizedBox(height: 16.h),
             SocialSignInRow(
               onSelected: (provider) =>
                   context.read<LoginCubit>().signInWithProvider(provider.name),

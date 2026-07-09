@@ -13,10 +13,25 @@ abstract final class ApiEndpoints {
   static const String signInSocial = '/api/auth/sign-in/social';
   static const String signOut = '/api/auth/sign-out';
   static const String getSession = '/api/auth/get-session';
+  // Link-based reset (web dashboard only — the mobile app uses the OTP flow).
   static const String forgetPassword = '/api/auth/forget-password';
   static const String resetPassword = '/api/auth/reset-password';
   static const String sendVerificationEmail =
       '/api/auth/send-verification-email';
+
+  // ── Password reset via email OTP (mobile) ───────────────────────────────────
+  // Step 1: email a 6-digit code. Step 2: verify the code + set a new password.
+  static const String emailOtpRequestPasswordReset =
+      '/api/auth/email-otp/request-password-reset';
+  static const String emailOtpResetPassword =
+      '/api/auth/email-otp/reset-password';
+
+  // ── Sign-up email verification via OTP ──────────────────────────────────────
+  // Sign-up emails a 6-digit OTP (mandatory). verify-email verifies it and
+  // returns a session; send-verification-otp resends (rate-limited 3/60s).
+  static const String emailOtpSendVerification =
+      '/api/auth/email-otp/send-verification-otp';
+  static const String emailOtpVerifyEmail = '/api/auth/email-otp/verify-email';
 
   // ── Profile & preferences ──────────────────────────────────────────────────
   static const String studentsMe = '/students/me';
