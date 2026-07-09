@@ -88,18 +88,21 @@ class _ProfileView extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingLg),
           BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, state) {
-              switch (state.status) {
-                case ProfileStatus.initial:
-                case ProfileStatus.loading:
-                  return const ShimmerBox(height: 232);
-                case ProfileStatus.failure:
-                  return _HeaderError(onRetry: cubit.load);
-                case ProfileStatus.success:
-                  return ProfileHeader(
+              return AnimatedContentSwitcher(
+                child: switch (state.status) {
+                  ProfileStatus.initial || ProfileStatus.loading =>
+                    const ShimmerBox(key: ValueKey('profile-loading'), height: 232),
+                  ProfileStatus.failure => _HeaderError(
+                    key: const ValueKey('profile-failure'),
+                    onRetry: cubit.load,
+                  ),
+                  ProfileStatus.success => ProfileHeader(
+                    key: const ValueKey('profile-success'),
                     student: state.profile!,
                     onEdit: () => context.pushNamed(AppRoutes.editProfile),
-                  );
-              }
+                  ),
+                },
+              );
             },
           ),
           const SizedBox(height: AppConstants.spacingLg),
@@ -292,7 +295,7 @@ class _StatTile extends StatelessWidget {
 }
 
 class _HeaderError extends StatelessWidget {
-  const _HeaderError({required this.onRetry});
+  const _HeaderError({required this.onRetry, super.key});
 
   final VoidCallback onRetry;
 

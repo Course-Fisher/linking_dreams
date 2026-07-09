@@ -36,13 +36,27 @@ class MainNavigationScreen extends StatelessWidget {
         },
         child: Scaffold(
           body: navigationShell,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
-            onDestinationSelected: (index) => navigationShell.goBranch(
-              index,
-              initialLocation: index == navigationShell.currentIndex,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(
+                  color: context.colors.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
             ),
-            destinations: const [
+            child: NavigationBar(
+              height: 68,
+              elevation: 0,
+              backgroundColor: context.colors.surface,
+              indicatorColor: context.colors.primaryContainer,
+              animationDuration: const Duration(milliseconds: 400),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (index) => navigationShell.goBranch(
+                index,
+                initialLocation: index == navigationShell.currentIndex,
+              ),
+              destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.home_outlined),
                 selectedIcon: Icon(Icons.home_rounded),
@@ -63,7 +77,8 @@ class MainNavigationScreen extends StatelessWidget {
                 selectedIcon: Icon(Icons.person_rounded),
                 label: 'Profile',
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

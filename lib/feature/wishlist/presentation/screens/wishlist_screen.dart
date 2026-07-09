@@ -38,6 +38,20 @@ class WishlistScreen extends StatelessWidget {
 class _WishlistView extends StatelessWidget {
   const _WishlistView();
 
+  /// A stable key per visual state so the switcher cross-fades skeleton →
+  /// empty → grid without re-animating on every wishlist mutation.
+  String _bodyKey(WishlistState state) {
+    switch (state.status) {
+      case WishlistStatus.initial:
+      case WishlistStatus.loading:
+        return 'loading';
+      case WishlistStatus.failure:
+        return 'failure';
+      case WishlistStatus.success:
+        return state.items.isEmpty ? 'empty' : 'content';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<WishlistCubit>();
@@ -78,7 +92,15 @@ class _WishlistView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppConstants.spacingLg),
-              Expanded(child: _WishlistBody(state: state, cubit: cubit)),
+              Expanded(
+                child: AnimatedContentSwitcher(
+                  expand: true,
+                  child: KeyedSubtree(
+                    key: ValueKey(_bodyKey(state)),
+                    child: _WishlistBody(state: state, cubit: cubit),
+                  ),
+                ),
+              ),
             ],
           );
         },

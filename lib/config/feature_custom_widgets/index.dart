@@ -1,4 +1,5 @@
 export 'adaptive_image.dart';
+export 'animated_content_switcher.dart';
 export 'app_error_view.dart';
 export 'base_scaffold_wrapper.dart';
 export 'custom_bottom_sheet.dart';

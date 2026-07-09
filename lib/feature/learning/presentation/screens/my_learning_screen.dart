@@ -73,12 +73,34 @@ class _MyLearningView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppConstants.spacingLg),
-              Expanded(child: _buildBody(context, state, cubit)),
+              Expanded(
+                child: AnimatedContentSwitcher(
+                  expand: true,
+                  child: KeyedSubtree(
+                    key: ValueKey(_bodyKey(state)),
+                    child: _buildBody(context, state, cubit),
+                  ),
+                ),
+              ),
             ],
           );
         },
       ),
     );
+  }
+
+  /// A stable key per visual state so the switcher animates skeleton → empty →
+  /// content, but stays put while the user flips filters within loaded content.
+  String _bodyKey(MyLearningState state) {
+    switch (state.status) {
+      case MyLearningStatus.initial:
+      case MyLearningStatus.loading:
+        return 'loading';
+      case MyLearningStatus.failure:
+        return 'failure';
+      case MyLearningStatus.success:
+        return state.enrollments.isEmpty ? 'empty' : 'content';
+    }
   }
 
   Widget _buildBody(

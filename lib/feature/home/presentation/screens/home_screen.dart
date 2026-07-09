@@ -26,13 +26,18 @@ class _HomeView extends StatelessWidget {
       isScreenScrollable: true,
       body: BlocBuilder<HomeCubit, HomeState>(
         builder: (context, state) {
-          switch (state.status) {
-            case HomeStatus.initial:
-            case HomeStatus.loading:
-              return const HomeSkeleton();
-            case HomeStatus.success:
-              return HomeDashboardView(data: state.data!);
-          }
+          return AnimatedContentSwitcher(
+            expand: true,
+            child: switch (state.status) {
+              HomeStatus.initial || HomeStatus.loading => const HomeSkeleton(
+                key: ValueKey('home-loading'),
+              ),
+              HomeStatus.success => HomeDashboardView(
+                key: const ValueKey('home-success'),
+                data: state.data!,
+              ),
+            },
+          );
         },
       ),
     );
