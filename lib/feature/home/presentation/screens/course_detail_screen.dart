@@ -973,6 +973,35 @@ class _BottomCta extends StatelessWidget {
 
   final CourseModel course;
 
+  /// Enroll CTA. Paid courses open the eSewa sheet straight away; free courses
+  /// fall through to the (still-pending) free-enroll flow.
+  void _onEnrollPressed(BuildContext context) {
+    final display = course.displayPrice;
+    if (course.isFree || display == null || display <= 0) {
+      context.showSnackBar('Free enrollment arrives with the enroll API');
+      return;
+    }
+
+    locator<EsewaService>().pay(
+      request: EsewaPaymentRequest.forCourse(course),
+      onSuccess: (_) {
+        if (!context.mounted) return;
+        // Paid on eSewa's side — refresh so the backend-verified enrollment
+        // unlocks the course once access is granted server-side.
+        context.showSnackBar('Payment successful — finishing enrollment…');
+        context.read<CourseDetailCubit>().retry();
+      },
+      onFailure: () {
+        if (!context.mounted) return;
+        context.showSnackBar('Payment failed. Please try again.', isError: true);
+      },
+      onCancel: () {
+        if (!context.mounted) return;
+        context.showSnackBar('Payment cancelled');
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -1051,9 +1080,7 @@ class _BottomCta extends StatelessWidget {
               const SizedBox(width: AppConstants.spacingMd),
               Expanded(
                 child: FilledButton(
-                  onPressed: () => context.showSnackBar(
-                    'Enrollment arrives with payments',
-                  ),
+                  onPressed: () => _onEnrollPressed(context),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       vertical: AppConstants.spacingMd,

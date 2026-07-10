@@ -6,12 +6,26 @@ class AppConfig {
     required this.connectTimeout,
     required this.receiveTimeout,
     required this.enableLogging,
+    required this.isProduction,
+    required this.esewaClientId,
+    required this.esewaSecretId,
   });
 
   final String baseUrl;
   final Duration connectTimeout;
   final Duration receiveTimeout;
   final bool enableLogging;
+
+  /// Drives which eSewa environment (`live` vs `test`) the SDK targets. Kept
+  /// separate from [enableLogging] so a debug build can still hit live if
+  /// needed.
+  final bool isProduction;
+
+  /// eSewa merchant credentials handed to the mobile SDK. These are the public
+  /// sandbox (test) credentials; swap them for live merchant values before a
+  /// production release.
+  final String esewaClientId;
+  final String esewaSecretId;
 
   static AppConfig? _instance;
 
@@ -27,6 +41,11 @@ class AppConfig {
       connectTimeout: Duration(seconds: 60),
       receiveTimeout: Duration(seconds: 60),
       enableLogging: kDebugMode,
+      isProduction: false,
+      // eSewa sandbox merchant (ePay v2 test) credentials.
+      esewaClientId:
+          'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',
+      esewaSecretId: 'BhwIWQQADhIYSxILExMcAgFXFhcOBwAKBgAXEQ==',
     );
   }
 }

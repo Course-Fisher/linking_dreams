@@ -23,6 +23,9 @@ dependencies:
   flutter_svg: ^2.0.10+1
   flutter_secure_storage: ^9.2.2
   cached_network_image: ^3.4.1
+  # Vendored eSewa mobile SDK (native payment sheet) — see /esewa_flutter_sdk.
+  esewa_flutter_sdk:
+    path: ./esewa_flutter_sdk
 
 dev_dependencies:
   flutter_test:
