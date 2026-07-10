@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" fill="none">
+  <defs>
+    <linearGradient id="pp" x1="0" y1="0" x2="0" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF1F6"/>
+      <stop offset="1" stop-color="#F5FBFA"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="10" width="384" height="320" rx="34" fill="url(#pp)"/>
+  <circle cx="330" cy="70" r="44" fill="#FFD9E2" opacity="0.5"/>
+  <circle cx="64" cy="272" r="40" fill="#CDEFEA" opacity="0.6"/>
+
+  <!-- certificate card (slight tilt) -->
+  <g transform="rotate(-4 200 158)">
+    <rect x="86" y="66" width="228" height="184" rx="20" fill="#2A2A33" opacity="0.07"/>
+    <rect x="82" y="60" width="228" height="184" rx="20" fill="#FFFFFF"/>
+    <rect x="94" y="72" width="204" height="160" rx="12" fill="none" stroke="#F0D9E1" stroke-width="2"/>
+    <!-- title bar -->
+    <rect x="118" y="92" width="152" height="12" rx="6" fill="#E91E64"/>
+    <rect x="138" y="116" width="112" height="8" rx="4" fill="#D3D3DB"/>
+    <rect x="126" y="134" width="136" height="8" rx="4" fill="#E4E4EA"/>
+    <rect x="150" y="152" width="88" height="8" rx="4" fill="#E4E4EA"/>
+    <!-- signature line -->
+    <rect x="118" y="196" width="66" height="6" rx="3" fill="#C9C9D2"/>
+    <path d="M120 190 q10 -8 20 0 q10 8 20 0" fill="none" stroke="#2FA39F" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <!-- mini progress chart card (bars grow as a separate layer) -->
+  <g transform="translate(46,196)">
+    <rect x="2" y="7" width="118" height="86" rx="18" fill="#2A2A33" opacity="0.07"/>
+    <rect x="0" y="0" width="118" height="86" rx="18" fill="#FFFFFF"/>
+    <path d="M20 46 l24 -12 l24 -14 l18 -6" fill="none" stroke="#2A2A33" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M82 8 l6 6 l-2 -10 z" fill="#2A2A33" opacity="0.35"/>
+  </g>
+
+  <!-- little stars -->
+  <path d="M96 60 l2.4 5 l5.4 0.6 l-4 3.8 l1 5.4 l-4.8 -2.6 l-4.8 2.6 l1 -5.4 l-4 -3.8 l5.4 -0.6 z" fill="#FFC24B" opacity="0.9"/>
+</svg>

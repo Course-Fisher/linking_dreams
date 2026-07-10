@@ -11,6 +11,7 @@ import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
 import '../../feature/learning/cubit/index.dart';
 import '../../feature/learning/services/index.dart';
+import '../../feature/onboarding/index.dart';
 import '../../feature/profile/cubit/index.dart';
 import '../../feature/profile/services/index.dart';
 import '../../feature/wishlist/cubit/index.dart';
@@ -76,6 +77,17 @@ Future<void> setupLocator() async {
       ),
     );
   unawaited(locator<AuthCubit>().bootstrap());
+
+  // ── Onboarding ──────────────────────────────────────────────────────────
+  // A one-time welcome tour gated by a persisted flag. The gate is a
+  // Listenable folded into the router's refresh, and is loaded (like the auth
+  // session) at startup so the router can decide before leaving the splash.
+  locator
+    ..registerLazySingleton<OnboardingStore>(() => SecureOnboardingStore())
+    ..registerLazySingleton<OnboardingGate>(
+      () => OnboardingGate(locator<OnboardingStore>()),
+    );
+  unawaited(locator<OnboardingGate>().load());
 
   // ── Home ────────────────────────────────────────────────────────────────
   locator
