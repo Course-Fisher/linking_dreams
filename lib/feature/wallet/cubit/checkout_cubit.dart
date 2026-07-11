@@ -45,8 +45,9 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     safeEmit(const CheckoutState(status: CheckoutStatus.processing));
 
     final result = await _service.createEnrollmentIntent(courseId: courseId);
-    result.when(
-      success: (intent) {
+    if (isClosed) return;
+    await result.when(
+      success: (intent) async {
         if (!intent.requiresPayment) {
           safeEmit(const CheckoutState(status: CheckoutStatus.enrolled));
           return;
@@ -55,10 +56,53 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
         _providerRef = intent.payment!.providerRef;
         _openSheet(intent.payment!);
       },
-      failure: (failure) => safeEmit(
-        CheckoutState(status: CheckoutStatus.failure, failure: failure),
-      ),
+      failure: (failure) => _handleIntentFailure(courseId, failure),
     );
+  }
+
+  /// `intent` failed. A **409** means the order already exists — most often a
+  /// *pending* one the user abandoned earlier, whose id the 409 body doesn't
+  /// carry. Rather than dead-end (re-tapping "Enroll" just 409s again), recover
+  /// that order from `/transactions/my` and resume payment. Any other failure —
+  /// or an un-recoverable 409 (e.g. the course is already fully owned) — surfaces
+  /// normally so the UI can show it.
+  Future<void> _handleIntentFailure(int courseId, Failure failure) async {
+    if (failure is ServerFailure && failure.statusCode == 409) {
+      if (await _resumePendingCheckout(courseId)) return;
+    }
+    safeEmit(CheckoutState(status: CheckoutStatus.failure, failure: failure));
+  }
+
+  /// Finds this user's pending order for [courseId] and, if present, starts a
+  /// fresh payment attempt on it (like [retryPayment], but for an order we only
+  /// just recovered). Returns whether checkout was resumed.
+  Future<bool> _resumePendingCheckout(int courseId) async {
+    final result = await _service.fetchPendingTransactions();
+    if (isClosed) return true; // cubit gone — nothing to emit; treat as handled
+    final pending = _firstPendingFor(courseId, result.dataOrNull);
+    if (pending == null) return false;
+
+    _transactionId = pending.id;
+    final initiated = await _service.initiatePayment(transactionId: pending.id);
+    if (isClosed) return true;
+    return initiated.when(
+      success: (payment) {
+        _providerRef = payment.providerRef;
+        _openSheet(payment);
+        return true;
+      },
+      failure: (_) => false,
+    );
+  }
+
+  PaymentTransactionModel? _firstPendingFor(
+    int courseId,
+    List<PaymentTransactionModel>? transactions,
+  ) {
+    for (final t in transactions ?? const <PaymentTransactionModel>[]) {
+      if (t.courseId == courseId && t.status == 'pending') return t;
+    }
+    return null;
   }
 
   /// Launches the native eSewa sheet for [payment]. Verification always runs

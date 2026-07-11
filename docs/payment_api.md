@@ -204,6 +204,26 @@ POST /payments/esewa/initiate
 Returns a **new** `payment` object (new `transaction_uuid`/`providerRef` + fresh
 signature). Go back to step 3 with it.
 
+### 7. Resume an interrupted checkout (recover a lost `transactionId`)
+Step 6 assumes you still hold `transaction.id` from step 2. If you don't — the app
+was closed mid-payment, or the user returns later / on another device — then
+`POST /enrollments/intent` comes back **`409` "…pending enrollment request…"**, and
+that body carries **no `transactionId`**. `GET /enrollments/course/:courseId` won't
+help either: a *pending* payment hasn't created an enrollment yet, so it still reads
+back `null`. Recover the order from the transactions list, then resume:
+```http
+GET /transactions/my?status=pending
+```
+Match the row whose `courseId` is the course being enrolled, take its `id`, and
+resume at step 6 (`POST /payments/esewa/initiate { transactionId }`). Without this,
+a user who dropped off mid-payment is stuck re-tapping "Enroll" and getting `409`
+forever.
+
+> Not every `409` is recoverable this way — `intent` also `409`s when you *already*
+> have full access or a free-tier row. If `/transactions/my?status=pending` has no
+> match for the course, treat the `409` as "already enrolled" and re-check
+> `GET /enrollments/course/:courseId`.
+
 ---
 
 ## Field cheat-sheet (where the poll inputs come from)
@@ -213,6 +233,7 @@ signature). Go back to step 3 with it.
 | `:provider` in the URL | `payment.provider` (e.g. `"esewa"`) |
 | `:providerRef` in the URL | `payment.fields.transaction_uuid` |
 | `transactionId` for retry | `transaction.id` |
+| `transactionId` when you lost it (after a `409`) | `GET /transactions/my?status=pending` → row with matching `courseId` (§7) |
 
 ---
 
@@ -226,7 +247,8 @@ signature). Go back to step 3 with it.
   `GET /payments/:provider/status/:providerRef` (or wait for the enrollment to read
   back with access) — the redirect can be spoofed/incomplete; the status check can't.
 - ❌ Re-calling `intent` to retry → **409** (a pending transaction already exists).
-  Use `initiate` with the `transactionId`.
+  Use `initiate` with the `transactionId` — and if you no longer have that id (app
+  restart, new device), recover it via `GET /transactions/my?status=pending` (§7).
 - ❌ Sending `couponCode` / `sectionIds` with `mode:"free"` or on a wholly-free
   course → **400**.
 

@@ -30,4 +30,10 @@ abstract interface class PaymentService {
     required String providerRef,
     String provider = 'esewa',
   });
+
+  /// `GET /transactions/my?status=pending` — recovery lookup for an interrupted
+  /// checkout. When `intent` 409s because a pending order already exists, its
+  /// `transactionId` isn't in the 409 body (and no enrollment row exists yet to
+  /// read it back from), so this finds that order to resume via [initiatePayment].
+  Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
 }
