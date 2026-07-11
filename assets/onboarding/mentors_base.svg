@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" fill="none">
+  <defs>
+    <linearGradient id="mp" x1="0" y1="0" x2="0" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF1F6"/>
+      <stop offset="1" stop-color="#F5FBFA"/>
+    </linearGradient>
+    <linearGradient id="mav" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF4E86"/>
+      <stop offset="1" stop-color="#E91E64"/>
+    </linearGradient>
+    <linearGradient id="mtile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#DDF4F0"/>
+      <stop offset="1" stop-color="#C7ECE6"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="8" y="10" width="384" height="320" rx="34" fill="url(#mp)"/>
+  <circle cx="60" cy="70" r="40" fill="#FFD9E2" opacity="0.5"/>
+  <circle cx="342" cy="276" r="42" fill="#CDEFEA" opacity="0.6"/>
+
+  <!-- main "live class" screen -->
+  <rect x="58" y="66" width="256" height="196" rx="26" fill="#2A2A33" opacity="0.07"/>
+  <rect x="56" y="60" width="256" height="196" rx="26" fill="#FFFFFF"/>
+
+  <!-- LIVE pill (the dot blinks as a separate layer) -->
+  <rect x="76" y="80" width="66" height="24" rx="12" fill="#FFE1E7"/>
+  <rect x="100" y="89" width="30" height="6" rx="3" fill="#E91E64"/>
+
+  <!-- clock/dots top-right -->
+  <circle cx="280" cy="92" r="4" fill="#D3D3DB"/>
+  <circle cx="266" cy="92" r="4" fill="#D3D3DB"/>
+
+  <!-- mentor video tile -->
+  <rect x="76" y="118" width="150" height="120" rx="18" fill="url(#mtile)"/>
+  <path d="M118 238 h66 a0 0 0 0 0 0 0 c-2 -30 -30 -40 -33 -40 c-3 0 -31 10 -33 40 z" fill="#2FA39F" opacity="0.55"/>
+  <circle cx="151" cy="168" r="27" fill="url(#mav)"/>
+  <!-- headset -->
+  <path d="M132 168 a19 19 0 0 1 38 0" fill="none" stroke="#2A2A33" stroke-width="4" stroke-linecap="round"/>
+  <rect x="128" y="166" width="8" height="16" rx="4" fill="#2A2A33"/>
+  <rect x="166" y="166" width="8" height="16" rx="4" fill="#2A2A33"/>
+
+  <!-- student thumbnails -->
+  <rect x="238" y="118" width="56" height="56" rx="14" fill="#EFEFF4"/>
+  <circle cx="266" cy="140" r="13" fill="#F5A623"/>
+  <path d="M254 172 a12 12 0 0 1 24 0 z" fill="#F5A623" opacity="0.5"/>
+
+  <rect x="238" y="182" width="56" height="56" rx="14" fill="#EFEFF4"/>
+  <circle cx="266" cy="204" r="13" fill="#5B6BF0"/>
+  <path d="M254 236 a12 12 0 0 1 24 0 z" fill="#5B6BF0" opacity="0.5"/>
+</svg>

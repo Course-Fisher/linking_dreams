@@ -16,14 +16,23 @@ abstract final class AppRouter {
     initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
-    // Re-run [_redirect] whenever the session state changes.
-    refreshListenable: GoRouterRefreshStream(locator<AuthCubit>().stream),
+    // Re-run [_redirect] whenever the session state — or the onboarding gate —
+    // changes.
+    refreshListenable: Listenable.merge([
+      GoRouterRefreshStream(locator<AuthCubit>().stream),
+      locator<OnboardingGate>(),
+    ]),
     redirect: _redirect,
     routes: <RouteBase>[
       GoRoute(
         path: AppRoutes.splashPath,
         name: AppRoutes.splash,
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.onboardingPath,
+        name: AppRoutes.onboarding,
+        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
         path: AppRoutes.loginPath,
@@ -206,30 +215,46 @@ abstract final class AppRouter {
   );
 
   /// Central auth guard:
-  /// - while the session is still resolving → hold on the splash screen;
-  /// - signed out → only the auth-flow screens are reachable;
-  /// - signed in → the auth/splash screens bounce to home.
+  /// - while the session (or onboarding flag) is still resolving → hold on the
+  ///   splash screen;
+  /// - first launch, signed out → show the onboarding tour first;
+  /// - signed out (post-onboarding) → only the auth-flow screens are reachable;
+  /// - signed in → the auth/splash/onboarding screens bounce to home.
   static String? _redirect(BuildContext context, GoRouterState state) {
     final auth = locator<AuthCubit>().state;
+    final onboarding = locator<OnboardingGate>();
     final location = state.matchedLocation;
     final onSplash = location == AppRoutes.splashPath;
+    final onOnboarding = location == AppRoutes.onboardingPath;
     final onAuthFlow = AppRoutes.authFlowPaths.contains(location);
 
-    if (!auth.isResolved) {
+    // Hold on the splash until both the session and the onboarding flag are
+    // known, so returning users never flash the tour before it's known they've
+    // already seen it.
+    if (!auth.isResolved || !onboarding.loaded) {
       return onSplash ? null : AppRoutes.splashPath;
     }
 
     if (auth.isAuthenticated) {
-      return (onSplash || onAuthFlow) ? AppRoutes.homePath : null;
+      return (onSplash || onOnboarding || onAuthFlow)
+          ? AppRoutes.homePath
+          : null;
     }
 
     // Guest ("skipped" login): free to browse the app and to revisit the auth
-    // screens to sign in later; only the splash bounces them into the app.
+    // screens to sign in later; only the splash/onboarding bounce them in.
     if (auth.isGuest) {
-      return onSplash ? AppRoutes.homePath : null;
+      return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
     }
 
-    // Unauthenticated: allow the auth-flow screens, send everything else to login.
+    // Unauthenticated + first launch: the tour comes before anything else.
+    if (!onboarding.completed) {
+      return onOnboarding ? null : AppRoutes.onboardingPath;
+    }
+
+    // Onboarded but signed out: the tour is done, so bounce it to login;
+    // otherwise allow the auth-flow screens and send everything else to login.
+    if (onOnboarding) return AppRoutes.loginPath;
     return onAuthFlow ? null : AppRoutes.loginPath;
   }
 }
