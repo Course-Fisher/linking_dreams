@@ -145,7 +145,7 @@ Future<void> setupLocator() async {
       () => WishlistServiceImpl(locator<ApiClient>()),
     )
     ..registerLazySingleton<WishlistCubit>(
-      () => WishlistCubit(locator<WishlistService>()),
+      () => WishlistCubit(locator<WishlistService>(), locator<AuthCubit>()),
     );
 
   // Profile — the cubit is a singleton so the Profile tab, Edit Profile and

@@ -97,7 +97,10 @@ whole reason the flow isn't "one endpoint."
    │                                    │   backend verifies s2s, grants │
    │                                    │   access, 302 → app deep link  │
    │  4. observe redirect/deep link     │                               │
-   d       │                               │
+   │                                    │                               │
+   │ 5. GET /payments/esewa/status/:ref │                               │
+   │───────────────────────────────────▶️  re-verifies s2s, then         │
+   │◀️───────────────────────────────────  { accessGranted: true }       │
 ```
 
 Steps **1** and **5** are your only API calls. Step 3 is the gateway → backend

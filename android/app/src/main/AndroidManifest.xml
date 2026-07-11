@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for all network access (auth, course API, eSewa checkout).
+         The debug/profile manifests get this automatically from the Flutter
+         tool, but release builds merge only this manifest — without it, every
+         network request fails silently. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="linking_dreams"
         android:name="${applicationName}"
