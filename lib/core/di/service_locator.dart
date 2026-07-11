@@ -13,6 +13,7 @@ import '../../feature/learning/cubit/index.dart';
 import '../../feature/learning/services/index.dart';
 import '../../feature/profile/cubit/index.dart';
 import '../../feature/profile/services/index.dart';
+import '../../feature/wallet/cubit/index.dart';
 import '../../feature/wallet/services/index.dart';
 import '../../feature/wishlist/cubit/index.dart';
 import '../../feature/wishlist/services/index.dart';
@@ -125,9 +126,17 @@ Future<void> setupLocator() async {
       () => MyLearningCubit(locator<LearningService>()),
     );
 
-  // Wallet / payments — the eSewa SDK wrapper is stateless, so a shared
-  // singleton is fine (credentials come from AppConfig, not per-instance).
-  locator.registerLazySingleton<EsewaService>(() => const EsewaService());
+  // Payments / checkout — intent → native eSewa sheet → status verification
+  // (docs/payment_api.md). One short-lived checkout cubit per course screen.
+  // EsewaService (SDK wrapper) is stateless, so a singleton is fine.
+  locator
+    ..registerLazySingleton<EsewaService>(() => const EsewaService())
+    ..registerLazySingleton<PaymentService>(
+      () => PaymentServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<CheckoutCubit>(
+      () => CheckoutCubit(locator<PaymentService>(), locator<EsewaService>()),
+    );
 
   // Wishlist — the cubit is a singleton so its state is shared app-wide
   // (Home course cards and the Wishlist tab toggle the same source of truth).

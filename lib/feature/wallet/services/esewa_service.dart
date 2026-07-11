@@ -11,9 +11,12 @@ import '../models/index.dart';
 ///
 /// [pay] launches the native eSewa payment sheet and reports the outcome back
 /// through callbacks — it deliberately owns no `BuildContext`, snackbars or
-/// navigation so the caller (screen/cubit) decides what to do on success,
-/// failure or cancellation. Environment and merchant credentials come from
-/// [AppConfig].
+/// navigation so the caller (cubit) decides what to do on success, failure or
+/// cancellation. Environment and merchant credentials come from [AppConfig].
+///
+/// The SDK success callback is only a *trigger to verify* — the caller must
+/// confirm server-side (`/payments/esewa/status/:providerRef`) before granting
+/// access.
 class EsewaService {
   const EsewaService();
 

@@ -1,0 +1,155 @@
+import '../../../core/index.dart';
+import '../models/index.dart';
+import '../services/index.dart';
+
+part 'checkout_state.dart';
+
+/// Orchestrates checkout exactly as docs/payment_api.md prescribes, but opens
+/// the **native eSewa SDK sheet** instead of a WebView:
+///
+/// 1. [startCheckout] → `POST /enrollments/intent`. No `payment` in the
+///    response → enrolled (free path), done. Otherwise open the native sheet
+///    for the server-created transaction.
+/// 2. The eSewa SDK reports success/failure/cancel via callbacks. On success
+///    we [confirmPayment] — the SDK callback is only a trigger to verify.
+/// 3. [confirmPayment] polls the authoritative status endpoint until access
+///    is granted, the payment failed, or we give up for now.
+/// 4. [retryPayment] → `POST /payments/:provider/initiate` for a fresh
+///    attempt on the same pending order (never `intent` again — that 409s),
+///    then re-opens the sheet.
+class CheckoutCubit extends AppCubit<CheckoutState> {
+  CheckoutCubit(this._service, this._esewa) : super(const CheckoutState());
+
+  final PaymentService _service;
+  final EsewaService _esewa;
+
+  /// Brief settle window: the gateway s2s callback usually lands within
+  /// seconds, so poll a few times before parking in `paymentPending`.
+  static const int _pollAttempts = 4;
+  static const Duration _pollInterval = Duration(seconds: 3);
+
+  /// Kept for `initiate` retries — the order outlives failed attempts.
+  int? _transactionId;
+
+  /// The current attempt's `transaction_uuid`; changes on every retry.
+  String? _providerRef;
+
+  /// Shown on the eSewa sheet (the course title). Kept for retries.
+  String _productName = 'Course enrollment';
+
+  Future<void> startCheckout(int courseId, {String? productName}) async {
+    if (state.isBusy) return;
+    if (productName != null && productName.isNotEmpty) {
+      _productName = productName;
+    }
+    safeEmit(const CheckoutState(status: CheckoutStatus.processing));
+
+    final result = await _service.createEnrollmentIntent(courseId: courseId);
+    result.when(
+      success: (intent) {
+        if (!intent.requiresPayment) {
+          safeEmit(const CheckoutState(status: CheckoutStatus.enrolled));
+          return;
+        }
+        _transactionId = intent.transaction?.id;
+        _providerRef = intent.payment!.providerRef;
+        _openSheet(intent.payment!);
+      },
+      failure: (failure) => safeEmit(
+        CheckoutState(status: CheckoutStatus.failure, failure: failure),
+      ),
+    );
+  }
+
+  /// Launches the native eSewa sheet for [payment]. Verification always runs
+  /// server-side afterwards — the SDK success callback is never trusted alone.
+  void _openSheet(GatewayPaymentModel payment) {
+    safeEmit(
+      CheckoutState(status: CheckoutStatus.awaitingGateway, payment: payment),
+    );
+    _esewa.pay(
+      request: EsewaPaymentRequest.fromGateway(
+        payment,
+        productName: _productName,
+      ),
+      onSuccess: (_) => confirmPayment(),
+      onFailure: () => safeEmit(
+        const CheckoutState(
+          status: CheckoutStatus.paymentFailed,
+          message: 'Payment failed. You were not charged.',
+        ),
+      ),
+      onCancel: () => safeEmit(
+        const CheckoutState(
+          status: CheckoutStatus.paymentFailed,
+          message: 'Payment cancelled.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> confirmPayment() async {
+    final providerRef = _providerRef;
+    // Runs *from* the open sheet (awaitingGateway) or the "check again" button
+    // (paymentPending), so we can't bail on `isBusy` — only guard against a
+    // poll that's already in flight.
+    if (providerRef == null || state.status == CheckoutStatus.verifying) return;
+    safeEmit(const CheckoutState(status: CheckoutStatus.verifying));
+
+    for (var attempt = 1; attempt <= _pollAttempts; attempt++) {
+      final result = await _service.fetchPaymentStatus(
+        providerRef: providerRef,
+      );
+      if (isClosed) return;
+
+      final status = result.dataOrNull;
+      if (status != null) {
+        if (status.accessGranted) {
+          safeEmit(const CheckoutState(status: CheckoutStatus.unlocked));
+          return;
+        }
+        if (status.isFailed) {
+          safeEmit(const CheckoutState(status: CheckoutStatus.paymentFailed));
+          return;
+        }
+        // Still pending — wait and poll again.
+      } else if (attempt == _pollAttempts) {
+        // Verification call itself kept failing (network blip etc.) — the
+        // poll is idempotent, so just invite the user to check again.
+        final failure = (result as ResultFailure<PaymentStatusModel>).failure;
+        safeEmit(
+          CheckoutState(
+            status: CheckoutStatus.paymentPending,
+            message: failure.displayMessage,
+          ),
+        );
+        return;
+      }
+      if (attempt < _pollAttempts) await Future<void>.delayed(_pollInterval);
+    }
+
+    safeEmit(
+      const CheckoutState(
+        status: CheckoutStatus.paymentPending,
+        message: 'Payment is still processing. Check again in a moment.',
+      ),
+    );
+  }
+
+  Future<void> retryPayment() async {
+    final transactionId = _transactionId;
+    if (transactionId == null || state.isBusy) return;
+    safeEmit(const CheckoutState(status: CheckoutStatus.processing));
+
+    final result = await _service.initiatePayment(transactionId: transactionId);
+    result.when(
+      success: (payment) {
+        _providerRef = payment.providerRef;
+        _openSheet(payment);
+      },
+      failure: (failure) => safeEmit(
+        CheckoutState(status: CheckoutStatus.failure, failure: failure),
+      ),
+    );
+  }
+}

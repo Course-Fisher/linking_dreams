@@ -94,6 +94,14 @@ abstract final class ApiEndpoints {
   static String enrollmentForCourse(Object courseId) =>
       '/enrollments/course/$courseId';
       
+  // Payment-gateway legs of checkout (docs/payment_api.md). `initiate` is
+  // retry-only; the status poll is the authoritative post-payment check. The
+  // gateway's own success/failure callbacks are never called by the app.
+  static String paymentInitiate(String provider) =>
+      '/payments/$provider/initiate';
+  static String paymentStatus(String provider, String providerRef) =>
+      '/payments/$provider/status/$providerRef';
+
   static const String myTransactions = '/transactions/my';
   static String transaction(Object id) => '/transactions/$id';
   static String transactionInvoice(Object id) => '/transactions/$id/invoice';

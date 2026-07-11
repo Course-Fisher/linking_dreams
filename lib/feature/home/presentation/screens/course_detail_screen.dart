@@ -25,6 +25,9 @@ class CourseDetailScreen extends StatelessWidget {
         BlocProvider<WishlistCubit>.value(
           value: locator<WishlistCubit>()..ensureLoaded(),
         ),
+        // Short-lived checkout flow for this course (intent → gateway →
+        // verify), driven from the bottom CTA.
+        BlocProvider<CheckoutCubit>(create: (_) => locator<CheckoutCubit>()),
       ],
       child: const _CourseDetailView(),
     );
@@ -98,7 +101,7 @@ class _CourseDetailContent extends StatelessWidget {
           SliverToBoxAdapter(child: _Sheet(state: state)),
         ],
       ),
-      bottomNavigationBar: _BottomCta(course: course),
+      bottomNavigationBar: _BottomCta(state: state),
     );
   }
 }
@@ -969,42 +972,77 @@ class _HeroPill extends StatelessWidget {
 // ─── Sticky bottom CTA ──────────────────────────────────────────────────────
 
 class _BottomCta extends StatelessWidget {
-  const _BottomCta({required this.course});
+  const _BottomCta({required this.state});
 
-  final CourseModel course;
+  final CourseDetailState state;
 
-  /// Enroll CTA. Paid courses open the eSewa sheet straight away; free courses
-  /// fall through to the (still-pending) free-enroll flow.
-  void _onEnrollPressed(BuildContext context) {
-    final display = course.displayPrice;
-    if (course.isFree || display == null || display <= 0) {
-      context.showSnackBar('Free enrollment arrives with the enroll API');
+  /// Docs step 1: the enrollment lookup decides "Enroll" vs "Go to course";
+  /// guests are prompted to log in before checkout can start.
+  void _onPressed(BuildContext context) {
+    final course = state.course!;
+    if (state.hasPurchased) {
+      context.pushNamed(
+        AppRoutes.courseSections,
+        pathParameters: {'courseId': '${course.id}'},
+      );
       return;
     }
+    if (!state.isLoggedIn) {
+      promptLogin(context, message: 'Log in to enroll in this course');
+      return;
+    }
+    context
+        .read<CheckoutCubit>()
+        .startCheckout(course.id, productName: course.title);
+  }
 
-    locator<EsewaService>().pay(
-      request: EsewaPaymentRequest.forCourse(course),
-      onSuccess: (_) {
-        if (!context.mounted) return;
-        // Paid on eSewa's side — refresh so the backend-verified enrollment
-        // unlocks the course once access is granted server-side.
-        context.showSnackBar('Payment successful — finishing enrollment…');
+  /// Reacts to checkout transitions: free enrollments and verified payments
+  /// refresh the course (unlocking content); the cubit opens the native eSewa
+  /// sheet itself (`awaitingGateway`); pending/failed offer check-again/retry.
+  void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
+    switch (checkout.status) {
+      case CheckoutStatus.enrolled:
+        context.showSnackBar('Enrolled successfully!');
         context.read<CourseDetailCubit>().retry();
-      },
-      onFailure: () {
-        if (!context.mounted) return;
-        context.showSnackBar('Payment failed. Please try again.', isError: true);
-      },
-      onCancel: () {
-        if (!context.mounted) return;
-        context.showSnackBar('Payment cancelled');
-      },
-    );
+      case CheckoutStatus.unlocked:
+        context.showSnackBar('Payment successful — course unlocked!');
+        context.read<CourseDetailCubit>().retry();
+      case CheckoutStatus.paymentPending:
+        showCustomSnackbar(
+          context: context,
+          messageTitle:
+              checkout.message ?? 'Payment is still processing.',
+          trailingLabel: 'Check again',
+          onPressedTrailing: () =>
+              context.read<CheckoutCubit>().confirmPayment(),
+        );
+      case CheckoutStatus.paymentFailed:
+        showCustomSnackbar(
+          context: context,
+          messageTitle: checkout.message ?? 'Payment failed.',
+          trailingLabel: 'Retry',
+          onPressedTrailing: () =>
+              context.read<CheckoutCubit>().retryPayment(),
+        );
+      case CheckoutStatus.failure:
+        context.showSnackBar(
+          checkout.failure?.displayMessage ?? 'Something went wrong',
+          isError: true,
+        );
+      // The native sheet opens on `awaitingGateway`; these are transient
+      // in-flight states — the CTA shows a spinner (see build), nothing to do.
+      case CheckoutStatus.awaitingGateway:
+      case CheckoutStatus.idle:
+      case CheckoutStatus.processing:
+      case CheckoutStatus.verifying:
+        break;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final course = state.course!;
     final display = course.displayPrice;
     return Container(
       decoration: BoxDecoration(
@@ -1036,12 +1074,24 @@ class _BottomCta extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    course.isFree ? 'Price' : 'Total',
+                    state.hasPurchased
+                        ? 'Status'
+                        : course.isFree
+                        ? 'Price'
+                        : 'Total',
                     style: context.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                  if (course.isFree || display == null)
+                  if (state.hasPurchased)
+                    Text(
+                      'Enrolled',
+                      style: context.textTheme.titleMedium?.copyWith(
+                        color: AppColors.successColor(context),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  else if (course.isFree || display == null)
                     Text(
                       'Free',
                       style: context.textTheme.titleMedium?.copyWith(
@@ -1079,17 +1129,36 @@ class _BottomCta extends StatelessWidget {
               ),
               const SizedBox(width: AppConstants.spacingMd),
               Expanded(
-                child: FilledButton(
-                  onPressed: () => _onEnrollPressed(context),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppConstants.spacingMd,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppConstants.radius),
-                    ),
-                  ),
-                  child: Text(course.isFree ? 'Enroll for free' : 'Enroll now'),
+                child: BlocConsumer<CheckoutCubit, CheckoutState>(
+                  listener: _onCheckoutChanged,
+                  builder: (context, checkout) {
+                    return FilledButton(
+                      onPressed:
+                          checkout.isBusy ? null : () => _onPressed(context),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppConstants.spacingMd,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radius),
+                        ),
+                      ),
+                      child: checkout.isBusy
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                            )
+                          : Text(
+                              state.hasPurchased
+                                  ? 'Go to course'
+                                  : course.isFree
+                                  ? 'Enroll for free'
+                                  : 'Enroll now',
+                            ),
+                    );
+                  },
                 ),
               ),
             ],
