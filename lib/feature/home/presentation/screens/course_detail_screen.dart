@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -47,7 +48,10 @@ class _CourseDetailView extends StatelessWidget {
             return const _ShellScaffold(child: _DetailSkeleton());
           case CourseDetailStatus.failure:
             return _ShellScaffold(
-              child: AppErrorView(failure: state.failure!, onRetry: cubit.retry),
+              child: AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              ),
             );
           case CourseDetailStatus.success:
             return _CourseDetailContent(state: state);
@@ -181,9 +185,7 @@ class _Sheet extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(28),
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         padding: const EdgeInsets.fromLTRB(
           AppConstants.spacingLg,
@@ -392,9 +394,10 @@ class _TeacherCard extends StatelessWidget {
   final TeacherModel teacher;
 
   String get _initials {
-    final parts = teacher.name.trim().split(RegExp(r'\s+')).where(
-      (p) => p.isNotEmpty,
-    );
+    final parts = teacher.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty);
     if (parts.isEmpty) return '?';
     return parts.take(2).map((p) => p[0].toUpperCase()).join();
   }
@@ -636,7 +639,11 @@ class _LockPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.lock_outline_rounded, size: 12, color: colors.onSurfaceVariant),
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 12,
+            color: colors.onSurfaceVariant,
+          ),
           const SizedBox(width: 4),
           Text(
             label,
@@ -920,7 +927,11 @@ class _PlayButton extends StatelessWidget {
             ),
           ],
         ),
-        child: const Icon(Icons.play_arrow_rounded, size: 36, color: Colors.black),
+        child: const Icon(
+          Icons.play_arrow_rounded,
+          size: 36,
+          color: Colors.black,
+        ),
       ),
     );
   }
@@ -991,9 +1002,10 @@ class _BottomCta extends StatelessWidget {
       promptLogin(context, message: 'Log in to enroll in this course');
       return;
     }
-    context
-        .read<CheckoutCubit>()
-        .startCheckout(course.id, productName: course.title);
+    context.read<CheckoutCubit>().startCheckout(
+      course.id,
+      productName: course.title,
+    );
   }
 
   /// Reacts to checkout transitions: free enrollments and verified payments
@@ -1010,8 +1022,7 @@ class _BottomCta extends StatelessWidget {
       case CheckoutStatus.paymentPending:
         showCustomSnackbar(
           context: context,
-          messageTitle:
-              checkout.message ?? 'Payment is still processing.',
+          messageTitle: checkout.message ?? 'Payment is still processing.',
           trailingLabel: 'Check again',
           onPressedTrailing: () =>
               context.read<CheckoutCubit>().confirmPayment(),
@@ -1021,8 +1032,7 @@ class _BottomCta extends StatelessWidget {
           context: context,
           messageTitle: checkout.message ?? 'Payment failed.',
           trailingLabel: 'Retry',
-          onPressedTrailing: () =>
-              context.read<CheckoutCubit>().retryPayment(),
+          onPressedTrailing: () => context.read<CheckoutCubit>().retryPayment(),
         );
       case CheckoutStatus.failure:
         context.showSnackBar(
@@ -1128,27 +1138,39 @@ class _BottomCta extends StatelessWidget {
                 ],
               ),
               const SizedBox(width: AppConstants.spacingMd),
+              if (kDebugMode)
+                IconButton(
+                  tooltip: 'Debug: open eSewa sheet directly',
+                  icon: const Icon(Icons.bug_report_outlined),
+                  onPressed: () => context
+                      .read<CheckoutCubit>()
+                      .debugOpenEsewaBypassIntent(),
+                ),
               Expanded(
                 child: BlocConsumer<CheckoutCubit, CheckoutState>(
                   listener: _onCheckoutChanged,
                   builder: (context, checkout) {
                     return FilledButton(
-                      onPressed:
-                          checkout.isBusy ? null : () => _onPressed(context),
+                      onPressed: checkout.isBusy
+                          ? null
+                          : () => _onPressed(context),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           vertical: AppConstants.spacingMd,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppConstants.radius),
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.radius,
+                          ),
                         ),
                       ),
                       child: checkout.isBusy
                           ? const SizedBox(
                               width: 22,
                               height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
                             )
                           : Text(
                               state.hasPurchased

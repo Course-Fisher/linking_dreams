@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
@@ -176,6 +178,26 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
       const CheckoutState(
         status: CheckoutStatus.paymentPending,
         message: 'Payment is still processing. Check again in a moment.',
+      ),
+    );
+  }
+
+  /// Debug-only: skips `POST /enrollments/intent` and opens the eSewa sheet
+  /// with dummy gateway fields, so the native SDK can be exercised without a
+  /// real backend-created transaction. `confirmPayment`'s status poll won't
+  /// find a matching order — this only tests that the SDK sheet opens.
+  void debugOpenEsewaBypassIntent() {
+    if (!kDebugMode || state.isBusy) return;
+    _transactionId = null;
+    _openSheet(
+      GatewayPaymentModel(
+        provider: 'esewa',
+        method: 'POST',
+        url: '',
+        fields: {
+          'transaction_uuid': 'debug-${DateTime.now().millisecondsSinceEpoch}',
+          'total_amount': '10',
+        },
       ),
     );
   }
