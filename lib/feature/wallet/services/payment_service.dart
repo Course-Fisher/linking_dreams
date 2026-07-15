@@ -17,13 +17,6 @@ abstract interface class PaymentService {
     String provider = 'esewa',
   });
 
-  /// `POST /payments/:provider/initiate` — retry-only: a fresh attempt (new
-  /// signed form + providerRef) on an existing `pending` transaction.
-  Future<Result<GatewayPaymentModel>> initiatePayment({
-    required int transactionId,
-    String provider = 'esewa',
-  });
-
   /// `GET /payments/:provider/status/:providerRef` — authoritative, idempotent
   /// verification. Call after the gateway closes; trust this, not the redirect.
   Future<Result<PaymentStatusModel>> fetchPaymentStatus({
@@ -34,6 +27,7 @@ abstract interface class PaymentService {
   /// `GET /transactions/my?status=pending` — recovery lookup for an interrupted
   /// checkout. When `intent` 409s because a pending order already exists, its
   /// `transactionId` isn't in the 409 body (and no enrollment row exists yet to
-  /// read it back from), so this finds that order to resume via [initiatePayment].
+  /// read it back from), so this finds that order to confirm before resuming
+  /// checkout via [createEnrollmentIntent] (idempotent for a pending order).
   Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
 }

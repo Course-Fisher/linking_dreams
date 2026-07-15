@@ -17,8 +17,10 @@ class _FakePaymentService implements PaymentService {
 
   final bool granted;
 
-  /// When true, `intent` returns a 409 (a pending order already exists) — the
-  /// case the app recovers from via [fetchPendingTransactions] + `initiate`.
+  /// When true, the *first* `intent` call returns a 409 (a pending order
+  /// already exists) — the case the app recovers from via
+  /// [fetchPendingTransactions], then a follow-up `intent` call, which is
+  /// idempotent for a pending order and succeeds.
   final bool intentConflict;
 
   /// What `/transactions/my?status=pending` returns during recovery.
@@ -26,7 +28,7 @@ class _FakePaymentService implements PaymentService {
 
   int statusCalls = 0;
   int pendingLookups = 0;
-  int initiateCalls = 0;
+  int intentCalls = 0;
 
   @override
   Future<Result<EnrollmentIntentResult>> createEnrollmentIntent({
@@ -36,7 +38,8 @@ class _FakePaymentService implements PaymentService {
     String? couponCode,
     String provider = 'esewa',
   }) async {
-    if (intentConflict) {
+    intentCalls++;
+    if (intentConflict && intentCalls == 1) {
       return const Result.failure(
         ServerFailure(
           statusCode: 409,
@@ -44,33 +47,17 @@ class _FakePaymentService implements PaymentService {
         ),
       );
     }
-    return const Result.success(
+    return Result.success(
       EnrollmentIntentResult(
         status: 'pending',
         isFree: false,
-        transaction: PaymentTransactionModel(id: 3300, status: 'pending'),
+        transaction: const PaymentTransactionModel(id: 3300, status: 'pending'),
         payment: GatewayPaymentModel(
           provider: 'esewa',
           method: 'POST',
           url: 'https://gateway.test/form',
-          fields: {'transaction_uuid': 'ESEWA-3300-abc'},
+          fields: {'transaction_uuid': 'ESEWA-3300-attempt-$intentCalls'},
         ),
-      ),
-    );
-  }
-
-  @override
-  Future<Result<GatewayPaymentModel>> initiatePayment({
-    required int transactionId,
-    String provider = 'esewa',
-  }) async {
-    initiateCalls++;
-    return const Result.success(
-      GatewayPaymentModel(
-        provider: 'esewa',
-        method: 'POST',
-        url: 'https://gateway.test/form',
-        fields: {'transaction_uuid': 'ESEWA-3300-retry'},
       ),
     );
   }
@@ -150,10 +137,11 @@ void main() {
 
     await cubit.startCheckout(42, productName: 'Flutter Masterclass');
 
-    // Recovered the order from /transactions/my and re-initiated payment instead
-    // of dead-ending on the 409 — the user lands on the gateway again.
+    // Recovered the order from /transactions/my and re-called intent (now
+    // idempotent for the pending order) instead of dead-ending on the 409 —
+    // the user lands on the gateway again.
     expect(service.pendingLookups, 1);
-    expect(service.initiateCalls, 1);
+    expect(service.intentCalls, 2);
     expect(cubit.state.status, CheckoutStatus.awaitingGateway);
 
     // The recovered order id flows through to verification.
@@ -170,7 +158,7 @@ void main() {
     await cubit.startCheckout(42);
 
     expect(service.pendingLookups, 1);
-    expect(service.initiateCalls, 0);
+    expect(service.intentCalls, 1);
     expect(cubit.state.status, CheckoutStatus.failure);
   });
 }

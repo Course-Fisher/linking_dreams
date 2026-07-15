@@ -49,56 +49,55 @@ abstract final class ApiEndpoints {
   static const String courses = '/courses';
   static const String coursesRecommended = '/courses/recommended';
   static const String recommendedCourses = '/courses/recommended';
-  
+
   static String courseDetail(int id) => '/courses/$id';
   static String course(Object id) => '/courses/$id';
-  
+
   static String courseSections(Object courseId) =>
       '/courses/$courseId/sections';
-      
+
   static String courseSectionDetail(int courseId, int sectionId) =>
       '/courses/$courseId/sections/$sectionId';
   static String courseSection(Object courseId, Object id) =>
       '/courses/$courseId/sections/$id';
-      
+
   static String courseReviews(Object courseId) => '/courses/$courseId/reviews';
   static String courseReview(Object courseId, Object id) =>
       '/courses/$courseId/reviews/$id';
-      
+
   static String courseAnnouncements(Object courseId) =>
       '/courses/$courseId/announcements';
-      
+
   static String courseResources(Object courseId) =>
       '/courses/$courseId/resources';
-      
+
   static String sectionLessons(Object sectionId) =>
       '/sections/$sectionId/lessons';
-      
+
   static String lessonDetail(int sectionId, int lessonId) =>
       '/sections/$sectionId/lessons/$lessonId';
   static String sectionLesson(Object sectionId, Object id) =>
       '/sections/$sectionId/lessons/$id';
-      
+
   static String resource(Object id) => '/resources/$id';
 
   // ── Enrollments & payments ──────────────────────────────────────────────────
   static const String enrollmentIntent = '/enrollments/intent';
   static const String enrollmentsHistory = '/enrollments/history';
   static const String enrollmentHistory = '/enrollments/history';
-  
+
   static String enrollmentDetail(int id) => '/enrollments/$id';
   static String enrollment(Object id) => '/enrollments/$id';
-  
+
   static String enrollmentByCourse(int courseId) =>
       '/enrollments/course/$courseId';
   static String enrollmentForCourse(Object courseId) =>
       '/enrollments/course/$courseId';
-      
-  // Payment-gateway legs of checkout (docs/payment_api.md). `initiate` is
-  // retry-only; the status poll is the authoritative post-payment check. The
-  // gateway's own success/failure callbacks are never called by the app.
-  static String paymentInitiate(String provider) =>
-      '/payments/$provider/initiate';
+
+  // Payment-gateway legs of checkout (docs/payment_api.md). `intent` is
+  // idempotent and used for retries too; the status poll is the authoritative
+  // post-payment check. The gateway's own success/failure callbacks are never
+  // called by the app.
   static String paymentStatus(String provider, String providerRef) =>
       '/payments/$provider/status/$providerRef';
 
@@ -149,5 +148,6 @@ abstract final class ApiEndpoints {
   // ── Sample (temporary) ───────────────────────────────────────────────────────
   // The Home theme-showcase still calls this JSONPlaceholder URL until the real
   // banners/categories home is built. Absolute, so it ignores the base URL.
-  static const String dashboard = 'https://jsonplaceholder.typicode.com/users/1';
+  static const String dashboard =
+      'https://jsonplaceholder.typicode.com/users/1';
 }

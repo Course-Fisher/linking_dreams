@@ -34,26 +34,6 @@ class PaymentServiceImpl implements PaymentService {
   }
 
   @override
-  Future<Result<GatewayPaymentModel>> initiatePayment({
-    required int transactionId,
-    String provider = 'esewa',
-  }) {
-    return _apiClient.post<GatewayPaymentModel>(
-      ApiEndpoints.paymentInitiate(provider),
-      data: {'transactionId': transactionId},
-      // The docs describe "the same `payment` object as the intent response" —
-      // accept it either nested under `payment` or as the body itself.
-      parser: (json) {
-        final map = json as Map<String, dynamic>;
-        final payment = map['payment'] is Map<String, dynamic>
-            ? map['payment'] as Map<String, dynamic>
-            : map;
-        return GatewayPaymentModel.fromJson(payment);
-      },
-    );
-  }
-
-  @override
   Future<Result<PaymentStatusModel>> fetchPaymentStatus({
     required String providerRef,
     String provider = 'esewa',

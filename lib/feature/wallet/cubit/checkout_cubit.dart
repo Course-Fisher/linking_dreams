@@ -16,9 +16,9 @@ part 'checkout_state.dart';
 ///    we [confirmPayment] — the SDK callback is only a trigger to verify.
 /// 3. [confirmPayment] polls the authoritative status endpoint until access
 ///    is granted, the payment failed, or we give up for now.
-/// 4. [retryPayment] → `POST /payments/:provider/initiate` for a fresh
-///    attempt on the same pending order (never `intent` again — that 409s),
-///    then re-opens the sheet.
+/// 4. [retryPayment] re-calls `intent` for the same course — it's idempotent
+///    for a pending order, returning a fresh payment form — then re-opens
+///    the sheet.
 class CheckoutCubit extends AppCubit<CheckoutState> {
   CheckoutCubit(this._service, this._esewa) : super(const CheckoutState());
 
@@ -30,8 +30,8 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   static const int _pollAttempts = 4;
   static const Duration _pollInterval = Duration(seconds: 3);
 
-  /// Kept for `initiate` retries — the order outlives failed attempts.
-  int? _transactionId;
+  /// Kept for retries — `intent` is called again on the same course.
+  int? _courseId;
 
   /// The current attempt's `transaction_uuid`; changes on every retry.
   String? _providerRef;
@@ -44,22 +44,26 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     if (productName != null && productName.isNotEmpty) {
       _productName = productName;
     }
+    _courseId = courseId;
     safeEmit(const CheckoutState(status: CheckoutStatus.processing));
 
     final result = await _service.createEnrollmentIntent(courseId: courseId);
     if (isClosed) return;
     await result.when(
-      success: (intent) async {
-        if (!intent.requiresPayment) {
-          safeEmit(const CheckoutState(status: CheckoutStatus.enrolled));
-          return;
-        }
-        _transactionId = intent.transaction?.id;
-        _providerRef = intent.payment!.providerRef;
-        _openSheet(intent.payment!);
-      },
+      success: (intent) async => _handleIntentSuccess(intent),
       failure: (failure) => _handleIntentFailure(courseId, failure),
     );
+  }
+
+  /// `intent` succeeded — no `payment` means the free path already enrolled;
+  /// otherwise open the native sheet for the returned gateway form.
+  void _handleIntentSuccess(EnrollmentIntentResult intent) {
+    if (!intent.requiresPayment) {
+      safeEmit(const CheckoutState(status: CheckoutStatus.enrolled));
+      return;
+    }
+    _providerRef = intent.payment!.providerRef;
+    _openSheet(intent.payment!);
   }
 
   /// `intent` failed. A **409** means the order already exists — most often a
@@ -75,22 +79,20 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     safeEmit(CheckoutState(status: CheckoutStatus.failure, failure: failure));
   }
 
-  /// Finds this user's pending order for [courseId] and, if present, starts a
-  /// fresh payment attempt on it (like [retryPayment], but for an order we only
-  /// just recovered). Returns whether checkout was resumed.
+  /// Finds this user's pending order for [courseId] and, if present, resumes
+  /// it by re-calling `intent` (idempotent for a pending order — returns a
+  /// fresh payment form). Returns whether checkout was resumed.
   Future<bool> _resumePendingCheckout(int courseId) async {
     final result = await _service.fetchPendingTransactions();
     if (isClosed) return true; // cubit gone — nothing to emit; treat as handled
     final pending = _firstPendingFor(courseId, result.dataOrNull);
     if (pending == null) return false;
 
-    _transactionId = pending.id;
-    final initiated = await _service.initiatePayment(transactionId: pending.id);
+    final retried = await _service.createEnrollmentIntent(courseId: courseId);
     if (isClosed) return true;
-    return initiated.when(
-      success: (payment) {
-        _providerRef = payment.providerRef;
-        _openSheet(payment);
+    return retried.when(
+      success: (intent) {
+        _handleIntentSuccess(intent);
         return true;
       },
       failure: (_) => false,
@@ -188,7 +190,6 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   /// find a matching order — this only tests that the SDK sheet opens.
   void debugOpenEsewaBypassIntent() {
     if (!kDebugMode || state.isBusy) return;
-    _transactionId = null;
     _openSheet(
       GatewayPaymentModel(
         provider: 'esewa',
@@ -203,16 +204,13 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   }
 
   Future<void> retryPayment() async {
-    final transactionId = _transactionId;
-    if (transactionId == null || state.isBusy) return;
+    final courseId = _courseId;
+    if (courseId == null || state.isBusy) return;
     safeEmit(const CheckoutState(status: CheckoutStatus.processing));
 
-    final result = await _service.initiatePayment(transactionId: transactionId);
+    final result = await _service.createEnrollmentIntent(courseId: courseId);
     result.when(
-      success: (payment) {
-        _providerRef = payment.providerRef;
-        _openSheet(payment);
-      },
+      success: (intent) => _handleIntentSuccess(intent),
       failure: (failure) => safeEmit(
         CheckoutState(status: CheckoutStatus.failure, failure: failure),
       ),
