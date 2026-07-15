@@ -66,8 +66,33 @@ class CourseLevelBadge extends StatelessWidget {
   }
 }
 
-/// Star + [avgRating] to one decimal place. Renders nothing when the course
-/// has no ratings yet.
+/// The yellow "Bestseller" pill Udemy shows on standout courses. Driven by
+/// [CourseModel.isFeatured].
+class CourseBestsellerBadge extends StatelessWidget {
+  const CourseBestsellerBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.bestsellerBackground,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        'Bestseller',
+        style: context.textTheme.labelSmall?.copyWith(
+          color: AppColors.bestsellerText,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// Udemy-style rating: a bold orange numeric average followed by a five-star
+/// row (with a half-star for the fractional part). Renders nothing when the
+/// course has no ratings yet.
 class CourseRatingChip extends StatelessWidget {
   const CourseRatingChip({super.key, required this.avgRating});
 
@@ -75,18 +100,29 @@ class CourseRatingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (avgRating == null) return const SizedBox.shrink();
+    final rating = avgRating;
+    if (rating == null) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.star_rounded, size: 14, color: Colors.amber.shade700),
-        const SizedBox(width: 2),
         Text(
-          avgRating!.toStringAsFixed(1),
-          style: context.textTheme.labelSmall?.copyWith(
+          rating.toStringAsFixed(1),
+          style: context.textTheme.labelMedium?.copyWith(
+            color: AppColors.ratingText,
             fontWeight: FontWeight.w700,
           ),
         ),
+        const SizedBox(width: 3),
+        for (var i = 0; i < 5; i++)
+          Icon(
+            rating >= i + 1
+                ? Icons.star_rounded
+                : (rating >= i + 0.5
+                      ? Icons.star_half_rounded
+                      : Icons.star_border_rounded),
+            size: 14,
+            color: AppColors.ratingStar,
+          ),
       ],
     );
   }
@@ -105,7 +141,7 @@ class CoursePriceTag extends StatelessWidget {
     if (course.isFree) {
       return Text(
         'Free',
-        style: context.textTheme.labelLarge?.copyWith(
+        style: context.textTheme.titleSmall?.copyWith(
           color: AppColors.successColor(context),
           fontWeight: FontWeight.w700,
         ),
@@ -125,7 +161,7 @@ class CoursePriceTag extends StatelessWidget {
         children: [
           Text(
             'Rs. ${display.toStringAsFixed(0)}',
-            style: context.textTheme.labelLarge?.copyWith(
+            style: context.textTheme.titleSmall?.copyWith(
               color: colors.onSurface,
               fontWeight: FontWeight.w700,
             ),
@@ -134,7 +170,7 @@ class CoursePriceTag extends StatelessWidget {
             const SizedBox(width: AppConstants.spacingXs),
             Text(
               'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
-              style: context.textTheme.labelSmall?.copyWith(
+              style: context.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 decoration: TextDecoration.lineThrough,
               ),

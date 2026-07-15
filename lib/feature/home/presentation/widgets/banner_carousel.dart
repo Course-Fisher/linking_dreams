@@ -18,7 +18,7 @@ class BannerCarousel extends StatefulWidget {
 
 class _BannerCarouselState extends State<BannerCarousel> {
   late final PageController _controller = PageController(
-    viewportFraction: 0.92,
+    viewportFraction: 0.98,
   );
   int _page = 0;
   Timer? _timer;
@@ -53,7 +53,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 160,
+          height: 180,
           child: PageView.builder(
             controller: _controller,
             itemCount: widget.banners.length,

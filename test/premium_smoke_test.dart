@@ -494,4 +494,21 @@ void main() {
     expect(find.text('My Learning'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Home renders welcome header, serif hero and sections', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const HomeScreen()));
+    await tester.pump(); // kick off loadDashboard()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Edit occupation and interests'), findsOneWidget);
+    // Serif hero headline (falls back to this when banners are empty).
+    expect(find.text('Boost your value'), findsOneWidget);
+    expect(find.text('Recommended for you'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

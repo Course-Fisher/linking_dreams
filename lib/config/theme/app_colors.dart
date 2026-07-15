@@ -62,6 +62,23 @@ class AppColors {
   static const Color lightGrayColor = Color(0xFFD2D2D2);
   static const Color gray5D6060 = Color(0xFF5D6060);
 
+  // ── Udemy accent tokens ────────────────────────────────────────────────────
+  // Fixed brand-neutral accents copied from Udemy's design language (the app
+  // forces light mode, so these are not theme-dependent). The primary hue is
+  // deliberately NOT touched here — it stays the app's own pink brand colour.
+  /// Filled star glyph colour in rating rows.
+  static const Color ratingStar = Color(0xFFE59819);
+
+  /// Bold numeric rating text ("4.7") beside the stars.
+  static const Color ratingText = Color(0xFFB4690E);
+
+  /// "Bestseller" / "Highest rated" badge background + text.
+  static const Color bestsellerBackground = Color(0xFFECEB98);
+  static const Color bestsellerText = Color(0xFF3D3C0A);
+
+  /// Hairline border around cards, category pills and bordered panels.
+  static const Color courseBorder = Color(0xFFD1D7DC);
+
   static Color primary(BuildContext context) =>
       context.isDarkTheme ? DarkColor.primary : LightColor.primary;
   static Color onPrimary(BuildContext context) =>
@@ -200,15 +217,16 @@ class LightColor {
   static const Color onErrorContainer = Color(0xFF93000C);
 
   // ── Neutrals ─────────────────────────────────────────────────────────────
-  // True neutral greys (no blue tint) so the pink brand stays the only accent.
-  static const Color background = Color(0xFFFCFCFC);
-  static const Color onBackground = Color(0xFF1B1B1B);
-  static const Color surface = Color(0xFFFCFCFC);
-  static const Color onSurface = Color(0xFF1B1B1B);
+  // Udemy's neutral palette: pure-white surfaces, near-black primary text and a
+  // mid grey for secondary/meta text, so the pink brand stays the only accent.
+  static const Color background = Color(0xFFFFFFFF);
+  static const Color onBackground = Color(0xFF1C1D1F);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color onSurface = Color(0xFF1C1D1F);
   static const Color surfaceVariant = Color(0xFFE3E3E3);
-  static const Color onSurfaceVariant = Color(0xFF474747);
-  static const Color outline = Color(0xFF7A7A7A);
-  static const Color outlineVariant = Color(0xFFC7C7C7);
+  static const Color onSurfaceVariant = Color(0xFF6A6F73);
+  static const Color outline = Color(0xFF6A6F73);
+  static const Color outlineVariant = Color(0xFFD1D7DC);
   static const Color surfaceTint = Color(0xFFE91E64);
   static const Color shadow = Color(0xFF000000);
   static const Color scrim = Color(0xFF000000);

@@ -45,11 +45,15 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               .where((course) => course.category?.id == _selectedCategoryId)
               .toList();
 
+    final firstBannerTitle = data.banners.dataOrNull?.firstOrNull?.title;
+
     return ListView(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
       children: [
         const SizedBox(height: AppConstants.spacingSm),
-        const _HomeHero(),
+        _WelcomeHeader(
+          onEditInterests: () => context.pushNamed(AppRoutes.search),
+        ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.banners) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
@@ -60,15 +64,32 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),
+        _HeroHeadline(
+          title: (firstBannerTitle == null || firstBannerTitle.isEmpty)
+              ? 'Boost your value'
+              : firstBannerTitle,
+          subtitle: 'Level up your skills for today and tomorrow.',
+        ),
+        const SizedBox(height: AppConstants.spacingLg),
+        _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
+        const SizedBox(height: AppConstants.spacingLg),
         switch (data.categories) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
-          Success(:final data) => CategoryChipList(
-            categories: data,
-            selectedId: _selectedCategoryId,
-            onSelected: (id) => setState(
-              () =>
-                  _selectedCategoryId = _selectedCategoryId == id ? null : id,
-            ),
+          Success(:final data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionHeader(title: 'Categories'),
+              const SizedBox(height: AppConstants.spacingMd),
+              CategoryChipList(
+                categories: data,
+                selectedId: _selectedCategoryId,
+                onSelected: (id) => setState(
+                  () => _selectedCategoryId = _selectedCategoryId == id
+                      ? null
+                      : id,
+                ),
+              ),
+            ],
           ),
           ResultFailure(:final failure) => SectionErrorView(
             failure: failure,
@@ -85,7 +106,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         switch (data.recommended) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
           Success(:final data) => SizedBox(
-            height: 248,
+            height: 288,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: data.length,
@@ -151,127 +172,94 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
   }
 }
 
-/// Gradient hero panel: greeting, avatar, a notification bell and the search
-/// entry point — the premium anchor at the top of Home.
-class _HomeHero extends StatelessWidget {
-  const _HomeHero();
+/// Udemy-style welcome header: a dark avatar, a bold greeting, an occupation
+/// subtitle and a link to refine occupation/interests.
+class _WelcomeHeader extends StatelessWidget {
+  const _WelcomeHeader({required this.onEditInterests});
 
-  String get _greeting {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
+  final VoidCallback onEditInterests;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.all(AppConstants.spacingLg),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppConstants.radius + 12),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colors.primary,
-            Color.alphaBlend(
-              Colors.black.withValues(alpha: 0.18),
-              colors.primary,
-            ),
-          ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: colors.onSurface,
+          child: Icon(Icons.person_rounded, color: colors.surface, size: 26),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: colors.primary.withValues(alpha: 0.3),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
+        const SizedBox(width: AppConstants.spacingMd),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: Colors.white.withValues(alpha: 0.22),
-                child: const Icon(Icons.person_rounded, color: Colors.white),
-              ),
-              const SizedBox(width: AppConstants.spacingMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _greeting,
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
-                    ),
-                    Text(
-                      'Ready to learn?',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+              Text(
+                'Welcome back',
+                style: context.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              _BellButton(
-                onTap: () =>
-                    context.showSnackBar('Notifications coming soon'),
+              const SizedBox(height: 2),
+              Text(
+                'What do you want to learn today?',
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 4),
+              GestureDetector(
+                onTap: onEditInterests,
+                child: Text(
+                  'Edit occupation and interests',
+                  style: context.textTheme.labelLarge?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: AppConstants.spacingLg),
-          _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _BellButton extends StatelessWidget {
-  const _BellButton({required this.onTap});
+/// The large serif marketing headline + subtitle anchoring the hero, mirroring
+/// Udemy's "Boost your value" block.
+class _HeroHeadline extends StatelessWidget {
+  const _HeroHeadline({required this.title, required this.subtitle});
 
-  final VoidCallback onTap;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.2),
-          shape: BoxShape.circle,
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: context.textTheme.displaySmall?.copyWith(
+            color: colors.onSurface,
+          ),
         ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            const Icon(Icons.notifications_outlined, color: Colors.white),
-            Positioned(
-              right: -1,
-              top: -1,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: context.colors.error,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: context.colors.primary, width: 1.5),
-                ),
-              ),
-            ),
-          ],
+        const SizedBox(height: AppConstants.spacingSm),
+        Text(
+          subtitle,
+          style: context.textTheme.bodyLarge?.copyWith(
+            color: colors.onSurface,
+          ),
         ),
-      ),
+      ],
     );
   }
 }
 
+/// Clean Udemy-style search entry: a white, bordered field with a search glyph.
 class _SearchField extends StatelessWidget {
   const _SearchField({required this.onTap});
 
@@ -285,41 +273,23 @@ class _SearchField extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppConstants.spacingMd,
-          vertical: 14,
+          vertical: 13,
         ),
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.courseBorder, width: 1.4),
         ),
         child: Row(
           children: [
-            Icon(Icons.search_rounded, color: colors.onSurfaceVariant),
+            Icon(Icons.search_rounded, color: colors.onSurface, size: 22),
             const SizedBox(width: AppConstants.spacingSm),
             Expanded(
               child: Text(
-                'Search courses, topics, teachers',
+                'Search for courses',
                 style: context.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: BorderRadius.circular(AppConstants.radius - 2),
-              ),
-              child: Icon(
-                Icons.tune_rounded,
-                size: 18,
-                color: colors.onPrimary,
               ),
             ),
           ],

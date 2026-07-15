@@ -3,5 +3,11 @@ class AppNames {
   AppNames._();
 
   static const String appName = 'Linking Dreams';
-  static const String fontFamily = 'IBM_Plex_Sans';
+
+  /// Global UI/body typeface (Inter) — the offline-bundled match for Udemy Sans.
+  static const String fontFamily = 'Inter';
+
+  /// Serif display face (Lora) used only for large marketing/hero headlines,
+  /// mirroring Udemy's serif headings.
+  static const String serifFontFamily = 'Lora';
 }
