@@ -9,12 +9,13 @@ import '../../cubit/index.dart';
 /// Lets the student pick the categories that drive their recommendations,
 /// saved via the shared [ProfileCubit] (`PUT /students/me/preferences`).
 ///
-/// Two modes:
-///  * [onboarding] — the one-time post-sign-up flow (Udemy-style): serif
-///    headline, "Save & exit" to skip, "Start learning" to save. Both clear the
-///    [PreferencesPromptGate] and land on Home.
+/// Both modes render the same Udemy onboarding layout (info strip, serif
+/// question, selectable rows, "Start learning"); they differ only in how they
+/// exit:
+///  * [onboarding] — the one-time post-sign-up flow: "Save & exit" skips,
+///    both paths clear the [PreferencesPromptGate] and land on Home.
 ///  * edit (default) — reached from Home ("Edit occupation and interests") and
-///    Profile → Learning preferences; saving pops back.
+///    Profile → Learning preferences; leaving pops back.
 class PreferencesScreen extends StatelessWidget {
   const PreferencesScreen({super.key, this.onboarding = false});
 
@@ -88,7 +89,6 @@ class _PreferencesViewState extends State<_PreferencesView> {
           ? (didPop, Object? result) => _finish()
           : null,
       appBar: AppBar(
-        title: widget.onboarding ? null : const Text('Learning preferences'),
         leading: widget.onboarding
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -113,54 +113,43 @@ class _PreferencesViewState extends State<_PreferencesView> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.onboarding) ...[
-            // "Answer a few questions…" strip, like Udemy's.
-            Container(
-              padding: const EdgeInsets.all(AppConstants.spacingMd),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(AppConstants.radius),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.person_outline_rounded,
-                    color: AppColors.ratingStar,
-                  ),
-                  const SizedBox(width: AppConstants.spacingSm),
-                  Expanded(
-                    child: Text(
-                      'Answer a few questions to improve your content recommendations',
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+          // "Answer a few questions…" strip, like Udemy's — shown in both the
+          // onboarding and edit flows so the screen always matches the design.
+          Container(
+            padding: const EdgeInsets.all(AppConstants.spacingMd),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppConstants.radius),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.ratingStar,
+                ),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Text(
+                    'Answer a few questions to improve your content recommendations',
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurface,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppConstants.spacingLg),
-            // Serif marketing headline, mirroring Udemy's onboarding.
-            Text(
-              'What are you learning for?',
-              style: context.textTheme.displaySmall,
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          // Serif question headline, sized to Udemy's onboarding
+          // (headlineLarge metrics + the serif family).
+          Text(
+            'What field are you learning for?',
+            style: context.textTheme.headlineLarge?.copyWith(
+              fontFamily: AppNames.serifFontFamily,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
             ),
-          ] else ...[
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              'Pick your interests',
-              style: context.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingXs),
-            Text(
-              "We'll tailor course recommendations to the topics you choose.",
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
+          ),
           const SizedBox(height: AppConstants.spacingLg),
           Expanded(
             child: BlocBuilder<PreferencesCubit, PreferencesState>(
@@ -194,16 +183,15 @@ class _PreferencesViewState extends State<_PreferencesView> {
                         children: [
                           for (final (i, category) in visible.indexed) ...[
                             if (i > 0)
-                              const SizedBox(
-                                height: AppConstants.spacingSm + 2,
-                              ),
+                              const SizedBox(height: AppConstants.spacingSm),
                             _InterestRow(
                               label: category.title,
                               selected: state.selected.contains(category.id),
                               onTap: () => cubit.toggle(category.id),
                             ),
                           ],
-                          if (hidden > 0)
+                          if (hidden > 0) ...[
+                            const SizedBox(height: AppConstants.spacingSm),
                             Align(
                               alignment: Alignment.centerLeft,
                               child: TextButton(
@@ -215,9 +203,14 @@ class _PreferencesViewState extends State<_PreferencesView> {
                                 ),
                                 onPressed: () =>
                                     setState(() => _showAll = true),
-                                child: const Text('Show more'),
+                                child: Text(
+                                  'Show more',
+                                  style: context.textTheme.titleMedium
+                                      ?.copyWith(color: colors.primary),
+                                ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                     );
@@ -230,9 +223,14 @@ class _PreferencesViewState extends State<_PreferencesView> {
             builder: (context, state) {
               final enabled =
                   state.status == PreferencesStatus.success && !_saving;
+              // Udemy's onboarding CTA is near-black (a neutral, not their
+              // brand purple), so it maps to onSurface — not our pink.
               return FilledButton(
                 onPressed: enabled ? _save : null,
                 style: FilledButton.styleFrom(
+                  backgroundColor: colors.onSurface,
+                  foregroundColor: colors.surface,
+                  textStyle: context.textTheme.titleMedium,
                   padding: const EdgeInsets.symmetric(
                     vertical: AppConstants.spacingMd,
                   ),
@@ -246,11 +244,7 @@ class _PreferencesViewState extends State<_PreferencesView> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(
-                        widget.onboarding
-                            ? 'Start learning'
-                            : 'Save (${state.selected.length} selected)',
-                      ),
+                    : const Text('Start learning'),
               );
             },
           ),
@@ -260,8 +254,10 @@ class _PreferencesViewState extends State<_PreferencesView> {
   }
 }
 
-/// Udemy-style full-width selectable row: bordered box with a leading check
-/// circle that fills when selected (multi-select).
+/// Udemy-style full-width selectable row, matching their onboarding sheet:
+/// compact box with a uniform near-black hairline and a leading radio ring
+/// that gains an inner dot when selected (still multi-select — the API takes
+/// a `categoryIds` array).
 class _InterestRow extends StatelessWidget {
   const _InterestRow({
     required this.label,
@@ -278,47 +274,43 @@ class _InterestRow extends StatelessWidget {
     final colors = context.colors;
     return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+      child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: AppConstants.spacingMd,
-          vertical: AppConstants.spacingMd,
+          vertical: AppConstants.spacingSm + 2,
         ),
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: BorderRadius.circular(AppConstants.radius),
-          border: Border.all(
-            color: selected ? colors.onSurface : AppColors.courseBorder,
-            width: selected ? 1.8 : 1.4,
-          ),
+          border: Border.all(color: colors.onSurface, width: 1.2),
         ),
         child: Row(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: 22,
-              height: 22,
+            // Radio-style indicator: outline ring, inner dot when selected.
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: selected ? colors.onSurface : Colors.transparent,
-                border: Border.all(
-                  color: selected ? colors.onSurface : colors.outline,
-                  width: 2,
+                border: Border.all(color: colors.onSurface, width: 2),
+              ),
+              child: AnimatedScale(
+                scale: selected ? 1 : 0,
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOut,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
-              child: selected
-                  ? Icon(Icons.check_rounded, size: 14, color: colors.surface)
-                  : null,
             ),
             const SizedBox(width: AppConstants.spacingMd),
-            Expanded(
-              child: Text(
-                label,
-                style: context.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            Expanded(child: Text(label, style: context.textTheme.titleMedium)),
           ],
         ),
       ),
