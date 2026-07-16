@@ -14,17 +14,25 @@ class SearchCubit extends AppCubit<SearchState> {
   final HomeService _service;
   Timer? _debounce;
 
+  /// Optional category filter carried in from Explore's "Browse categories"
+  /// list — kept across keystrokes so typing narrows within the category.
+  int? _categoryId;
+
   static const _debounceDuration = Duration(milliseconds: 400);
 
   /// How many courses to fetch — enough to browse the full catalogue when no
   /// query is entered, and to show a generous result set when one is.
   static const _limit = 50;
 
-  /// Fetches the full course list up front so the screen opens with content
-  /// instead of an empty prompt. Called once when the screen is created.
-  Future<void> loadInitial() async {
-    emit(const SearchState(status: SearchStatus.loading));
-    await _search('');
+  /// Fetches the initial course list so the screen opens with content instead
+  /// of an empty prompt. Called once when the screen is created. An optional
+  /// [query]/[categoryId] pre-seeds the search when arriving from Explore
+  /// (a top-search keyword or a browsed category).
+  Future<void> loadInitial({String? query, int? categoryId}) async {
+    _categoryId = categoryId;
+    final seed = query?.trim() ?? '';
+    emit(SearchState(status: SearchStatus.loading, query: seed));
+    await _search(seed);
   }
 
   void onQueryChanged(String query) {
@@ -40,6 +48,7 @@ class SearchCubit extends AppCubit<SearchState> {
   Future<void> _search(String query) async {
     final result = await _service.searchCourses(
       search: query.isEmpty ? null : query,
+      categoryId: _categoryId,
       limit: _limit,
     );
 

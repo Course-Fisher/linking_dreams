@@ -3,14 +3,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/index.dart';
+import '../../../home/index.dart';
 import '../../../wishlist/index.dart';
 
-/// Hosts the bottom-nav tabs (Home / My Learning / Wishlist / Profile) as a
-/// [StatefulShellRoute], so each tab keeps its own navigation stack and
-/// scroll position when switching between them.
+/// Hosts the bottom-nav tabs (Home / Explore / My Learning / Wishlist /
+/// Profile) as a [StatefulShellRoute], so each tab keeps its own navigation
+/// stack and scroll position when switching between them.
 ///
-/// Provides the app-wide [WishlistCubit] here so every tab (and the course
-/// cards within them) shares one wishlist state.
+/// Provides two app-wide cubits here so tabs share state instead of refetching:
+/// the [WishlistCubit] (heart state across every course card) and the
+/// [HomeCubit] (the Home dashboard's data — categories included — reused by the
+/// Explore tab so `/categories` is fetched once).
 class MainNavigationScreen extends StatelessWidget {
   const MainNavigationScreen({super.key, required this.navigationShell});
 
@@ -21,8 +24,14 @@ class MainNavigationScreen extends StatelessWidget {
     // Fetch the wishlist once for the signed-in user. `ensureLoaded` is a no-op
     // for guests (the cubit gates the `/wishlists` call on the auth state).
     final wishlistCubit = locator<WishlistCubit>()..ensureLoaded();
-    return BlocProvider<WishlistCubit>.value(
-      value: wishlistCubit,
+    // Load the Home dashboard once, up here, so the Home and Explore tabs read
+    // the same categories (and everything else) without a duplicate fetch.
+    final homeCubit = locator<HomeCubit>()..ensureLoaded();
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<HomeCubit>.value(value: homeCubit),
+        BlocProvider<WishlistCubit>.value(value: wishlistCubit),
+      ],
       child: BlocListener<WishlistCubit, WishlistState>(
         listenWhen: (previous, current) =>
             previous.feedbackId != current.feedbackId,
@@ -53,26 +62,31 @@ class MainNavigationScreen extends StatelessWidget {
                 initialLocation: index == navigationShell.currentIndex,
               ),
               destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: 'Home',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.school_outlined),
-                selectedIcon: Icon(Icons.school_rounded),
-                label: 'My Learning',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.favorite_border_rounded),
-                selectedIcon: Icon(Icons.favorite_rounded),
-                label: 'Wishlist',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon: Icon(Icons.person_rounded),
-                label: 'Profile',
-              ),
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.explore_outlined),
+                  selectedIcon: Icon(Icons.explore_rounded),
+                  label: 'Explore',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.school_outlined),
+                  selectedIcon: Icon(Icons.school_rounded),
+                  label: 'My Learning',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.favorite_border_rounded),
+                  selectedIcon: Icon(Icons.favorite_rounded),
+                  label: 'Wishlist',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Profile',
+                ),
               ],
             ),
           ),

@@ -9,10 +9,10 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<HomeCubit>(
-      create: (_) => locator<HomeCubit>()..loadDashboard(),
-      child: const _HomeView(),
-    );
+    // The [HomeCubit] is provided once above the navigation shell (see
+    // `MainNavigationScreen`) so the Home and Explore tabs share a single
+    // fetched dataset — categories are loaded here and reused there.
+    return const _HomeView();
   }
 }
 

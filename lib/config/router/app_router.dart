@@ -73,7 +73,11 @@ abstract final class AppRouter {
       GoRoute(
         path: AppRoutes.searchPath,
         name: AppRoutes.search,
-        builder: (context, state) => const SearchScreen(),
+        builder: (context, state) {
+          // Optional pre-seed (keyword / category) when arriving from Explore.
+          final args = state.extra;
+          return SearchScreen(args: args is SearchArgs ? args : null);
+        },
       ),
       GoRoute(
         path: AppRoutes.courseDetailPath,
@@ -189,6 +193,15 @@ abstract final class AppRouter {
                 path: AppRoutes.homePath,
                 name: AppRoutes.home,
                 builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.explorePath,
+                name: AppRoutes.explore,
+                builder: (context, state) => const ExploreScreen(),
               ),
             ],
           ),

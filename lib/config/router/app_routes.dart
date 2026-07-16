@@ -29,6 +29,9 @@ abstract final class AppRoutes {
   static const String home = 'home';
   static const String homePath = '/home';
 
+  static const String explore = 'explore';
+  static const String explorePath = '/explore';
+
   /// The unauthenticated entry points — the redirect guard lets these through
   /// when there's no session. The OTP + reset screens are reachable while signed
   /// out (they're the steps before the session exists).
@@ -54,7 +57,8 @@ abstract final class AppRoutes {
       '/courses/:courseId/sections/:sectionId';
 
   static const String lessonDetail = 'lesson-detail';
-  static const String lessonDetailPath = '/sections/:sectionId/lessons/:lessonId';
+  static const String lessonDetailPath =
+      '/sections/:sectionId/lessons/:lessonId';
 
   static const String courseReviews = 'course-reviews';
   static const String courseReviewsPath = '/courses/:courseId/reviews';

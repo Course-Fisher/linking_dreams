@@ -13,6 +13,15 @@ class HomeCubit extends AppCubit<HomeState> {
 
   final HomeService _service;
 
+  /// Loads the dashboard only the first time. Idempotent, so it's safe to call
+  /// on every navigation-shell rebuild — mirrors [WishlistCubit.ensureLoaded].
+  /// This is what lets the Home and Explore tabs share one fetched dataset
+  /// (categories included) instead of each hitting `/categories` separately.
+  Future<void> ensureLoaded() async {
+    if (state.status != HomeStatus.initial) return;
+    await loadDashboard();
+  }
+
   Future<void> loadDashboard() async {
     emit(state.copyWith(status: HomeStatus.loading));
 

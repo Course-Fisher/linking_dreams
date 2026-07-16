@@ -56,7 +56,10 @@ class _FakeHomeService implements HomeService {
 
   @override
   Future<Result<List<CategoryModel>>> fetchCategories() async =>
-      const Result.success([]);
+      const Result.success([
+        CategoryModel(id: 1, slug: 'development', title: 'Development'),
+        CategoryModel(id: 2, slug: 'business', title: 'Business'),
+      ]);
 
   @override
   Future<Result<List<CourseModel>>> fetchFeatured() async =>
@@ -120,7 +123,10 @@ class _FakeWishlistService implements WishlistService {
     int limit = 20,
   }) async => Result.success([
     WishlistItemModel.fromJson({'id': 10, 'course': _courseJson(3, 'UI/UX')}),
-    WishlistItemModel.fromJson({'id': 11, 'course': _courseJson(4, 'Firebase')}),
+    WishlistItemModel.fromJson({
+      'id': 11,
+      'course': _courseJson(4, 'Firebase'),
+    }),
   ]);
 
   @override
@@ -504,7 +510,15 @@ void main() {
   ) async {
     _usePhoneViewport(tester);
     _signIn();
-    await tester.pumpWidget(_host(const HomeScreen()));
+    // HomeCubit is now shared above the nav shell, so host it explicitly.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const HomeScreen(),
+        ),
+      ),
+    );
     await tester.pump(); // kick off loadDashboard()
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -514,6 +528,52 @@ void main() {
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
     expect(find.text('Recommended for you'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Explore renders top searches and browse categories', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // Explore reads the same shared HomeCubit as Home for its categories.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const ExploreScreen(),
+        ),
+      ),
+    );
+    await tester.pump(); // kick off loadDashboard()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Top searches'), findsOneWidget);
+    expect(find.text('python'), findsOneWidget); // a static keyword chip
+    expect(find.text('Browse categories'), findsOneWidget);
+    // Category rows come from the shared HomeCubit's fetched categories.
+    expect(find.text('Development'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Explore is accessible to guests without login', (tester) async {
+    _usePhoneViewport(tester);
+    _asGuest();
+    // Guests can browse Explore and see the full category list.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const ExploreScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Top searches'), findsOneWidget);
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('Development'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
