@@ -60,44 +60,59 @@ class _BannerCarouselState extends State<BannerCarousel> {
             onPageChanged: (i) => setState(() => _page = i),
             itemBuilder: (context, index) {
               final banner = widget.banners[index];
+              final title = banner.title;
+              final hasTitle = title != null && title.isNotEmpty;
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    AdaptiveImage(
-                      imageUrl: banner.imageUrl,
-                      width: double.infinity,
-                      loadingBuilder: (_) => const _BannerLoading(),
-                      placeholderBuilder: (_) => _BannerFallback(title: banner.title),
-                      errorBuilder: (_, _) => _BannerFallback(title: banner.title),
-                    ),
-                    if (banner.title != null)
-                      Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppConstants.radiusImage),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AdaptiveImage(
+                        imageUrl: banner.imageUrl,
+                        width: double.infinity,
+                        borderRadius: BorderRadius.zero,
+                        loadingBuilder: (_) => const _BannerLoading(),
+                        placeholderBuilder: (_) =>
+                            _BannerFallback(title: banner.title),
+                        errorBuilder: (_, _) =>
+                            _BannerFallback(title: banner.title),
+                      ),
+                      if (hasTitle) ...[
+                        // Bottom-up scrim so the headline stays legible on any
+                        // image without a boxy background behind it.
+                        const DecoratedBox(
                           decoration: BoxDecoration(
-                            color: Colors.black38,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            banner.title!,
-                            style: context.textTheme.titleSmall?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: [0.4, 1.0],
+                              colors: [Colors.transparent, Color(0xCC000000)],
                             ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                  ],
+                        Positioned(
+                          left: AppConstants.spacingMd,
+                          right: AppConstants.spacingMd,
+                          bottom: AppConstants.spacingMd,
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
+                              shadows: const [
+                                Shadow(color: Colors.black54, blurRadius: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               );
             },
