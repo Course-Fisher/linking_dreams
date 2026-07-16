@@ -46,8 +46,6 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               .where((course) => course.category?.id == _selectedCategoryId)
               .toList();
 
-    final firstBannerTitle = data.banners.dataOrNull?.firstOrNull?.title;
-
     return ListView(
       padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
       children: [
@@ -65,10 +63,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),
-        _HeroHeadline(
-          title: (firstBannerTitle == null || firstBannerTitle.isEmpty)
-              ? 'Boost your value'
-              : firstBannerTitle,
+        // Fixed marketing copy for the serif hero (Udemy's "Boost your value"
+        // block) — edit these two strings to change the headline/subtitle.
+        const _HeroHeadline(
+          title: 'Boost your value',
           subtitle: 'Level up your skills for today and tomorrow.',
         ),
         const SizedBox(height: AppConstants.spacingLg),
@@ -293,9 +291,7 @@ class _HeroHeadline extends StatelessWidget {
         const SizedBox(height: AppConstants.spacingSm),
         Text(
           subtitle,
-          style: context.textTheme.bodyLarge?.copyWith(
-            color: colors.onSurface,
-          ),
+          style: context.textTheme.bodyLarge?.copyWith(color: colors.onSurface),
         ),
       ],
     );

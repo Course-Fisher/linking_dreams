@@ -62,12 +62,42 @@ class _BannerCarouselState extends State<BannerCarousel> {
               final banner = widget.banners[index];
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: AdaptiveImage(
-                  imageUrl: banner.imageUrl,
-                  width: double.infinity,
-                  loadingBuilder: (_) => const _BannerLoading(),
-                  placeholderBuilder: (_) => _BannerFallback(title: banner.title),
-                  errorBuilder: (_, _) => _BannerFallback(title: banner.title),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AdaptiveImage(
+                      imageUrl: banner.imageUrl,
+                      width: double.infinity,
+                      loadingBuilder: (_) => const _BannerLoading(),
+                      placeholderBuilder: (_) => _BannerFallback(title: banner.title),
+                      errorBuilder: (_, _) => _BannerFallback(title: banner.title),
+                    ),
+                    if (banner.title != null)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 16,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black38,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            banner.title!,
+                            style: context.textTheme.titleSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               );
             },
