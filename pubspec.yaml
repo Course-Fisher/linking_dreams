@@ -23,6 +23,7 @@ dependencies:
   flutter_svg: ^2.0.10+1
   flutter_secure_storage: ^9.2.2
   cached_network_image: ^3.4.1
+  url_launcher: ^6.3.0
   # Vendored eSewa mobile SDK (native payment sheet) — see /esewa_flutter_sdk.
   esewa_flutter_sdk:
     path: ./esewa_flutter_sdk

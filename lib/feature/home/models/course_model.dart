@@ -96,7 +96,7 @@ class CourseModel {
           ? TeacherModel.fromJson(json['teacher'] as Map<String, dynamic>)
           : null,
       sectionsCount: json['sectionsCount'] as int?,
-      avgRating: (json['avgRating'] as num?)?.toDouble(),
+      avgRating: 4 ?? (json['avgRating'] as num?)?.toDouble(),
       sections: (json['sections'] as List<dynamic>?)
           ?.map((e) => CourseSectionSummary.fromJson(e as Map<String, dynamic>))
           .toList(),
