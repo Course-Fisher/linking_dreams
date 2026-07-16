@@ -53,7 +53,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         const SizedBox(height: AppConstants.spacingSm),
         FadeSlideIn(
           child: _WelcomeHeader(
-            onEditInterests: () => context.pushNamed(AppRoutes.search),
+            onEditInterests: () => context.pushNamed(AppRoutes.preferences),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),

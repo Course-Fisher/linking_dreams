@@ -16,11 +16,12 @@ abstract final class AppRouter {
     initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
-    // Re-run [_redirect] whenever the session state — or the onboarding gate —
+    // Re-run [_redirect] whenever the session state — or one of the gates —
     // changes.
     refreshListenable: Listenable.merge([
       GoRouterRefreshStream(locator<AuthCubit>().stream),
       locator<OnboardingGate>(),
+      locator<PreferencesPromptGate>(),
     ]),
     redirect: _redirect,
     routes: <RouteBase>[
@@ -183,7 +184,11 @@ abstract final class AppRouter {
         name: AppRoutes.preferences,
         builder: (context, state) => BlocProvider<ProfileCubit>.value(
           value: locator<ProfileCubit>()..ensureLoaded(),
-          child: const PreferencesScreen(),
+          child: PreferencesScreen(
+            // Post-signup one-time flow ("Save & exit" / "Start learning")
+            // vs. the regular editable screen from Home/Profile.
+            onboarding: state.uri.queryParameters['onboarding'] == 'true',
+          ),
         ),
       ),
       StatefulShellRoute.indexedStack(
@@ -263,6 +268,12 @@ abstract final class AppRouter {
     }
 
     if (auth.isAuthenticated) {
+      // Fresh sign-up: route to the one-time category-preferences onboarding
+      // before anything else. Cleared by the screen on save / "Save & exit".
+      if (locator<PreferencesPromptGate>().pending &&
+          location != AppRoutes.preferencesPath) {
+        return '${AppRoutes.preferencesPath}?onboarding=true';
+      }
       return (onSplash || onOnboarding || onAuthFlow)
           ? AppRoutes.homePath
           : null;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../core/index.dart';
+import '../../profile/cubit/preferences_prompt_gate.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 import 'auth_cubit.dart';
@@ -114,6 +115,10 @@ class OtpVerificationCubit extends AppCubit<OtpVerificationState> {
     safeEmit(
       result.when(
         success: (session) {
+          // Brand-new account: ask the router to show the one-time category
+          // preferences onboarding. Set BEFORE onAuthenticated so the very
+          // first redirect already routes there (no Home flash).
+          locator<PreferencesPromptGate>().request();
           _auth.onAuthenticated(session.user);
           return state.copyWith(status: AuthFormStatus.success);
         },
