@@ -66,6 +66,9 @@ abstract final class AppRoutes {
   static const String courseResources = 'course-resources';
   static const String courseResourcesPath = '/courses/:courseId/resources';
 
+  static const String instructor = 'instructor';
+  static const String instructorPath = '/instructors/:id';
+
   static const String myLearning = 'my-learning';
   static const String myLearningPath = '/my-learning';
 

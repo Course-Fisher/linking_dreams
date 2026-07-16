@@ -82,7 +82,9 @@ class CourseListTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      CoursePriceTag(course: course),
+                      // Flexible so the price scales down (it's a scale-down
+                      // FittedBox) instead of overflowing next to the badge.
+                      Flexible(child: CoursePriceTag(course: course)),
                       if (course.isFeatured) ...[
                         const SizedBox(width: AppConstants.spacingSm),
                         const CourseBestsellerBadge(),

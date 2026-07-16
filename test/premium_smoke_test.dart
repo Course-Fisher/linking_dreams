@@ -379,7 +379,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Flutter From Scratch'), findsWidgets);
-    expect(find.text('About this course'), findsOneWidget);
+    expect(find.text('Description'), findsOneWidget);
     expect(find.text('Course content'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
     // Not signed in: content is locked and Explore is gated behind purchase.
@@ -510,6 +510,37 @@ void main() {
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
     expect(find.text('Recommended for you'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Instructor profile renders name, stats, bio and courses', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final instructor = InstructorModel.fromJson({
+      'id': 'ins_1',
+      'name': 'Piyush Garg',
+      'headline': 'I build devs, not just apps.',
+      'bio': 'Full-stack developer, educator and content creator.',
+      'studentsCount': 77166,
+      'reviewsCount': 10578,
+      'coursesCount': 2,
+      'courses': [
+        _courseJson(5, 'Docker Deep Dive'),
+        _courseJson(6, 'Node.js Course'),
+      ],
+    });
+    await tester.pumpWidget(
+      _host(InstructorProfileScreen(instructor: instructor)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Piyush Garg'), findsOneWidget);
+    expect(find.text('I build devs, not just apps.'), findsOneWidget);
+    expect(find.text('About me'), findsOneWidget);
+    expect(find.text('My courses (2)'), findsOneWidget);
+    expect(find.text('Docker Deep Dive'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

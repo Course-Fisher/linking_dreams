@@ -1,5 +1,6 @@
 import 'category_model.dart';
 import 'course_section_summary.dart';
+import 'instructor_model.dart';
 import 'teacher_model.dart';
 
 enum CourseLevel { beginner, intermediate, advanced, unknown }
@@ -41,6 +42,23 @@ class CourseModel {
     this.sectionsCount,
     this.avgRating,
     this.sections,
+    this.subtitle,
+    this.ratingsCount,
+    this.studentsCount,
+    this.updatedAt,
+    this.language,
+    this.captions,
+    this.discountEndsAt,
+    this.whatYouWillLearn,
+    this.requirements,
+    this.lecturesCount,
+    this.totalDurationMinutes,
+    this.articlesCount,
+    this.resourcesCount,
+    this.hasCertificate,
+    this.instructors,
+    this.ratingDistribution,
+    this.relatedCourses,
   });
 
   final int id;
@@ -67,6 +85,54 @@ class CourseModel {
   /// Populated only on `GET /courses/:id` — the course's published sections.
   final List<CourseSectionSummary>? sections;
 
+  // ── Course-detail fields (mostly `GET /courses/:id`, all nullable) ──────────
+  // Every field below is optional so the UI degrades gracefully — a section is
+  // hidden entirely when its data is missing. See the backend gap notes in the
+  // course-detail screen / CLAUDE.md.
+
+  /// Short one-line headline shown under the title (distinct from the long
+  /// [description]), e.g. "Hands-on guide to modern AI…".
+  final String? subtitle;
+
+  /// Number of ratings and enrolled students, shown next to the rating.
+  final int? ratingsCount;
+  final int? studentsCount;
+
+  /// When the course content was last updated ("Last updated 12/2025").
+  final DateTime? updatedAt;
+
+  /// Primary teaching language and the available caption/subtitle languages.
+  final String? language;
+  final List<String>? captions;
+
+  /// When the current discount price expires — drives the "x left at this
+  /// price" urgency line.
+  final DateTime? discountEndsAt;
+
+  /// "What you'll learn" outcomes and "Requirements" prerequisites.
+  final List<String>? whatYouWillLearn;
+  final List<String>? requirements;
+
+  /// Curriculum totals for the header ("N lectures • Hh Mm total length").
+  final int? lecturesCount;
+  final int? totalDurationMinutes;
+
+  /// "This course includes" counts / flags.
+  final int? articlesCount;
+  final int? resourcesCount;
+  final bool? hasCertificate;
+
+  /// Full instructor profiles (the screenshots show one or more). Falls back to
+  /// [teacher] when the backend only sends the lightweight single teacher.
+  final List<InstructorModel>? instructors;
+
+  /// Star → percentage breakdown for the "Student feedback" bars, e.g.
+  /// `{5: 57, 4: 33, 3: 7, 2: 1, 1: 2}`.
+  final Map<int, double>? ratingDistribution;
+
+  /// "Students also bought" related courses.
+  final List<CourseModel>? relatedCourses;
+
   /// The price to show front-and-centre: the discounted price when present,
   /// else the base price.
   double? get displayPrice => double.tryParse(discountedPrice ?? price ?? '');
@@ -74,6 +140,33 @@ class CourseModel {
   double? get originalPrice => double.tryParse(price ?? '');
 
   bool get hasDiscount => discountedPrice != null && discountedPrice != price;
+
+  /// Discount as a whole-number percentage (e.g. 34 for "34% off"), or null
+  /// when there's no discount / not enough price data to compute it.
+  int? get discountPercent {
+    final original = originalPrice;
+    final display = displayPrice;
+    if (!hasDiscount || original == null || display == null || original <= 0) {
+      return null;
+    }
+    final pct = ((original - display) / original * 100).round();
+    return pct > 0 ? pct : null;
+  }
+
+  /// True while a time-limited discount is still running.
+  bool get hasActiveSale =>
+      discountEndsAt != null && discountEndsAt!.isAfter(DateTime.now());
+
+  /// [totalDurationMinutes] formatted as "32h 34m" / "45m", or null if unknown.
+  String? get formattedDuration {
+    final mins = totalDurationMinutes;
+    if (mins == null || mins <= 0) return null;
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    if (h == 0) return '${m}m';
+    if (m == 0) return '${h}h';
+    return '${h}h ${m}m';
+  }
 
   factory CourseModel.fromJson(Map<String, dynamic> json) {
     return CourseModel(
@@ -100,6 +193,95 @@ class CourseModel {
       sections: (json['sections'] as List<dynamic>?)
           ?.map((e) => CourseSectionSummary.fromJson(e as Map<String, dynamic>))
           .toList(),
+      subtitle:
+          json['subtitle'] as String? ??
+          json['shortDescription'] as String? ??
+          json['headline'] as String?,
+      ratingsCount:
+          json['ratingsCount'] as int? ??
+          json['reviewsCount'] as int? ??
+          json['totalRatings'] as int?,
+      studentsCount:
+          json['studentsCount'] as int? ??
+          json['enrollmentsCount'] as int? ??
+          json['totalStudents'] as int?,
+      updatedAt: _dateFromJson(json['updatedAt'] ?? json['lastUpdated']),
+      language: json['language'] as String?,
+      captions: _stringListFromJson(json['captions'] ?? json['subtitles']),
+      discountEndsAt: _dateFromJson(
+        json['discountEndsAt'] ??
+            json['saleEndsAt'] ??
+            json['discountExpiresAt'],
+      ),
+      whatYouWillLearn: _stringListFromJson(
+        json['whatYouWillLearn'] ??
+            json['learningOutcomes'] ??
+            json['objectives'],
+      ),
+      requirements: _stringListFromJson(
+        json['requirements'] ?? json['prerequisites'],
+      ),
+      lecturesCount:
+          json['lecturesCount'] as int? ??
+          json['lessonsCount'] as int? ??
+          json['totalLectures'] as int?,
+      totalDurationMinutes:
+          json['totalDurationMinutes'] as int? ??
+          json['durationMinutes'] as int?,
+      articlesCount: json['articlesCount'] as int?,
+      resourcesCount:
+          json['resourcesCount'] as int? ?? json['supportFilesCount'] as int?,
+      hasCertificate:
+          json['hasCertificate'] as bool? ?? json['certificate'] as bool?,
+      instructors: (json['instructors'] ?? json['teachers']) is List
+          ? ((json['instructors'] ?? json['teachers']) as List)
+                .whereType<Map<String, dynamic>>()
+                .map(InstructorModel.fromJson)
+                .toList()
+          : null,
+      ratingDistribution: _ratingDistributionFromJson(
+        json['ratingDistribution'] ?? json['ratingBreakdown'],
+      ),
+      relatedCourses:
+          (json['relatedCourses'] ??
+                  json['alsoBought'] ??
+                  json['studentsAlsoBought'])
+              is List
+          ? ((json['relatedCourses'] ??
+                        json['alsoBought'] ??
+                        json['studentsAlsoBought'])
+                    as List)
+                .whereType<Map<String, dynamic>>()
+                .map(CourseModel.fromJson)
+                .toList()
+          : null,
     );
   }
+}
+
+/// Parses a nullable ISO date string; returns null on missing/invalid input.
+DateTime? _dateFromJson(Object? value) =>
+    value is String ? DateTime.tryParse(value) : null;
+
+/// Parses a JSON array into a clean `List<String>` (drops empties); null when
+/// absent or not a list.
+List<String>? _stringListFromJson(Object? value) {
+  if (value is! List) return null;
+  final items = value
+      .map((e) => e?.toString().trim() ?? '')
+      .where((e) => e.isNotEmpty)
+      .toList();
+  return items.isEmpty ? null : items;
+}
+
+/// Parses a `{ "5": 57, "4": 33, … }` star→percentage map into `Map<int,double>`.
+Map<int, double>? _ratingDistributionFromJson(Object? value) {
+  if (value is! Map) return null;
+  final out = <int, double>{};
+  value.forEach((key, v) {
+    final star = int.tryParse(key.toString());
+    final pct = v is num ? v.toDouble() : double.tryParse(v.toString());
+    if (star != null && pct != null) out[star] = pct;
+  });
+  return out.isEmpty ? null : out;
 }
