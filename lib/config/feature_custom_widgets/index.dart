@@ -8,6 +8,7 @@ export 'custom_card.dart';
 export 'custom_dialog.dart';
 export 'custom_show_snackbar.dart';
 export 'custom_text_field.dart';
+export 'fade_slide_in.dart';
 export 'gradient_progress_bar.dart';
 export 'login_required.dart';
 export 'premium_empty_view.dart';

@@ -50,8 +50,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
       padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
       children: [
         const SizedBox(height: AppConstants.spacingSm),
-        _WelcomeHeader(
-          onEditInterests: () => context.pushNamed(AppRoutes.search),
+        FadeSlideIn(
+          child: _WelcomeHeader(
+            onEditInterests: () => context.pushNamed(AppRoutes.search),
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.banners) {
@@ -65,12 +67,20 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         const SizedBox(height: AppConstants.spacingLg),
         // Fixed marketing copy for the serif hero (Udemy's "Boost your value"
         // block) — edit these two strings to change the headline/subtitle.
-        const _HeroHeadline(
-          title: 'Boost your value',
-          subtitle: 'Level up your skills for today and tomorrow.',
+        const FadeSlideIn(
+          delay: Duration(milliseconds: 70),
+          child: _HeroHeadline(
+            title: 'Boost your value',
+            subtitle: 'Level up your skills for today and tomorrow.',
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
-        _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
+        FadeSlideIn(
+          delay: const Duration(milliseconds: 140),
+          child: _SearchField(
+            onTap: () => context.pushNamed(AppRoutes.search),
+          ),
+        ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.categories) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
