@@ -141,7 +141,7 @@ class _TopSearches extends StatelessWidget {
   }
 }
 
-/// A soft lavender pill matching Udemy's top-search chips.
+/// A white, fully-rounded pill for Udemy's top-search chips.
 class _KeywordChip extends StatelessWidget {
   const _KeywordChip({required this.label, required this.onTap});
 
@@ -159,14 +159,15 @@ class _KeywordChip extends StatelessWidget {
           vertical: AppConstants.spacingSm,
         ),
         decoration: BoxDecoration(
-          color: colors.primaryContainer,
-          borderRadius: BorderRadius.circular(AppConstants.radius * 3),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(color: colors.outlineVariant, width: 1.4),
         ),
         child: Text(
           label,
           style: context.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
-            color: colors.onPrimaryContainer,
+            color: colors.onSurface,
           ),
         ),
       ),
