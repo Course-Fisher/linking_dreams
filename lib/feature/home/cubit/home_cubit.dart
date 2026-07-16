@@ -20,6 +20,7 @@ class HomeCubit extends AppCubit<HomeState> {
     // them in sequence below still runs concurrently.
     final bannersFuture = _service.fetchBanners();
     final categoriesFuture = _service.fetchCategories();
+    final featuredFuture = _service.fetchFeatured();
     final recommendedFuture = _service.fetchRecommended();
     final popularFuture = _service.fetchPopular();
 
@@ -29,6 +30,7 @@ class HomeCubit extends AppCubit<HomeState> {
         data: HomeData(
           banners: await bannersFuture,
           categories: await categoriesFuture,
+          featured: await featuredFuture,
           recommended: await recommendedFuture,
           popular: await popularFuture,
         ),
@@ -46,6 +48,11 @@ class HomeCubit extends AppCubit<HomeState> {
     _updateSection(categories: result);
   }
 
+  Future<void> retryFeatured() async {
+    final result = await _service.fetchFeatured();
+    _updateSection(featured: result);
+  }
+
   Future<void> retryRecommended() async {
     final result = await _service.fetchRecommended();
     _updateSection(recommended: result);
@@ -59,6 +66,7 @@ class HomeCubit extends AppCubit<HomeState> {
   void _updateSection({
     Result<List<BannerModel>>? banners,
     Result<List<CategoryModel>>? categories,
+    Result<List<CourseModel>>? featured,
     Result<List<CourseModel>>? recommended,
     Result<List<CourseModel>>? popular,
   }) {
@@ -69,6 +77,7 @@ class HomeCubit extends AppCubit<HomeState> {
         data: data.copyWith(
           banners: banners,
           categories: categories,
+          featured: featured,
           recommended: recommended,
           popular: popular,
         ),

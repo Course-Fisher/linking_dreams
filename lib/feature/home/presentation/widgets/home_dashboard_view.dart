@@ -12,6 +12,7 @@ import 'banner_carousel.dart';
 import 'category_chip_list.dart';
 import 'course_card.dart';
 import 'course_list_tile.dart';
+import 'featured_course_card.dart';
 
 /// Premium Udemy-style Home dashboard: a gradient hero with greeting + search,
 /// a banner carousel, category filter chips, a "Recommended for you" rail and a
@@ -134,6 +135,47 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ResultFailure(:final failure) => SectionErrorView(
             failure: failure,
             onRetry: cubit.retryRecommended,
+          ),
+        },
+        // Featured courses — large-photo rail of `isFeatured` courses. Hides
+        // itself entirely when there are none.
+        switch (data.featured) {
+          Success(:final data) when data.isEmpty => const SizedBox.shrink(),
+          Success(:final data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppConstants.spacingLg),
+              SectionHeader(
+                title: 'Featured courses',
+                actionLabel: 'See all',
+                onAction: () => context.pushNamed(AppRoutes.search),
+              ),
+              const SizedBox(height: AppConstants.spacingMd),
+              SizedBox(
+                height: 320,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: data.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppConstants.spacingMd),
+                  itemBuilder: (context, index) {
+                    final course = data[index];
+                    return FeaturedCourseCard(
+                      course: course,
+                      onTap: () => _openCourseDetail(course.id),
+                      overlay: WishlistHeartButton(course: course, size: 18),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          ResultFailure(:final failure) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: SectionErrorView(
+              failure: failure,
+              onRetry: cubit.retryFeatured,
+            ),
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),

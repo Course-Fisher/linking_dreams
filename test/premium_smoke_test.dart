@@ -59,6 +59,10 @@ class _FakeHomeService implements HomeService {
       const Result.success([]);
 
   @override
+  Future<Result<List<CourseModel>>> fetchFeatured() async =>
+      const Result.success([]);
+
+  @override
   Future<Result<List<CourseModel>>> fetchRecommended() async =>
       const Result.success([]);
 
@@ -541,6 +545,21 @@ void main() {
     expect(find.text('About me'), findsOneWidget);
     expect(find.text('My courses (2)'), findsOneWidget);
     expect(find.text('Docker Deep Dive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Featured course card renders large-photo card', (tester) async {
+    _usePhoneViewport(tester);
+    final course = CourseModel.fromJson(_courseJson(9, 'Featured AI Course'));
+    await tester.pumpWidget(
+      _host(Scaffold(body: FeaturedCourseCard(course: course))),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Featured AI Course'), findsOneWidget);
+    // _courseJson sets isFeatured: true → Bestseller badge.
+    expect(find.text('Bestseller'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

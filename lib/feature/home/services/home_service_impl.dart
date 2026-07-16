@@ -40,6 +40,15 @@ class HomeServiceImpl implements HomeService {
   }
 
   @override
+  Future<Result<List<CourseModel>>> fetchFeatured() {
+    return _apiClient.get<List<CourseModel>>(
+      ApiEndpoints.courses,
+      queryParameters: const {'isFeatured': true, 'limit': 10},
+      parser: (json) => parseJsonList(json, CourseModel.fromJson),
+    );
+  }
+
+  @override
   Future<Result<CourseModel>> fetchCourseDetail(int id) {
     return _apiClient.get<CourseModel>(
       ApiEndpoints.courseDetail(id),

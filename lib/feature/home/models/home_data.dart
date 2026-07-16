@@ -11,24 +11,31 @@ class HomeData {
   const HomeData({
     required this.banners,
     required this.categories,
+    required this.featured,
     required this.recommended,
     required this.popular,
   });
 
   final Result<List<BannerModel>> banners;
   final Result<List<CategoryModel>> categories;
+
+  /// Featured/highlighted courses (`isFeatured == true`) — shown in the
+  /// large-photo "Featured courses" rail.
+  final Result<List<CourseModel>> featured;
   final Result<List<CourseModel>> recommended;
   final Result<List<CourseModel>> popular;
 
   HomeData copyWith({
     Result<List<BannerModel>>? banners,
     Result<List<CategoryModel>>? categories,
+    Result<List<CourseModel>>? featured,
     Result<List<CourseModel>>? recommended,
     Result<List<CourseModel>>? popular,
   }) {
     return HomeData(
       banners: banners ?? this.banners,
       categories: categories ?? this.categories,
+      featured: featured ?? this.featured,
       recommended: recommended ?? this.recommended,
       popular: popular ?? this.popular,
     );
