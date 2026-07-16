@@ -16,26 +16,32 @@ class SearchCubit extends AppCubit<SearchState> {
 
   static const _debounceDuration = Duration(milliseconds: 400);
 
+  /// How many courses to fetch — enough to browse the full catalogue when no
+  /// query is entered, and to show a generous result set when one is.
+  static const _limit = 50;
+
+  /// Fetches the full course list up front so the screen opens with content
+  /// instead of an empty prompt. Called once when the screen is created.
+  Future<void> loadInitial() async {
+    emit(const SearchState(status: SearchStatus.loading));
+    await _search('');
+  }
+
   void onQueryChanged(String query) {
     _debounce?.cancel();
 
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) {
-      emit(const SearchState());
-      return;
-    }
-
     emit(state.copyWith(query: query, status: SearchStatus.loading));
-    _debounce = Timer(_debounceDuration, () => _search(trimmed));
+    // Empty query → browse everything again; otherwise search by term.
+    _debounce = Timer(_debounceDuration, () => _search(query.trim()));
   }
 
-  void retry() {
-    final trimmed = state.query.trim();
-    if (trimmed.isNotEmpty) _search(trimmed);
-  }
+  void retry() => _search(state.query.trim());
 
   Future<void> _search(String query) async {
-    final result = await _service.searchCourses(search: query);
+    final result = await _service.searchCourses(
+      search: query.isEmpty ? null : query,
+      limit: _limit,
+    );
 
     // The query may have changed again while this request was in flight —
     // drop the response rather than clobber a newer, still-loading search.

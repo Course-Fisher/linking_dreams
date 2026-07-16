@@ -12,7 +12,7 @@ class SearchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<SearchCubit>(
-      create: (_) => locator<SearchCubit>(),
+      create: (_) => locator<SearchCubit>()..loadInitial(),
       child: const _SearchView(),
     );
   }
@@ -62,7 +62,12 @@ class _SearchViewState extends State<_SearchView> {
               return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
             case SearchStatus.success:
               if (state.results.isEmpty) {
-                return _Message('No courses found for "${state.query.trim()}".');
+                final query = state.query.trim();
+                return _Message(
+                  query.isEmpty
+                      ? 'No courses available yet.'
+                      : 'No courses found for "$query".',
+                );
               }
               return ListView.separated(
                 itemCount: state.results.length,
