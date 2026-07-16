@@ -43,7 +43,8 @@ class _FakePaymentService implements PaymentService {
       return const Result.failure(
         ServerFailure(
           statusCode: 409,
-          message: 'You already have a pending enrollment request for this course',
+          message:
+              'You already have a pending enrollment request for this course',
         ),
       );
     }
@@ -78,7 +79,8 @@ class _FakePaymentService implements PaymentService {
   }
 
   @override
-  Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions() async {
+  Future<Result<List<PaymentTransactionModel>>>
+  fetchPendingTransactions() async {
     pendingLookups++;
     return Result.success(pending);
   }
@@ -99,20 +101,23 @@ class _NoopEsewa extends EsewaService {
 }
 
 void main() {
-  test('success → confirmPayment verifies from awaitingGateway and unlocks', () async {
-    final service = _FakePaymentService(granted: true);
-    final cubit = CheckoutCubit(service, const _NoopEsewa());
+  test(
+    'success → confirmPayment verifies from awaitingGateway and unlocks',
+    () async {
+      final service = _FakePaymentService(granted: true);
+      final cubit = CheckoutCubit(service, const _NoopEsewa());
 
-    await cubit.startCheckout(42, productName: 'Flutter Masterclass');
-    expect(cubit.state.status, CheckoutStatus.awaitingGateway);
+      await cubit.startCheckout(42, productName: 'Flutter Masterclass');
+      expect(cubit.state.status, CheckoutStatus.awaitingGateway);
 
-    // Simulate the eSewa SDK success callback.
-    await cubit.confirmPayment();
+      // Simulate the eSewa SDK success callback.
+      await cubit.confirmPayment();
 
-    // The authoritative status API was actually hit, and access unlocked.
-    expect(service.statusCalls, greaterThan(0));
-    expect(cubit.state.status, CheckoutStatus.unlocked);
-  });
+      // The authoritative status API was actually hit, and access unlocked.
+      expect(service.statusCalls, greaterThan(0));
+      expect(cubit.state.status, CheckoutStatus.unlocked);
+    },
+  );
 
   test('failed status → paymentFailed (retry offered)', () async {
     final service = _FakePaymentService(granted: false);
@@ -125,40 +130,49 @@ void main() {
     expect(cubit.state.status, CheckoutStatus.paymentFailed);
   });
 
-  test('intent 409 → recovers the pending order and resumes checkout', () async {
-    // A prior attempt left a pending order for course 42; `intent` now 409s.
-    final service = _FakePaymentService(
-      intentConflict: true,
-      pending: const [
-        PaymentTransactionModel(id: 3300, status: 'pending', courseId: 42),
-      ],
-    );
-    final cubit = CheckoutCubit(service, const _NoopEsewa());
+  test(
+    'intent 409 → recovers the pending order and resumes checkout',
+    () async {
+      // A prior attempt left a pending order for course 42; `intent` now 409s.
+      final service = _FakePaymentService(
+        intentConflict: true,
+        pending: const [
+          PaymentTransactionModel(id: 3300, status: 'pending', courseId: 42),
+        ],
+      );
+      final cubit = CheckoutCubit(service, const _NoopEsewa());
 
-    await cubit.startCheckout(42, productName: 'Flutter Masterclass');
+      await cubit.startCheckout(42, productName: 'Flutter Masterclass');
 
-    // Recovered the order from /transactions/my and re-called intent (now
-    // idempotent for the pending order) instead of dead-ending on the 409 —
-    // the user lands on the gateway again.
-    expect(service.pendingLookups, 1);
-    expect(service.intentCalls, 2);
-    expect(cubit.state.status, CheckoutStatus.awaitingGateway);
+      // Recovered the order from /transactions/my and re-called intent (now
+      // idempotent for the pending order) instead of dead-ending on the 409 —
+      // the user lands on the gateway again.
+      expect(service.pendingLookups, 1);
+      expect(service.intentCalls, 2);
+      expect(cubit.state.status, CheckoutStatus.awaitingGateway);
 
-    // The recovered order id flows through to verification.
-    await cubit.confirmPayment();
-    expect(cubit.state.status, CheckoutStatus.unlocked);
-  });
+      // The recovered order id flows through to verification.
+      await cubit.confirmPayment();
+      expect(cubit.state.status, CheckoutStatus.unlocked);
+    },
+  );
 
-  test('intent 409 with no matching pending order → surfaces the failure', () async {
-    // 409 for a reason other than a recoverable pending order (e.g. already
-    // fully enrolled): no pending txn for this course → show the error.
-    final service = _FakePaymentService(intentConflict: true, pending: const []);
-    final cubit = CheckoutCubit(service, const _NoopEsewa());
+  test(
+    'intent 409 with no matching pending order → surfaces the failure',
+    () async {
+      // 409 for a reason other than a recoverable pending order (e.g. already
+      // fully enrolled): no pending txn for this course → show the error.
+      final service = _FakePaymentService(
+        intentConflict: true,
+        pending: const [],
+      );
+      final cubit = CheckoutCubit(service, const _NoopEsewa());
 
-    await cubit.startCheckout(42);
+      await cubit.startCheckout(42);
 
-    expect(service.pendingLookups, 1);
-    expect(service.intentCalls, 1);
-    expect(cubit.state.status, CheckoutStatus.failure);
-  });
+      expect(service.pendingLookups, 1);
+      expect(service.intentCalls, 1);
+      expect(cubit.state.status, CheckoutStatus.failure);
+    },
+  );
 }

@@ -16,5 +16,19 @@ abstract final class AppConstants {
   static const double spacingLg = 24;
   static const double spacingXl = 32;
 
-  static const double radius = 12;
+  // ── Corner radii ───────────────────────────────────────────────────────────
+  // Single source of truth for rounding across the WHOLE app. Change these two
+  // values here and every card, button, chip, sheet and image reshapes with
+  // them — nothing else hardcodes a radius.
+  //
+  //  • [radius]      — default rounding for interactive surfaces (buttons,
+  //                    chips, cards, fields, badges). Udemy's look is nearly
+  //                    square, so this is intentionally small.
+  //  • [radiusImage] — media corners (course thumbnails, banners). Udemy uses
+  //                    sharp, square image corners → 0.
+  //
+  // Want everything perfectly square? Set both to 0. Want it rounder again? Bump
+  // [radius] back up (e.g. 12). No other file needs touching.
+  static const double radius = 4;
+  static const double radiusImage = 0;
 }

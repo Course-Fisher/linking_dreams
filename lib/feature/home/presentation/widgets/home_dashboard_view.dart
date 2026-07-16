@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:linking_dreams/feature/auth/index.dart';
 import 'package:linking_dreams/feature/wishlist/index.dart';
 
 import '../../../../config/index.dart';
@@ -172,57 +173,99 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
   }
 }
 
-/// Udemy-style welcome header: a dark avatar, a bold greeting, an occupation
-/// subtitle and a link to refine occupation/interests.
+/// Udemy-style welcome header: an initials/photo avatar, a `Welcome, {name}`
+/// greeting, an occupation-style subtitle and a link to refine interests.
+/// Reads the signed-in user reactively from the app-wide [AuthCubit].
 class _WelcomeHeader extends StatelessWidget {
   const _WelcomeHeader({required this.onEditInterests});
 
   final VoidCallback onEditInterests;
 
+  /// Uppercase initials from a full name, e.g. "Sandesh Shrestha" → "SS".
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CircleAvatar(
-          radius: 24,
-          backgroundColor: colors.onSurface,
-          child: Icon(Icons.person_rounded, color: colors.surface, size: 26),
-        ),
-        const SizedBox(width: AppConstants.spacingMd),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Welcome back',
-                style: context.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'What do you want to learn today?',
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 4),
-              GestureDetector(
-                onTap: onEditInterests,
-                child: Text(
-                  'Edit occupation and interests',
-                  style: context.textTheme.labelLarge?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
+    return BlocBuilder<AuthCubit, AuthState>(
+      bloc: locator<AuthCubit>(),
+      builder: (context, state) {
+        final user = state.user;
+        final name = user?.name.trim() ?? '';
+        final hasName = name.isNotEmpty;
+        final initials = _initials(name);
+        final imageUrl = user?.image;
+        final hasImage = imageUrl != null && imageUrl.isNotEmpty;
+        final bio = user?.bio?.trim();
+        final subtitle = (bio != null && bio.isNotEmpty)
+            ? bio
+            : 'What do you want to learn today?';
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: colors.onSurface,
+              backgroundImage: hasImage ? NetworkImage(imageUrl) : null,
+              child: hasImage
+                  ? null
+                  : (initials.isNotEmpty
+                        ? Text(
+                            initials,
+                            style: context.textTheme.titleMedium?.copyWith(
+                              color: colors.surface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        : Icon(
+                            Icons.person_rounded,
+                            color: colors.surface,
+                            size: 26,
+                          )),
+            ),
+            const SizedBox(width: AppConstants.spacingMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    hasName ? 'Welcome, $name' : 'Welcome back',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  GestureDetector(
+                    onTap: onEditInterests,
+                    child: Text(
+                      'Edit occupation and interests',
+                      style: context.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -277,7 +320,7 @@ class _SearchField extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppConstants.radius),
           border: Border.all(color: AppColors.courseBorder, width: 1.4),
         ),
         child: Row(

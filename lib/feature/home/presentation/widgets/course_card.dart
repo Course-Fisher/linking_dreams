@@ -35,7 +35,9 @@ class CourseCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(
+                      AppConstants.radiusImage,
+                    ),
                     child: CourseThumbnail(url: course.thumbnail),
                   ),
                   Positioned(

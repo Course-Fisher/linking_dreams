@@ -504,7 +504,8 @@ void main() {
     await tester.pump(); // kick off loadDashboard()
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Welcome back'), findsOneWidget);
+    // Header greets the signed-in user by name (see _signIn()).
+    expect(find.text('Welcome, Asha Sharma'), findsOneWidget);
     expect(find.text('Edit occupation and interests'), findsOneWidget);
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);

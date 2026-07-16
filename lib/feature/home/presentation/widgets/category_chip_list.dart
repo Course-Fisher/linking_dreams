@@ -66,7 +66,10 @@ class _CategoryPill extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? colors.primary : colors.surface,
-          borderRadius: BorderRadius.circular(8),
+          // Category pills stay softly rounded like the Udemy screenshots (a
+          // rounded rectangle, not the square cards). Derived from the single
+          // radius knob so it still tracks app-wide changes.
+          borderRadius: BorderRadius.circular(AppConstants.radius * 2),
           border: Border.all(
             color: selected ? colors.primary : AppColors.courseBorder,
             width: selected ? 1 : 1.4,
