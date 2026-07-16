@@ -98,6 +98,9 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()))
     ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
+    ..registerFactory<InstructorCubit>(
+      () => InstructorCubit(locator<HomeService>()),
+    )
     ..registerFactory<CourseDetailCubit>(
       () => CourseDetailCubit(
         locator<HomeService>(),

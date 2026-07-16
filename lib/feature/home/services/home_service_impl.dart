@@ -41,10 +41,23 @@ class HomeServiceImpl implements HomeService {
 
   @override
   Future<Result<List<CourseModel>>> fetchFeatured() {
+    // No server-side filter — fetch the course list and keep the ones flagged
+    // `isFeatured` (parsed from `isFeatured: json['isFeatured'] ?? false`).
     return _apiClient.get<List<CourseModel>>(
       ApiEndpoints.courses,
-      queryParameters: const {'isFeatured': true, 'limit': 10},
-      parser: (json) => parseJsonList(json, CourseModel.fromJson),
+      queryParameters: const {'limit': 20},
+      parser: (json) => parseJsonList(
+        json,
+        CourseModel.fromJson,
+      ).where((course) => course.isFeatured).toList(),
+    );
+  }
+
+  @override
+  Future<Result<InstructorModel>> fetchInstructor(String id) {
+    return _apiClient.get<InstructorModel>(
+      ApiEndpoints.instructor(id),
+      parser: (json) => InstructorModel.fromJson(json as Map<String, dynamic>),
     );
   }
 

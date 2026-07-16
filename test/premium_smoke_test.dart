@@ -66,6 +66,24 @@ class _FakeHomeService implements HomeService {
       const Result.success([]);
 
   @override
+  Future<Result<InstructorModel>> fetchInstructor(String id) async =>
+      Result.success(
+        InstructorModel.fromJson({
+          'id': id,
+          'name': 'Piyush Garg',
+          'headline': 'I build devs, not just apps.',
+          'bio': 'Full-stack developer, educator and content creator.',
+          'studentsCount': 77166,
+          'reviewsCount': 10578,
+          'coursesCount': 2,
+          'courses': [
+            _courseJson(5, 'Docker Deep Dive'),
+            _courseJson(6, 'Node.js Course'),
+          ],
+        }),
+      );
+
+  @override
   Future<Result<List<CourseModel>>> fetchRecommended() async =>
       const Result.success([]);
 
@@ -577,29 +595,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Instructor profile renders name, stats, bio and courses', (
+  testWidgets('Instructor profile fetches GET /instructors/:id and renders', (
     tester,
   ) async {
     _usePhoneViewport(tester);
-    final instructor = InstructorModel.fromJson({
-      'id': 'ins_1',
-      'name': 'Piyush Garg',
-      'headline': 'I build devs, not just apps.',
-      'bio': 'Full-stack developer, educator and content creator.',
-      'studentsCount': 77166,
-      'reviewsCount': 10578,
-      'coursesCount': 2,
-      'courses': [
-        _courseJson(5, 'Docker Deep Dive'),
-        _courseJson(6, 'Node.js Course'),
-      ],
-    });
     await tester.pumpWidget(
-      _host(InstructorProfileScreen(instructor: instructor)),
+      _host(const InstructorProfileScreen(instructorId: 'ins_1')),
     );
-    await tester.pump();
+    await tester.pump(); // kick off load()
     await tester.pump(const Duration(milliseconds: 300));
 
+    // Data comes from _FakeHomeService.fetchInstructor.
     expect(find.text('Piyush Garg'), findsOneWidget);
     expect(find.text('I build devs, not just apps.'), findsOneWidget);
     expect(find.text('About me'), findsOneWidget);

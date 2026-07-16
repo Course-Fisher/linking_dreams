@@ -158,11 +158,14 @@ abstract final class AppRouter {
         path: AppRoutes.instructorPath,
         name: AppRoutes.instructor,
         builder: (context, state) {
-          // The instructor profile rides in via `extra` (no fetch endpoint
-          // yet — see the backend gap notes in CLAUDE.md §7).
-          final instructor = state.extra;
-          if (instructor is! InstructorModel) return const _RouteErrorScreen();
-          return InstructorProfileScreen(instructor: instructor);
+          final id = state.pathParameters['id'];
+          if (id == null || id.isEmpty) return const _RouteErrorScreen();
+          // A partial instructor may ride in via `extra` to render instantly
+          // while `GET /instructors/:id` loads the full profile.
+          final seed = state.extra is InstructorModel
+              ? state.extra as InstructorModel
+              : null;
+          return InstructorProfileScreen(instructorId: id, seed: seed);
         },
       ),
       // Profile sub-routes are pushed on top of the shell, so they carry the

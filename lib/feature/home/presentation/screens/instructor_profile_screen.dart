@@ -1,20 +1,78 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../cubit/index.dart';
 import '../../models/index.dart';
 import '../widgets/index.dart';
 
 /// Udemy-style instructor profile: serif name + headline, a stats row, an
 /// "About me" bio and the instructor's own courses. Reached via "View profile"
-/// on the course-detail Instructors section; the [InstructorModel] rides in via
-/// route `extra` (there's no instructor fetch endpoint yet — see CLAUDE.md §7).
+/// on the course-detail Instructors section.
 ///
-/// Every block hides itself when its data is missing, so the screen stays clean
-/// no matter how much the backend sends.
+/// Loads `GET /instructors/:id` via [InstructorCubit], showing a loader while it
+/// loads. A partial [InstructorModel] may be passed as [seed] (used as a
+/// fallback if the fetch fails). Every block hides itself when its data is
+/// missing, so the screen stays clean no matter how much the API sends.
 class InstructorProfileScreen extends StatelessWidget {
-  const InstructorProfileScreen({super.key, required this.instructor});
+  const InstructorProfileScreen({
+    super.key,
+    required this.instructorId,
+    this.seed,
+  });
+
+  final String instructorId;
+  final InstructorModel? seed;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider<InstructorCubit>(
+      create: (_) => locator<InstructorCubit>()..load(instructorId, seed: seed),
+      child: const _InstructorProfileView(),
+    );
+  }
+}
+
+class _InstructorProfileView extends StatelessWidget {
+  const _InstructorProfileView();
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<InstructorCubit>();
+    return BaseScaffoldWrapper(
+      appBar: AppBar(
+        title: const Text('Instructor'),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () => context.showSnackBar('Sharing coming soon'),
+          ),
+        ],
+      ),
+      isScreenScrollable: true,
+      body: BlocBuilder<InstructorCubit, InstructorState>(
+        builder: (context, state) {
+          switch (state.status) {
+            case InstructorStatus.loading:
+              return const Center(child: CircularProgressIndicator());
+            case InstructorStatus.failure:
+              return state.failure != null
+                  ? AppErrorView(failure: state.failure!, onRetry: cubit.retry)
+                  : const _Message('Instructor not found.');
+            case InstructorStatus.success:
+              return _ProfileContent(instructor: state.instructor!);
+          }
+        },
+      ),
+    );
+  }
+}
+
+class _ProfileContent extends StatelessWidget {
+  const _ProfileContent({required this.instructor});
 
   final InstructorModel instructor;
 
@@ -35,82 +93,88 @@ class InstructorProfileScreen extends StatelessWidget {
         (value: '${i.coursesCount}', label: 'Courses'),
     ];
 
-    return BaseScaffoldWrapper(
-      appBar: AppBar(
-        title: const Text('Instructor'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share_outlined),
-            onPressed: () => context.showSnackBar('Sharing coming soon'),
-          ),
-        ],
-      ),
-      isScreenScrollable: true,
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingLg),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _Avatar(instructor: i),
-              const SizedBox(width: AppConstants.spacingMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingLg),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _Avatar(instructor: i),
+            const SizedBox(width: AppConstants.spacingMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    i.name,
+                    style: context.textTheme.displaySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (i.headline != null && i.headline!.trim().isNotEmpty) ...[
+                    const SizedBox(height: AppConstants.spacingXs),
                     Text(
-                      i.name,
-                      style: context.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      i.headline!.trim(),
+                      style: context.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
-                    if (i.headline != null &&
-                        i.headline!.trim().isNotEmpty) ...[
-                      const SizedBox(height: AppConstants.spacingXs),
-                      Text(
-                        i.headline!.trim(),
-                        style: context.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
-          if (stats.isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingLg),
-            Wrap(
-              spacing: AppConstants.spacingXl,
-              runSpacing: AppConstants.spacingMd,
-              children: [
-                for (final s in stats) _Stat(value: s.value, label: s.label),
-              ],
             ),
           ],
-          if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingLg),
-            _SectionTitle('About me'),
-            const SizedBox(height: AppConstants.spacingSm),
-            _ExpandableBio(text: i.bio!.trim()),
-          ],
-          if (courses.isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingLg),
-            _SectionTitle('My courses (${i.coursesCount ?? courses.length})'),
-            const SizedBox(height: AppConstants.spacingSm),
-            for (final c in courses)
-              CourseListTile(
-                course: c,
-                onTap: () => context.pushNamed(
-                  AppRoutes.courseDetail,
-                  pathParameters: {'id': '${c.id}'},
-                ),
-              ),
-          ],
+        ),
+        if (stats.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingLg),
+          Wrap(
+            spacing: AppConstants.spacingXl,
+            runSpacing: AppConstants.spacingMd,
+            children: [
+              for (final s in stats) _Stat(value: s.value, label: s.label),
+            ],
+          ),
         ],
+        if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('About me'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _ExpandableBio(text: i.bio!.trim()),
+        ],
+        if (courses.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('My courses (${i.coursesCount ?? courses.length})'),
+          const SizedBox(height: AppConstants.spacingSm),
+          for (final c in courses)
+            CourseListTile(
+              course: c,
+              onTap: () => context.pushNamed(
+                AppRoutes.courseDetail,
+                pathParameters: {'id': '${c.id}'},
+              ),
+            ),
+        ],
+        const SizedBox(height: AppConstants.spacingLg),
+      ],
+    );
+  }
+}
+
+/// Centred fallback message (e.g. instructor not found).
+class _Message extends StatelessWidget {
+  const _Message(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: context.textTheme.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
       ),
     );
   }
