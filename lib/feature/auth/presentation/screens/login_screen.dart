@@ -211,9 +211,26 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 18.h),
             const AuthDivider(label: 'or continue with'),
-            SocialSignInRow(
-              onSelected: (provider) =>
-                  context.read<LoginCubit>().signInWithProvider(provider.name),
+            // The Google flow hands off to a native sheet, so the row is muted
+            // and inert while a sign-in is in flight — a second tap mid-flow
+            // would race the first.
+            BlocBuilder<LoginCubit, LoginState>(
+              buildWhen: (p, c) => p.status != c.status,
+              builder: (context, state) {
+                final busy = state.status.isSubmitting;
+                return IgnorePointer(
+                  ignoring: busy,
+                  child: AnimatedOpacity(
+                    opacity: busy ? 0.4 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: SocialSignInRow(
+                      onSelected: (provider) => context
+                          .read<LoginCubit>()
+                          .signInWithProvider(provider.name),
+                    ),
+                  ),
+                );
+              },
             ),
             SizedBox(height: 16.h),
             AuthFootnote(

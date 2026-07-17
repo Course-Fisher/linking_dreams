@@ -10,8 +10,12 @@ abstract interface class AuthService {
   /// Sign in with email + password. Persists the returned token.
   Future<Result<AuthSession>> signIn(SignInRequest request);
 
-  /// Sign in through a social provider (Google / Apple / Facebook).
-  Future<Result<AuthSession>> signInSocial(SocialSignInRequest request);
+  /// Sign in with Google: run the native picker for an ID token, then exchange
+  /// it with the backend for a session. Persists the returned token.
+  ///
+  /// A cancelled picker is a [Failure], never a session — so callers can treat
+  /// any [Success] as "really signed in".
+  Future<Result<AuthSession>> signInWithGoogle();
 
   /// Fetch the current session's user, validating the stored token.
   Future<Result<AuthUser>> currentUser();
