@@ -7,6 +7,15 @@ abstract interface class HomeService {
   Future<Result<List<CourseModel>>> fetchRecommended();
   Future<Result<List<CourseModel>>> fetchPopular();
 
+  /// Featured/highlighted courses for the large-photo "Featured courses" rail.
+  /// Fetches the `/courses` list and keeps the ones flagged `isFeatured` —
+  /// no server-side filter.
+  Future<Result<List<CourseModel>>> fetchFeatured();
+
+  /// `GET /instructors/:id` — a single instructor's full profile, including
+  /// their embedded `courses`.
+  Future<Result<InstructorModel>> fetchInstructor(String id);
+
   /// `GET /courses/:id` — full course detail, including its published
   /// sections. Fails with a 404-mapped [Failure] if not found/unpublished.
   Future<Result<CourseModel>> fetchCourseDetail(int id);

@@ -53,6 +53,8 @@ abstract final class ApiEndpoints {
   static String courseDetail(int id) => '/courses/$id';
   static String course(Object id) => '/courses/$id';
 
+  static String instructor(Object id) => '/instructors/$id';
+
   static String courseSections(Object courseId) =>
       '/courses/$courseId/sections';
 

@@ -16,11 +16,12 @@ abstract final class AppRouter {
     initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
-    // Re-run [_redirect] whenever the session state — or the onboarding gate —
+    // Re-run [_redirect] whenever the session state — or one of the gates —
     // changes.
     refreshListenable: Listenable.merge([
       GoRouterRefreshStream(locator<AuthCubit>().stream),
       locator<OnboardingGate>(),
+      locator<PreferencesPromptGate>(),
     ]),
     redirect: _redirect,
     routes: <RouteBase>[
@@ -73,7 +74,11 @@ abstract final class AppRouter {
       GoRoute(
         path: AppRoutes.searchPath,
         name: AppRoutes.search,
-        builder: (context, state) => const SearchScreen(),
+        builder: (context, state) {
+          // Optional pre-seed (keyword / category) when arriving from Explore.
+          final args = state.extra;
+          return SearchScreen(args: args is SearchArgs ? args : null);
+        },
       ),
       GoRoute(
         path: AppRoutes.courseDetailPath,
@@ -150,6 +155,20 @@ abstract final class AppRouter {
           return ResourcesScreen(courseId: courseId);
         },
       ),
+      GoRoute(
+        path: AppRoutes.instructorPath,
+        name: AppRoutes.instructor,
+        builder: (context, state) {
+          final id = state.pathParameters['id'];
+          if (id == null || id.isEmpty) return const _RouteErrorScreen();
+          // A partial instructor may ride in via `extra` to render instantly
+          // while `GET /instructors/:id` loads the full profile.
+          final seed = state.extra is InstructorModel
+              ? state.extra as InstructorModel
+              : null;
+          return InstructorProfileScreen(instructorId: id, seed: seed);
+        },
+      ),
       // Profile sub-routes are pushed on top of the shell, so they carry the
       // shared ProfileCubit themselves to stay in sync with the Profile tab.
       GoRoute(
@@ -165,8 +184,23 @@ abstract final class AppRouter {
         name: AppRoutes.preferences,
         builder: (context, state) => BlocProvider<ProfileCubit>.value(
           value: locator<ProfileCubit>()..ensureLoaded(),
-          child: const PreferencesScreen(),
+          child: PreferencesScreen(
+            // Post-signup one-time flow ("Save & exit" / "Start learning")
+            // vs. the regular editable screen from Home/Profile.
+            onboarding: state.uri.queryParameters['onboarding'] == 'true',
+          ),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.webViewPath,
+        name: AppRoutes.webView,
+        builder: (context, state) {
+          // URL + title ride in via `extra`; without them there's nothing to
+          // show, so fall back to the error screen.
+          final args = state.extra;
+          if (args is! WebViewArgs) return const _RouteErrorScreen();
+          return WebViewScreen(url: args.url, title: args.title);
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
@@ -178,6 +212,15 @@ abstract final class AppRouter {
                 path: AppRoutes.homePath,
                 name: AppRoutes.home,
                 builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.explorePath,
+                name: AppRoutes.explore,
+                builder: (context, state) => const ExploreScreen(),
               ),
             ],
           ),
@@ -235,7 +278,18 @@ abstract final class AppRouter {
       return onSplash ? null : AppRoutes.splashPath;
     }
 
+    // The in-app browser is reachable in every auth state — a signed-out user
+    // opens it from Login ("Become an instructor"), a signed-in user from
+    // Profile — so let it through before the auth branches below.
+    if (location == AppRoutes.webViewPath) return null;
+
     if (auth.isAuthenticated) {
+      // Fresh sign-up: route to the one-time category-preferences onboarding
+      // before anything else. Cleared by the screen on save / "Save & exit".
+      if (locator<PreferencesPromptGate>().pending &&
+          location != AppRoutes.preferencesPath) {
+        return '${AppRoutes.preferencesPath}?onboarding=true';
+      }
       return (onSplash || onOnboarding || onAuthFlow)
           ? AppRoutes.homePath
           : null;

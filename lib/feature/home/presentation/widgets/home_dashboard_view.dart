@@ -12,6 +12,7 @@ import 'banner_carousel.dart';
 import 'category_chip_list.dart';
 import 'course_card.dart';
 import 'course_list_tile.dart';
+import 'featured_course_card.dart';
 
 /// Premium Udemy-style Home dashboard: a gradient hero with greeting + search,
 /// a banner carousel, category filter chips, a "Recommended for you" rail and a
@@ -47,11 +48,17 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               .toList();
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      // Content flows behind the floating nav pill; the MediaQuery bottom
+      // padding (= pill height + safe area) lets the last item scroll clear.
+      padding: EdgeInsets.only(
+        bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const SizedBox(height: AppConstants.spacingSm),
-        _WelcomeHeader(
-          onEditInterests: () => context.pushNamed(AppRoutes.search),
+        FadeSlideIn(
+          child: _WelcomeHeader(
+            onEditInterests: () => context.pushNamed(AppRoutes.preferences),
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.banners) {
@@ -65,12 +72,18 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         const SizedBox(height: AppConstants.spacingLg),
         // Fixed marketing copy for the serif hero (Udemy's "Boost your value"
         // block) — edit these two strings to change the headline/subtitle.
-        const _HeroHeadline(
-          title: 'Boost your value',
-          subtitle: 'Level up your skills for today and tomorrow.',
+        const FadeSlideIn(
+          delay: Duration(milliseconds: 70),
+          child: _HeroHeadline(
+            title: 'Boost your value',
+            subtitle: 'Level up your skills for today and tomorrow.',
+          ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
-        _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
+        FadeSlideIn(
+          delay: const Duration(milliseconds: 140),
+          child: _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
+        ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.categories) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
@@ -124,6 +137,47 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           ResultFailure(:final failure) => SectionErrorView(
             failure: failure,
             onRetry: cubit.retryRecommended,
+          ),
+        },
+        // Featured courses — large-photo rail of `isFeatured` courses. Hides
+        // itself entirely when there are none.
+        switch (data.featured) {
+          Success(:final data) when data.isEmpty => const SizedBox.shrink(),
+          Success(:final data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppConstants.spacingLg),
+              SectionHeader(
+                title: 'Featured courses',
+                actionLabel: 'See all',
+                onAction: () => context.pushNamed(AppRoutes.search),
+              ),
+              const SizedBox(height: AppConstants.spacingMd),
+              SizedBox(
+                height: 320,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: data.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppConstants.spacingMd),
+                  itemBuilder: (context, index) {
+                    final course = data[index];
+                    return FeaturedCourseCard(
+                      course: course,
+                      onTap: () => _openCourseDetail(course.id),
+                      overlay: WishlistHeartButton(course: course, size: 18),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          ResultFailure(:final failure) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: SectionErrorView(
+              failure: failure,
+              onRetry: cubit.retryFeatured,
+            ),
           ),
         },
         const SizedBox(height: AppConstants.spacingLg),

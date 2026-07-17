@@ -56,7 +56,32 @@ class _FakeHomeService implements HomeService {
 
   @override
   Future<Result<List<CategoryModel>>> fetchCategories() async =>
+      const Result.success([
+        CategoryModel(id: 1, slug: 'development', title: 'Development'),
+        CategoryModel(id: 2, slug: 'business', title: 'Business'),
+      ]);
+
+  @override
+  Future<Result<List<CourseModel>>> fetchFeatured() async =>
       const Result.success([]);
+
+  @override
+  Future<Result<InstructorModel>> fetchInstructor(String id) async =>
+      Result.success(
+        InstructorModel.fromJson({
+          'id': id,
+          'name': 'Piyush Garg',
+          'headline': 'I build devs, not just apps.',
+          'bio': 'Full-stack developer, educator and content creator.',
+          'studentsCount': 77166,
+          'reviewsCount': 10578,
+          'coursesCount': 2,
+          'courses': [
+            _courseJson(5, 'Docker Deep Dive'),
+            _courseJson(6, 'Node.js Course'),
+          ],
+        }),
+      );
 
   @override
   Future<Result<List<CourseModel>>> fetchRecommended() async =>
@@ -116,7 +141,10 @@ class _FakeWishlistService implements WishlistService {
     int limit = 20,
   }) async => Result.success([
     WishlistItemModel.fromJson({'id': 10, 'course': _courseJson(3, 'UI/UX')}),
-    WishlistItemModel.fromJson({'id': 11, 'course': _courseJson(4, 'Firebase')}),
+    WishlistItemModel.fromJson({
+      'id': 11,
+      'course': _courseJson(4, 'Firebase'),
+    }),
   ]);
 
   @override
@@ -379,7 +407,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Flutter From Scratch'), findsWidgets);
-    expect(find.text('About this course'), findsOneWidget);
+    expect(find.text('Description'), findsOneWidget);
     expect(find.text('Course content'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
     // Not signed in: content is locked and Explore is gated behind purchase.
@@ -500,7 +528,15 @@ void main() {
   ) async {
     _usePhoneViewport(tester);
     _signIn();
-    await tester.pumpWidget(_host(const HomeScreen()));
+    // HomeCubit is now shared above the nav shell, so host it explicitly.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const HomeScreen(),
+        ),
+      ),
+    );
     await tester.pump(); // kick off loadDashboard()
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -510,6 +546,86 @@ void main() {
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
     expect(find.text('Recommended for you'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Explore renders top searches and browse categories', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // Explore reads the same shared HomeCubit as Home for its categories.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const ExploreScreen(),
+        ),
+      ),
+    );
+    await tester.pump(); // kick off loadDashboard()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Top searches'), findsOneWidget);
+    expect(find.text('python'), findsOneWidget); // a static keyword chip
+    expect(find.text('Browse categories'), findsOneWidget);
+    // Category rows come from the shared HomeCubit's fetched categories.
+    expect(find.text('Development'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Explore is accessible to guests without login', (tester) async {
+    _usePhoneViewport(tester);
+    _asGuest();
+    // Guests can browse Explore and see the full category list.
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const ExploreScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Top searches'), findsOneWidget);
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('Development'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Instructor profile fetches GET /instructors/:id and renders', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    await tester.pumpWidget(
+      _host(const InstructorProfileScreen(instructorId: 'ins_1')),
+    );
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Data comes from _FakeHomeService.fetchInstructor.
+    expect(find.text('Piyush Garg'), findsOneWidget);
+    expect(find.text('I build devs, not just apps.'), findsOneWidget);
+    expect(find.text('About me'), findsOneWidget);
+    expect(find.text('My courses (2)'), findsOneWidget);
+    expect(find.text('Docker Deep Dive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Featured course card renders large-photo card', (tester) async {
+    _usePhoneViewport(tester);
+    final course = CourseModel.fromJson(_courseJson(9, 'Featured AI Course'));
+    await tester.pumpWidget(
+      _host(Scaffold(body: FeaturedCourseCard(course: course))),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Featured AI Course'), findsOneWidget);
+    // _courseJson sets isFeatured: true → Bestseller badge.
+    expect(find.text('Bestseller'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

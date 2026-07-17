@@ -10,9 +10,9 @@ class HomeSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(
+      padding: EdgeInsets.only(
         top: AppConstants.spacingSm,
-        bottom: AppConstants.spacingXl,
+        bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         // Welcome header (avatar + greeting lines).
@@ -49,7 +49,10 @@ class HomeSkeleton extends StatelessWidget {
         const SizedBox(height: AppConstants.spacingSm),
         const ShimmerBox(width: 260, height: 16),
         const SizedBox(height: AppConstants.spacingLg),
-        ShimmerBox(height: 48, borderRadius: BorderRadius.circular(AppConstants.radius)),
+        ShimmerBox(
+          height: 48,
+          borderRadius: BorderRadius.circular(AppConstants.radius),
+        ),
         const SizedBox(height: AppConstants.spacingLg),
         const ShimmerBox(width: 140, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
@@ -78,6 +81,19 @@ class HomeSkeleton extends StatelessWidget {
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
             itemBuilder: (_, _) => const ShimmerBox(width: 172, height: 240),
+          ),
+        ),
+        const SizedBox(height: AppConstants.spacingLg),
+        const ShimmerBox(width: 160, height: 22),
+        const SizedBox(height: AppConstants.spacingMd),
+        SizedBox(
+          height: 300,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: 2,
+            separatorBuilder: (_, _) =>
+                const SizedBox(width: AppConstants.spacingMd),
+            itemBuilder: (_, _) => const ShimmerBox(width: 300, height: 300),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),

@@ -73,10 +73,9 @@ class _CourseDetailContent extends StatelessWidget {
     final course = state.course!;
     return Scaffold(
       backgroundColor: context.colors.surface,
-      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        backgroundColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        backgroundColor: context.colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
         leadingWidth: 60,
@@ -117,50 +116,41 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 300,
+    return AspectRatio(
+      aspectRatio: 16 / 9,
       child: Stack(
         fit: StackFit.expand,
         children: [
           CourseThumbnail(url: course.thumbnail),
-          // Scrims: darken top (for the app-bar buttons) and bottom (for pills).
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.black54, Colors.transparent, Colors.black87],
-                stops: [0, 0.4, 1],
-              ),
-            ),
-          ),
-          if (course.promotionalVideo != null)
-            Center(
-              child: _PlayButton(
-                onTap: () => context.showSnackBar('Preview coming soon'),
-              ),
-            ),
-          Positioned(
-            left: AppConstants.spacingLg,
-            right: AppConstants.spacingLg,
-            bottom: AppConstants.spacingXl + AppConstants.spacingSm,
-            child: Wrap(
-              spacing: AppConstants.spacingSm,
-              runSpacing: AppConstants.spacingSm,
+          // Udemy always surfaces a preview affordance over the thumbnail.
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (course.isFeatured)
-                  const _HeroPill(
-                    icon: Icons.bolt_rounded,
-                    label: 'Bestseller',
-                    highlighted: true,
+                _PlayButton(
+                  onTap: () => context.showSnackBar(
+                    course.promotionalVideo != null
+                        ? 'Preview coming soon'
+                        : 'No preview available',
                   ),
-                _HeroPill(
-                  icon: Icons.signal_cellular_alt_rounded,
-                  label: _levelLabel(course.level),
                 ),
-                _HeroPill(
-                  icon: _typeIcon(course.type),
-                  label: _typeLabel(course.type),
+                const SizedBox(height: AppConstants.spacingSm),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(AppConstants.radius),
+                  ),
+                  child: Text(
+                    'Preview this course',
+                    style: context.textTheme.labelLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -180,150 +170,178 @@ class _Sheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final course = state.course!;
     final colors = context.colors;
-    return Transform.translate(
-      offset: const Offset(0, -24),
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: const EdgeInsets.fromLTRB(
-          AppConstants.spacingLg,
-          AppConstants.spacingLg,
-          AppConstants.spacingLg,
-          AppConstants.spacingLg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Grabber.
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingLg),
-            if (course.category != null)
-              Text(
-                course.category!.title.toUpperCase(),
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                ),
-              ),
-            const SizedBox(height: AppConstants.spacingXs),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (course.category != null) ...[
             Text(
-              course.title,
-              style: context.textTheme.headlineSmall?.copyWith(
+              course.category!.title.toUpperCase(),
+              style: context.textTheme.labelSmall?.copyWith(
+                color: colors.primary,
                 fontWeight: FontWeight.w800,
-                height: 1.2,
+                letterSpacing: 0.8,
               ),
             ),
-            const SizedBox(height: AppConstants.spacingMd),
-            _MetaStats(course: course),
-            if (course.teacher != null) ...[
-              const SizedBox(height: AppConstants.spacingLg),
-              _TeacherCard(teacher: course.teacher!),
-            ],
-            const SizedBox(height: AppConstants.spacingLg),
-            _SectionLabel('About this course'),
-            const SizedBox(height: AppConstants.spacingSm),
-            _ExpandableText(text: course.description),
-            const SizedBox(height: AppConstants.spacingLg),
-            _ContentPreview(course: course, unlocked: state.contentUnlocked),
-            const SizedBox(height: AppConstants.spacingLg),
-            _SectionLabel('Explore'),
-            const SizedBox(height: AppConstants.spacingSm),
-            // Reviews / announcements / resources unlock only after purchase.
-            if (state.hasPurchased) ...[
-              _NavCard(
-                icon: Icons.star_rounded,
-                color: Colors.amber.shade700,
-                label: 'Ratings & reviews',
-                subtitle: course.avgRating != null
-                    ? '${course.avgRating!.toStringAsFixed(1)} average rating'
-                    : 'Read what students say',
-                onTap: () => context.pushNamed(
-                  AppRoutes.courseReviews,
-                  pathParameters: {'courseId': '${course.id}'},
-                ),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              _NavCard(
-                icon: Icons.campaign_rounded,
-                color: colors.primary,
-                label: 'Announcements',
-                subtitle: 'Updates from the instructor',
-                onTap: () => context.pushNamed(
-                  AppRoutes.courseAnnouncements,
-                  pathParameters: {'courseId': '${course.id}'},
-                ),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              _NavCard(
-                icon: Icons.folder_rounded,
-                color: Colors.blueGrey,
-                label: 'Resources',
-                subtitle: 'Downloads & materials',
-                onTap: () => context.pushNamed(
-                  AppRoutes.courseResources,
-                  pathParameters: {'courseId': '${course.id}'},
-                ),
-              ),
-            ] else
-              const _LockedExplore(),
+            const SizedBox(height: AppConstants.spacingXs),
           ],
-        ),
+          Text(
+            course.title,
+            style: context.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
+          ),
+          if (course.subtitle != null &&
+              course.subtitle!.trim().isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              course.subtitle!.trim(),
+              style: context.textTheme.bodyLarge?.copyWith(height: 1.4),
+            ),
+          ],
+          if (course.isFeatured) ...[
+            const SizedBox(height: AppConstants.spacingMd),
+            const CourseBestsellerBadge(),
+          ],
+          // Each block below hides itself when its data is missing.
+          _RatingLine(course: course),
+          _CreatedBy(course: course),
+          _MetaList(course: course),
+          _SaleBanner(course: course),
+          _WhatYouWillLearn(course: course),
+          const SizedBox(height: AppConstants.spacingLg),
+          _ContentPreview(course: course, unlocked: state.contentUnlocked),
+          _CourseIncludes(course: course),
+          _Requirements(course: course),
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionLabel('Description'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _ExpandableText(text: course.description),
+          _AlsoBought(course: course),
+          _InstructorsSection(course: course),
+          _StudentFeedback(state: state),
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionLabel('Explore'),
+          const SizedBox(height: AppConstants.spacingSm),
+          // Reviews / announcements / resources unlock only after purchase.
+          if (state.hasPurchased) ...[
+            _NavCard(
+              icon: Icons.star_rounded,
+              color: AppColors.ratingStar,
+              label: 'Ratings & reviews',
+              subtitle: course.avgRating != null
+                  ? '${course.avgRating!.toStringAsFixed(1)} average rating'
+                  : 'Read what students say',
+              onTap: () => context.pushNamed(
+                AppRoutes.courseReviews,
+                pathParameters: {'courseId': '${course.id}'},
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            _NavCard(
+              icon: Icons.campaign_rounded,
+              color: colors.primary,
+              label: 'Announcements',
+              subtitle: 'Updates from the instructor',
+              onTap: () => context.pushNamed(
+                AppRoutes.courseAnnouncements,
+                pathParameters: {'courseId': '${course.id}'},
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            _NavCard(
+              icon: Icons.folder_rounded,
+              color: Colors.blueGrey,
+              label: 'Resources',
+              subtitle: 'Downloads & materials',
+              onTap: () => context.pushNamed(
+                AppRoutes.courseResources,
+                pathParameters: {'courseId': '${course.id}'},
+              ),
+            ),
+          ] else
+            const _LockedExplore(),
+        ],
       ),
     );
   }
 }
 
-// ─── Meta stats ─────────────────────────────────────────────────────────────
+// ─── Udemy info sections (each hides itself when its data is missing) ────────
 
-class _MetaStats extends StatelessWidget {
-  const _MetaStats({required this.course});
+/// Rating average + stars, ratings count and student count.
+class _RatingLine extends StatelessWidget {
+  const _RatingLine({required this.course});
 
   final CourseModel course;
 
   @override
   Widget build(BuildContext context) {
+    final rating = course.avgRating;
+    final ratings = course.ratingsCount;
+    final students = course.studentsCount;
+    if (rating == null && ratings == null && students == null) {
+      return const SizedBox.shrink();
+    }
     final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingMd),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+    final metaStyle = context.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppConstants.spacingSm,
+        runSpacing: 4,
+        children: [
+          if (rating != null) CourseRatingChip(avgRating: rating),
+          if (ratings != null)
+            Text('(${_compactCount(ratings)} ratings)', style: metaStyle),
+          if (students != null)
+            Text('${_compactCount(students)} students', style: metaStyle),
+        ],
       ),
-      child: IntrinsicHeight(
-        child: Row(
+    );
+  }
+}
+
+/// "Created by A and B" — links (brand-coloured) to the instructor names.
+class _CreatedBy extends StatelessWidget {
+  const _CreatedBy({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = <String>[
+      ...?course.instructors?.map((i) => i.name),
+      if (course.instructors == null && course.teacher != null)
+        course.teacher!.name,
+    ].where((n) => n.trim().isNotEmpty).toList();
+    if (names.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
+      child: Text.rich(
+        TextSpan(
+          style: context.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
           children: [
-            _StatCell(
-              icon: Icons.star_rounded,
-              iconColor: Colors.amber.shade700,
-              value: course.avgRating?.toStringAsFixed(1) ?? 'New',
-              label: 'Rating',
-            ),
-            _StatDivider(),
-            _StatCell(
-              icon: Icons.play_lesson_rounded,
-              iconColor: colors.primary,
-              value: '${course.sectionsCount ?? course.sections?.length ?? 0}',
-              label: 'Sections',
-            ),
-            _StatDivider(),
-            _StatCell(
-              icon: _typeIcon(course.type),
-              iconColor: colors.onSurfaceVariant,
-              value: _levelLabel(course.level),
-              label: 'Level',
+            const TextSpan(text: 'Created by '),
+            TextSpan(
+              text: _joinNames(names),
+              style: TextStyle(
+                color: colors.primary,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
@@ -332,40 +350,125 @@ class _MetaStats extends StatelessWidget {
   }
 }
 
-class _StatCell extends StatelessWidget {
-  const _StatCell({
-    required this.icon,
-    required this.iconColor,
-    required this.value,
-    required this.label,
-  });
+/// Last-updated / language / captions rows.
+class _MetaList extends StatelessWidget {
+  const _MetaList({required this.course});
 
-  final IconData icon;
-  final Color iconColor;
-  final String value;
-  final String label;
+  final CourseModel course;
+
+  String _captionsLabel(List<String> captions) {
+    if (captions.length <= 3) return captions.join(', ');
+    return '${captions.take(3).join(', ')}, and ${captions.length - 3} more';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
+    final rows = <Widget>[];
+    final updated = course.updatedAt;
+    if (updated != null) {
+      rows.add(
+        _MetaRow(
+          icon: Icons.info_outline_rounded,
+          text:
+              'Last updated ${updated.month.toString().padLeft(2, '0')}/${updated.year}',
+        ),
+      );
+    }
+    final language = course.language?.trim();
+    if (language != null && language.isNotEmpty) {
+      rows.add(_MetaRow(icon: Icons.language_rounded, text: language));
+    }
+    final captions = course.captions;
+    if (captions != null && captions.isNotEmpty) {
+      rows.add(
+        _MetaRow(
+          icon: Icons.closed_caption_off_rounded,
+          text: _captionsLabel(captions),
+        ),
+      );
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: iconColor),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            row,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: colors.onSurfaceVariant),
+        const SizedBox(width: AppConstants.spacingSm),
+        Expanded(
+          child: Text(
+            text,
+            style: context.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 1),
-          Text(
-            label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
+        ),
+      ],
+    );
+  }
+}
+
+/// "34% off · 12 hours left at this price" urgency line.
+class _SaleBanner extends StatelessWidget {
+  const _SaleBanner({required this.course});
+
+  final CourseModel course;
+
+  String? _timeLeft(DateTime? end) {
+    if (end == null) return null;
+    final diff = end.difference(DateTime.now());
+    if (diff.isNegative) return null;
+    if (diff.inHours < 1) return '${diff.inMinutes} minutes';
+    if (diff.inHours < 24) return '${diff.inHours} hours';
+    return '${diff.inDays} days';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = course.discountPercent;
+    if (pct == null) return const SizedBox.shrink();
+    final colors = context.colors;
+    final left = _timeLeft(course.discountEndsAt);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, size: 18, color: colors.error),
+          const SizedBox(width: AppConstants.spacingSm),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                  fontWeight: FontWeight.w700,
+                ),
+                children: [
+                  TextSpan(text: '$pct% off'),
+                  if (left != null)
+                    TextSpan(text: ' · $left left at this price'),
+                ],
+              ),
             ),
           ),
         ],
@@ -374,90 +477,526 @@ class _StatCell extends StatelessWidget {
   }
 }
 
-class _StatDivider extends StatelessWidget {
+/// "What you'll learn" checklist, in a bordered panel.
+class _WhatYouWillLearn extends StatelessWidget {
+  const _WhatYouWillLearn({required this.course});
+
+  final CourseModel course;
+
   @override
   Widget build(BuildContext context) {
-    return VerticalDivider(
-      width: 1,
-      indent: AppConstants.spacingSm,
-      endIndent: AppConstants.spacingSm,
-      color: context.colors.outlineVariant.withValues(alpha: 0.6),
+    final items = course.whatYouWillLearn;
+    if (items == null || items.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel("What you'll learn"),
+          const SizedBox(height: AppConstants.spacingSm),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppConstants.spacingMd),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppConstants.radius),
+              border: Border.all(color: AppColors.courseBorder),
+            ),
+            child: Column(
+              children: [
+                for (final (i, item) in items.indexed) ...[
+                  if (i > 0) const SizedBox(height: AppConstants.spacingSm),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: colors.onSurface,
+                      ),
+                      const SizedBox(width: AppConstants.spacingSm),
+                      Expanded(
+                        child: Text(
+                          item,
+                          style: context.textTheme.bodyMedium?.copyWith(
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-// ─── Teacher ────────────────────────────────────────────────────────────────
+/// "This course includes" — video hours, articles, resources, certificate.
+class _CourseIncludes extends StatelessWidget {
+  const _CourseIncludes({required this.course});
 
-class _TeacherCard extends StatelessWidget {
-  const _TeacherCard({required this.teacher});
+  final CourseModel course;
 
-  final TeacherModel teacher;
-
-  String get _initials {
-    final parts = teacher.name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty);
-    if (parts.isEmpty) return '?';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  @override
+  Widget build(BuildContext context) {
+    final rows = <({IconData icon, String label})>[];
+    final duration = course.formattedDuration;
+    if (duration != null) {
+      rows.add((
+        icon: Icons.ondemand_video_outlined,
+        label: '$duration on-demand video',
+      ));
+    }
+    final articles = course.articlesCount;
+    if (articles != null && articles > 0) {
+      rows.add((
+        icon: Icons.article_outlined,
+        label: '$articles article${articles == 1 ? '' : 's'}',
+      ));
+    }
+    final resources = course.resourcesCount;
+    if (resources != null && resources > 0) {
+      rows.add((
+        icon: Icons.inventory_2_outlined,
+        label: '$resources downloadable resource${resources == 1 ? '' : 's'}',
+      ));
+    }
+    if (course.hasCertificate == true) {
+      rows.add((
+        icon: Icons.workspace_premium_outlined,
+        label: 'Certificate of completion',
+      ));
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel('This course includes'),
+          const SizedBox(height: AppConstants.spacingSm),
+          for (final (i, r) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: AppConstants.spacingSm),
+            Row(
+              children: [
+                Icon(r.icon, size: 18, color: context.colors.onSurfaceVariant),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Text(r.label, style: context.textTheme.bodyMedium),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
+}
+
+/// "Requirements" bullet list.
+class _Requirements extends StatelessWidget {
+  const _Requirements({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = course.requirements;
+    if (items == null || items.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel('Requirements'),
+          const SizedBox(height: AppConstants.spacingSm),
+          for (final (i, item) in items.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: colors.onSurfaceVariant,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Text(
+                    item,
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      height: 1.4,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Students also bought" related-course list.
+class _AlsoBought extends StatelessWidget {
+  const _AlsoBought({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final courses = course.relatedCourses;
+    if (courses == null || courses.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel('Students also bought'),
+          const SizedBox(height: AppConstants.spacingSm),
+          for (final c in courses.take(4))
+            CourseListTile(
+              course: c,
+              onTap: () => context.pushNamed(
+                AppRoutes.courseDetail,
+                pathParameters: {'id': '${c.id}'},
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Instructor(s)" — profile card(s) with stats and bio.
+class _InstructorsSection extends StatelessWidget {
+  const _InstructorsSection({required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    var instructors = course.instructors ?? const <InstructorModel>[];
+    // Fall back to the lightweight single teacher when rich data is absent.
+    if (instructors.isEmpty &&
+        course.teacher != null &&
+        course.teacher!.name.isNotEmpty) {
+      instructors = [
+        InstructorModel(id: course.teacher!.id, name: course.teacher!.name),
+      ];
+    }
+    if (instructors.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel(instructors.length > 1 ? 'Instructors' : 'Instructor'),
+          for (final instructor in instructors) ...[
+            const SizedBox(height: AppConstants.spacingMd),
+            _InstructorCard(instructor: instructor),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InstructorCard extends StatelessWidget {
+  const _InstructorCard({required this.instructor});
+
+  final InstructorModel instructor;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colors.primary,
-                Color.alphaBlend(
-                  Colors.black.withValues(alpha: 0.2),
-                  colors.primary,
-                ),
-              ],
-            ),
-          ),
-          child: Text(
-            _initials,
-            style: context.textTheme.titleSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+    final i = instructor;
+    final stats = <({IconData icon, String label})>[
+      if (i.rating != null)
+        (
+          icon: Icons.star_rounded,
+          label: '${i.rating!.toStringAsFixed(1)} rating',
         ),
-        const SizedBox(width: AppConstants.spacingMd),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      if (i.reviewsCount != null)
+        (
+          icon: Icons.reviews_outlined,
+          label: '${_compactCount(i.reviewsCount!)} reviews',
+        ),
+      if (i.studentsCount != null)
+        (
+          icon: Icons.people_alt_outlined,
+          label: '${_compactCount(i.studentsCount!)} students',
+        ),
+      if (i.coursesCount != null)
+        (icon: Icons.play_lesson_outlined, label: '${i.coursesCount} courses'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            _InstructorAvatar(instructor: i),
+            const SizedBox(width: AppConstants.spacingMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    i.name,
+                    style: context.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (i.headline != null && i.headline!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      i.headline!.trim(),
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (stats.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingSm),
+          Wrap(
+            spacing: AppConstants.spacingMd,
+            runSpacing: 4,
             children: [
-              Text(
-                'Instructor',
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+              for (final s in stats)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(s.icon, size: 14, color: colors.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Text(
+                      s.label,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Text(
-                teacher.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
             ],
           ),
-        ),
+        ],
+        if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingSm),
+          _ExpandableText(text: i.bio!.trim()),
+        ],
+        if (i.hasProfile) ...[
+          const SizedBox(height: AppConstants.spacingMd),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () => context.pushNamed(
+                AppRoutes.instructor,
+                pathParameters: {'id': i.id.isEmpty ? '0' : i.id},
+                extra: i,
+              ),
+              child: const Text('View profile'),
+            ),
+          ),
+        ],
       ],
     );
   }
+}
+
+class _InstructorAvatar extends StatelessWidget {
+  const _InstructorAvatar({required this.instructor});
+
+  final InstructorModel instructor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final url = instructor.avatarUrl;
+    if (url != null && url.isNotEmpty) {
+      return AdaptiveImage(
+        imageUrl: url,
+        width: 56,
+        height: 56,
+        shape: BoxShape.circle,
+      );
+    }
+    return Container(
+      width: 56,
+      height: 56,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.onSurface,
+      ),
+      child: Text(
+        instructor.initials,
+        style: context.textTheme.titleSmall?.copyWith(
+          color: colors.surface,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+/// "Student feedback" — big average + a star-distribution histogram.
+class _StudentFeedback extends StatelessWidget {
+  const _StudentFeedback({required this.state});
+
+  final CourseDetailState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final course = state.course!;
+    final dist = course.ratingDistribution;
+    final rating = course.avgRating;
+    if ((dist == null || dist.isEmpty) && rating == null) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel('Student feedback'),
+          const SizedBox(height: AppConstants.spacingSm),
+          if (rating != null)
+            Row(
+              children: [
+                Text(
+                  rating.toStringAsFixed(1),
+                  style: context.textTheme.displaySmall?.copyWith(
+                    color: AppColors.ratingText,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingSm),
+                Text(
+                  'course rating',
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          if (dist != null && dist.isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingMd),
+            for (final star in const [5, 4, 3, 2, 1])
+              _RatingBar(star: star, percent: dist[star] ?? 0),
+          ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => context.pushNamed(
+                AppRoutes.courseReviews,
+                pathParameters: {'courseId': '${course.id}'},
+              ),
+              child: const Text('See all reviews'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RatingBar extends StatelessWidget {
+  const _RatingBar({required this.star, required this.percent});
+
+  final int star;
+  final double percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: (percent / 100).clamp(0.0, 1.0),
+                minHeight: 8,
+                backgroundColor: colors.surfaceContainerHigh,
+                valueColor: AlwaysStoppedAnimation(colors.onSurfaceVariant),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppConstants.spacingMd),
+          SizedBox(
+            width: 70,
+            child: Row(
+              children: [
+                for (var s = 0; s < 5; s++)
+                  Icon(
+                    s < star ? Icons.star_rounded : Icons.star_border_rounded,
+                    size: 12,
+                    color: AppColors.ratingStar,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppConstants.spacingSm),
+          SizedBox(
+            width: 34,
+            child: Text(
+              '${percent.round()}%',
+              textAlign: TextAlign.end,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compacts large counts: 8000 → "8k", 1730000 → "1.7M".
+String _compactCount(int n) {
+  if (n >= 1000000) {
+    final m = n / 1000000;
+    return '${m.toStringAsFixed(m % 1 == 0 ? 0 : 1)}M';
+  }
+  if (n >= 1000) {
+    final k = n / 1000;
+    return '${k.toStringAsFixed(k % 1 == 0 ? 0 : 1)}k';
+  }
+  return '$n';
+}
+
+/// Joins names as "A", "A and B", or "A, B and C".
+String _joinNames(List<String> names) {
+  if (names.length == 1) return names.first;
+  if (names.length == 2) return '${names[0]} and ${names[1]}';
+  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 }
 
 // ─── About (expandable) ─────────────────────────────────────────────────────
@@ -533,23 +1072,33 @@ class _ContentPreview extends StatelessWidget {
     final sections = course.sections ?? const <CourseSectionSummary>[];
     final total = course.sectionsCount ?? sections.length;
 
+    // Udemy curriculum summary line: "33 sections • 256 lectures • 32h 34m".
+    final summary = <String>[
+      if (total > 0) '$total section${total == 1 ? '' : 's'}',
+      if (course.lecturesCount != null && course.lecturesCount! > 0)
+        '${course.lecturesCount} lectures',
+      if (course.formattedDuration != null)
+        '${course.formattedDuration} total length',
+    ].join(' • ');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Expanded(child: _SectionLabel('Course content')),
-            if (!unlocked)
-              const _LockPill(label: 'Log in')
-            else if (total > 0)
-              Text(
-                '$total sections',
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
+            if (!unlocked) const _LockPill(label: 'Log in'),
           ],
         ),
+        if (summary.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingXs),
+          Text(
+            summary,
+            style: context.textTheme.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: AppConstants.spacingSm),
         if (sections.isEmpty)
           _NavCard(
@@ -894,10 +1443,17 @@ class _GlassButton extends StatelessWidget {
         height: 40,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
+          color: Colors.white,
           shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.15),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
-        child: Icon(icon, color: Colors.white, size: 22),
+        child: Icon(icon, color: const Color(0xFF1C1D1F), size: 22),
       ),
     );
   }
@@ -932,49 +1488,6 @@ class _PlayButton extends StatelessWidget {
           size: 36,
           color: Colors.black,
         ),
-      ),
-    );
-  }
-}
-
-class _HeroPill extends StatelessWidget {
-  const _HeroPill({
-    required this.icon,
-    required this.label,
-    this.highlighted = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = highlighted
-        ? context.colors.primary
-        : Colors.white.withValues(alpha: 0.18);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-        border: highlighted
-            ? null
-            : Border.all(color: Colors.white.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1239,26 +1752,3 @@ class _DetailSkeleton extends StatelessWidget {
     );
   }
 }
-
-// ─── Labels / helpers ───────────────────────────────────────────────────────
-
-String _levelLabel(CourseLevel level) => switch (level) {
-  CourseLevel.beginner => 'Beginner',
-  CourseLevel.intermediate => 'Intermediate',
-  CourseLevel.advanced => 'Advanced',
-  CourseLevel.unknown => 'All levels',
-};
-
-String _typeLabel(CourseType type) => switch (type) {
-  CourseType.online => 'Online',
-  CourseType.offline => 'Offline',
-  CourseType.private => 'Private',
-  CourseType.unknown => 'Course',
-};
-
-IconData _typeIcon(CourseType type) => switch (type) {
-  CourseType.online => Icons.wifi_rounded,
-  CourseType.offline => Icons.location_on_outlined,
-  CourseType.private => Icons.lock_outline_rounded,
-  CourseType.unknown => Icons.school_outlined,
-};

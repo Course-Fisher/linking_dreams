@@ -29,6 +29,9 @@ abstract final class AppRoutes {
   static const String home = 'home';
   static const String homePath = '/home';
 
+  static const String explore = 'explore';
+  static const String explorePath = '/explore';
+
   /// The unauthenticated entry points — the redirect guard lets these through
   /// when there's no session. The OTP + reset screens are reachable while signed
   /// out (they're the steps before the session exists).
@@ -54,7 +57,8 @@ abstract final class AppRoutes {
       '/courses/:courseId/sections/:sectionId';
 
   static const String lessonDetail = 'lesson-detail';
-  static const String lessonDetailPath = '/sections/:sectionId/lessons/:lessonId';
+  static const String lessonDetailPath =
+      '/sections/:sectionId/lessons/:lessonId';
 
   static const String courseReviews = 'course-reviews';
   static const String courseReviewsPath = '/courses/:courseId/reviews';
@@ -65,6 +69,9 @@ abstract final class AppRoutes {
 
   static const String courseResources = 'course-resources';
   static const String courseResourcesPath = '/courses/:courseId/resources';
+
+  static const String instructor = 'instructor';
+  static const String instructorPath = '/instructors/:id';
 
   static const String myLearning = 'my-learning';
   static const String myLearningPath = '/my-learning';
@@ -80,4 +87,9 @@ abstract final class AppRoutes {
 
   static const String preferences = 'preferences';
   static const String preferencesPath = '/profile/preferences';
+
+  /// In-app browser (e.g. the "Become an instructor" dashboard sign-up). URL +
+  /// title ride in via `extra`. Reachable in any auth state.
+  static const String webView = 'web-view';
+  static const String webViewPath = '/webview';
 }

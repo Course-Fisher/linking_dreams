@@ -13,6 +13,15 @@ class HomeCubit extends AppCubit<HomeState> {
 
   final HomeService _service;
 
+  /// Loads the dashboard only the first time. Idempotent, so it's safe to call
+  /// on every navigation-shell rebuild — mirrors [WishlistCubit.ensureLoaded].
+  /// This is what lets the Home and Explore tabs share one fetched dataset
+  /// (categories included) instead of each hitting `/categories` separately.
+  Future<void> ensureLoaded() async {
+    if (state.status != HomeStatus.initial) return;
+    await loadDashboard();
+  }
+
   Future<void> loadDashboard() async {
     emit(state.copyWith(status: HomeStatus.loading));
 
@@ -20,6 +29,7 @@ class HomeCubit extends AppCubit<HomeState> {
     // them in sequence below still runs concurrently.
     final bannersFuture = _service.fetchBanners();
     final categoriesFuture = _service.fetchCategories();
+    final featuredFuture = _service.fetchFeatured();
     final recommendedFuture = _service.fetchRecommended();
     final popularFuture = _service.fetchPopular();
 
@@ -29,6 +39,7 @@ class HomeCubit extends AppCubit<HomeState> {
         data: HomeData(
           banners: await bannersFuture,
           categories: await categoriesFuture,
+          featured: await featuredFuture,
           recommended: await recommendedFuture,
           popular: await popularFuture,
         ),
@@ -46,6 +57,11 @@ class HomeCubit extends AppCubit<HomeState> {
     _updateSection(categories: result);
   }
 
+  Future<void> retryFeatured() async {
+    final result = await _service.fetchFeatured();
+    _updateSection(featured: result);
+  }
+
   Future<void> retryRecommended() async {
     final result = await _service.fetchRecommended();
     _updateSection(recommended: result);
@@ -59,6 +75,7 @@ class HomeCubit extends AppCubit<HomeState> {
   void _updateSection({
     Result<List<BannerModel>>? banners,
     Result<List<CategoryModel>>? categories,
+    Result<List<CourseModel>>? featured,
     Result<List<CourseModel>>? recommended,
     Result<List<CourseModel>>? popular,
   }) {
@@ -69,6 +86,7 @@ class HomeCubit extends AppCubit<HomeState> {
         data: data.copyWith(
           banners: banners,
           categories: categories,
+          featured: featured,
           recommended: recommended,
           popular: popular,
         ),

@@ -98,6 +98,9 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()))
     ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
+    ..registerFactory<InstructorCubit>(
+      () => InstructorCubit(locator<HomeService>()),
+    )
     ..registerFactory<CourseDetailCubit>(
       () => CourseDetailCubit(
         locator<HomeService>(),
@@ -171,5 +174,8 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<PreferencesCubit>(
       () => PreferencesCubit(locator<HomeService>()),
-    );
+    )
+    // In-session flag: sign-up requests the one-time preferences onboarding,
+    // the router redirects to it, and the preferences screen clears it.
+    ..registerLazySingleton<PreferencesPromptGate>(PreferencesPromptGate.new);
 }

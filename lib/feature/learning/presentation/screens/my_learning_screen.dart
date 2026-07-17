@@ -20,6 +20,7 @@ class MyLearningScreen extends StatelessWidget {
       builder: (context, auth) {
         if (!auth.isAuthenticated) {
           return const BaseScaffoldWrapper(
+            extendBehindNavBar: true,
             body: LoginRequiredView(
               icon: Icons.school_outlined,
               title: 'Start learning',
@@ -53,6 +54,7 @@ class _MyLearningView extends StatelessWidget {
     final cubit = context.read<MyLearningCubit>();
     return BaseScaffoldWrapper(
       onPullToRefresh: cubit.load,
+      extendBehindNavBar: true,
       body: BlocBuilder<MyLearningCubit, MyLearningState>(
         builder: (context, state) {
           return Column(
@@ -111,10 +113,13 @@ class _MyLearningView extends StatelessWidget {
     switch (state.status) {
       case MyLearningStatus.initial:
       case MyLearningStatus.loading:
-        return const SingleChildScrollView(
-          physics: AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(bottom: AppConstants.spacingXl),
-          child: _LearningSkeleton(),
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(
+            bottom:
+                AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+          ),
+          child: const _LearningSkeleton(),
         );
       case MyLearningStatus.failure:
         return AppErrorView(failure: state.failure!, onRetry: cubit.load);
@@ -141,7 +146,9 @@ class _MyLearningView extends StatelessWidget {
     final resume = state.continueLearning;
     final visible = state.visible;
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      padding: EdgeInsets.only(
+        bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+      ),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         _StatsRow(

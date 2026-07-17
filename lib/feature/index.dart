@@ -6,4 +6,5 @@ export 'navigation/index.dart';
 export 'onboarding/index.dart';
 export 'profile/index.dart';
 export 'wallet/index.dart';
+export 'webview/index.dart';
 export 'wishlist/index.dart';

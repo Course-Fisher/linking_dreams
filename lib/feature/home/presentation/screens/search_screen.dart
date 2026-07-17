@@ -6,27 +6,43 @@ import 'package:linking_dreams/feature/index.dart';
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 
+/// Optional route arguments for [SearchScreen], passed via `extra`. Lets Explore
+/// deep-link into search pre-seeded with a top-search keyword and/or a browsed
+/// category filter.
+class SearchArgs {
+  const SearchArgs({this.query, this.categoryId});
+
+  final String? query;
+  final int? categoryId;
+}
+
 class SearchScreen extends StatelessWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.args});
+
+  final SearchArgs? args;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<SearchCubit>(
-      create: (_) => locator<SearchCubit>(),
-      child: const _SearchView(),
+      create: (_) =>
+          locator<SearchCubit>()
+            ..loadInitial(query: args?.query, categoryId: args?.categoryId),
+      child: _SearchView(initialQuery: args?.query),
     );
   }
 }
 
 class _SearchView extends StatefulWidget {
-  const _SearchView();
+  const _SearchView({this.initialQuery});
+
+  final String? initialQuery;
 
   @override
   State<_SearchView> createState() => _SearchViewState();
 }
 
 class _SearchViewState extends State<_SearchView> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialQuery);
 
   @override
   void dispose() {
@@ -59,10 +75,18 @@ class _SearchViewState extends State<_SearchView> {
             case SearchStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case SearchStatus.failure:
-              return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
+              return AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              );
             case SearchStatus.success:
               if (state.results.isEmpty) {
-                return _Message('No courses found for "${state.query.trim()}".');
+                final query = state.query.trim();
+                return _Message(
+                  query.isEmpty
+                      ? 'No courses available yet.'
+                      : 'No courses found for "$query".',
+                );
               }
               return ListView.separated(
                 itemCount: state.results.length,
