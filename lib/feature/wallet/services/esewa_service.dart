@@ -20,13 +20,21 @@ import '../models/index.dart';
 class EsewaService {
   const EsewaService();
 
+  /// [onFailure] / [onCancel] receive the SDK's raw reason (the platform
+  /// channel arguments, stringified) so the caller can surface *why* — the
+  /// eSewa sheet closed. Empty string when the SDK gives nothing.
   void pay({
     required EsewaPaymentRequest request,
     required void Function(EsewaPaymentSuccessResult result) onSuccess,
-    void Function()? onFailure,
-    void Function()? onCancel,
+    void Function(String reason)? onFailure,
+    void Function(String reason)? onCancel,
   }) {
     final config = AppConfig.instance;
+    AppLogger.i(
+      'Init pay: env=${config.isProduction ? "live" : "test"} '
+      'product=${request.productId} amount=${request.amount}',
+      name: 'ESEWA',
+    );
     try {
       EsewaFlutterSdk.initPayment(
         esewaConfig: EsewaConfig(
@@ -39,27 +47,32 @@ class EsewaService {
         esewaPayment: EsewaPayment(
           productId: request.productId,
           productName: request.productName,
-          // eSewa expects a whole-rupee string amount.
-          productPrice: request.amount.toStringAsFixed(0),
+          // Pass the backend's signed `total_amount` verbatim — the SDK
+          // re-signs from it, so it must match the server's transaction
+          // exactly (rounding "69.99" → "70" breaks amount verification).
+          productPrice: request.amount,
           callbackUrl: request.callbackUrl ?? '',
         ),
         onPaymentSuccess: (result) {
           AppLogger.i('Payment success: ${result.refId}', name: 'ESEWA');
           onSuccess(result);
         },
-        // The SDK hands these callbacks its raw arguments; we don't need them.
-        onPaymentFailure: (_) {
-          AppLogger.e('Payment failed', name: 'ESEWA');
-          onFailure?.call();
+        // The SDK hands these callbacks its raw arguments — keep them as the
+        // failure/cancel reason for debugging instead of discarding them.
+        onPaymentFailure: (data) {
+          final reason = data?.toString() ?? 'Unknown error';
+          AppLogger.e('Payment failed: $reason', name: 'ESEWA');
+          onFailure?.call(reason);
         },
-        onPaymentCancellation: (_) {
-          AppLogger.i('Payment cancelled', name: 'ESEWA');
-          onCancel?.call();
+        onPaymentCancellation: (data) {
+          final reason = data?.toString() ?? 'Cancelled by user';
+          AppLogger.i('Payment cancelled: $reason', name: 'ESEWA');
+          onCancel?.call(reason);
         },
       );
     } catch (e, s) {
       AppLogger.e('Init failed', name: 'ESEWA', error: e, stackTrace: s);
-      onFailure?.call();
+      onFailure?.call('Init failed: $e');
     }
   }
 }

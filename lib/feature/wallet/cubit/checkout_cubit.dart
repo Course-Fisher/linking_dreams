@@ -109,6 +109,12 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     return null;
   }
 
+  /// In debug, appends the raw gateway [reason] to the user-facing [base] copy
+  /// so the eSewa failure/cancel cause is visible on-device; in release the
+  /// friendly copy stands alone.
+  String _withReason(String base, String reason) =>
+      kDebugMode && reason.isNotEmpty ? '$base  [eSewa: $reason]' : base;
+
   /// Launches the native eSewa sheet for [payment]. Verification always runs
   /// server-side afterwards — the SDK success callback is never trusted alone.
   void _openSheet(GatewayPaymentModel payment) {
@@ -121,16 +127,16 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
         productName: _productName,
       ),
       onSuccess: (_) => confirmPayment(),
-      onFailure: () => safeEmit(
-        const CheckoutState(
+      onFailure: (reason) => safeEmit(
+        CheckoutState(
           status: CheckoutStatus.paymentFailed,
-          message: 'Payment failed. You were not charged.',
+          message: _withReason('Payment failed. You were not charged.', reason),
         ),
       ),
-      onCancel: () => safeEmit(
-        const CheckoutState(
+      onCancel: (reason) => safeEmit(
+        CheckoutState(
           status: CheckoutStatus.paymentFailed,
-          message: 'Payment cancelled.',
+          message: _withReason('Payment cancelled.', reason),
         ),
       ),
     );
@@ -142,6 +148,12 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     // (paymentPending), so we can't bail on `isBusy` — only guard against a
     // poll that's already in flight.
     if (providerRef == null || state.status == CheckoutStatus.verifying) return;
+    // Debug: the value queried here is the `transaction_uuid` (providerRef) —
+    // NOT eSewa's success refId (that's `providerTxnId`, returned in the body).
+    AppLogger.i(
+      'Verify: GET /payments/esewa/status/$providerRef',
+      name: 'ESEWA',
+    );
     safeEmit(const CheckoutState(status: CheckoutStatus.verifying));
 
     for (var attempt = 1; attempt <= _pollAttempts; attempt++) {
@@ -152,6 +164,12 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
 
       final status = result.dataOrNull;
       if (status != null) {
+        AppLogger.i(
+          'Status poll $attempt/$_pollAttempts: accessGranted='
+          '${status.accessGranted} payment=${status.paymentStatus} '
+          'providerTxnId=${status.providerTxnId}',
+          name: 'ESEWA',
+        );
         if (status.accessGranted) {
           safeEmit(const CheckoutState(status: CheckoutStatus.unlocked));
           return;

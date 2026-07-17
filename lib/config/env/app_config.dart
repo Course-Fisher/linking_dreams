@@ -35,6 +35,11 @@ class AppConfig {
     return _instance!;
   }
 
+  /// The active configuration, or `null` if [init] hasn't run yet. For callers
+  /// that must never throw on a missing config (e.g. [AppLogger] used in tests
+  /// or during early startup).
+  static AppConfig? get maybeInstance => _instance;
+
   static void init() {
     _instance = const AppConfig._(
       baseUrl: 'https://linking-dreams-backend.onrender.com',

@@ -95,8 +95,8 @@ class _NoopEsewa extends EsewaService {
   void pay({
     required EsewaPaymentRequest request,
     required void Function(EsewaPaymentSuccessResult result) onSuccess,
-    void Function()? onFailure,
-    void Function()? onCancel,
+    void Function(String reason)? onFailure,
+    void Function(String reason)? onCancel,
   }) {}
 }
 

@@ -21,8 +21,12 @@ class EsewaPaymentRequest {
   /// Shown on the eSewa sheet, e.g. the course title.
   final String productName;
 
-  /// Amount to charge, in NPR (whole rupees).
-  final double amount;
+  /// The backend's signed `total_amount`, passed to the SDK **verbatim** — the
+  /// native SDK re-signs the payment from this value, so it must match the
+  /// server's transaction exactly (e.g. `"69.99"`). Rounding or reformatting it
+  /// (e.g. `69.99` → `70`) makes the backend's amount verification fail and the
+  /// course never unlocks. Kept as a String so no `double` round-trip can alter it.
+  final String amount;
 
   /// Optional gateway callback URL (unused by the native sheet flow).
   final String? callbackUrl;
@@ -35,12 +39,10 @@ class EsewaPaymentRequest {
     required String productName,
   }) {
     final fields = payment.fields;
-    final rawAmount =
-        fields['total_amount'] ?? fields['amount'] ?? '0';
     return EsewaPaymentRequest(
       productId: payment.providerRef ?? '',
       productName: productName,
-      amount: double.tryParse(rawAmount.replaceAll(',', '')) ?? 0,
+      amount: fields['total_amount'] ?? fields['amount'] ?? '0',
       callbackUrl: fields['success_url'],
     );
   }

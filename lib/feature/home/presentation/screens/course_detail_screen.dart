@@ -1525,6 +1525,9 @@ class _BottomCta extends StatelessWidget {
   /// refresh the course (unlocking content); the cubit opens the native eSewa
   /// sheet itself (`awaitingGateway`); pending/failed offer check-again/retry.
   void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
+    // Debug trace: surface every checkout step (and its message/reason) on a
+    // snackbar so the eSewa flow can be followed on-device. No-op in release.
+    _debugCheckoutStep(context, checkout);
     switch (checkout.status) {
       case CheckoutStatus.enrolled:
         context.showSnackBar('Enrolled successfully!');
@@ -1554,12 +1557,38 @@ class _BottomCta extends StatelessWidget {
         );
       // The native sheet opens on `awaitingGateway`; these are transient
       // in-flight states — the CTA shows a spinner (see build), nothing to do.
+      // (The debug trace above still reports them.)
       case CheckoutStatus.awaitingGateway:
       case CheckoutStatus.idle:
       case CheckoutStatus.processing:
       case CheckoutStatus.verifying:
         break;
     }
+  }
+
+  /// Debug-only step tracer: shows a short-lived snackbar for the transient
+  /// checkout states (the terminal ones already snackbar their own message /
+  /// reason). Compiles to nothing in release builds via [kDebugMode].
+  void _debugCheckoutStep(BuildContext context, CheckoutState checkout) {
+    if (!kDebugMode) return;
+    final trace = switch (checkout.status) {
+      CheckoutStatus.processing => 'Creating enrollment intent…',
+      CheckoutStatus.awaitingGateway => 'eSewa sheet opened — awaiting result',
+      CheckoutStatus.verifying => 'Verifying payment with server…',
+      // Terminal states carry their own message/reason snackbar below.
+      CheckoutStatus.idle ||
+      CheckoutStatus.enrolled ||
+      CheckoutStatus.unlocked ||
+      CheckoutStatus.paymentPending ||
+      CheckoutStatus.paymentFailed ||
+      CheckoutStatus.failure => null,
+    };
+    if (trace == null) return;
+    showCustomSnackbar(
+      context: context,
+      messageTitle: '🔧 $trace',
+      duration: const Duration(milliseconds: 1600),
+    );
   }
 
   @override
