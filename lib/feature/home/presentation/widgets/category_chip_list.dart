@@ -59,27 +59,50 @@ class _CategoryPill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeInOut,
         padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd,
+          horizontal: AppConstants.spacingMd + 2,
         ),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? colors.primary : colors.surface,
-          // Category pills stay softly rounded like the Udemy screenshots (a
-          // rounded rectangle, not the square cards). Derived from the single
-          // radius knob so it still tracks app-wide changes.
-          borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+          gradient: selected
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colors.primary,
+                    Color.alphaBlend(
+                      Colors.black.withValues(alpha: 0.15),
+                      colors.primary,
+                    ),
+                  ],
+                )
+              : null,
+          color: selected ? null : colors.surface,
+          borderRadius: BorderRadius.circular(100),
           border: Border.all(
-            color: selected ? colors.primary : AppColors.courseBorder,
-            width: selected ? 1 : 1.4,
+            color: selected
+                ? Colors.transparent
+                : colors.outlineVariant,
+            width: 1.2,
           ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: colors.primary.withValues(alpha: 0.30),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
         ),
         child: Text(
           label,
           style: context.textTheme.labelLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: selected ? colors.onPrimary : colors.onSurface,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? Colors.white : colors.onSurface,
+            letterSpacing: selected ? 0.1 : 0,
           ),
         ),
       ),

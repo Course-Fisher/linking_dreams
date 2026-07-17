@@ -21,9 +21,8 @@ class CourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppConstants.radius),
       child: SizedBox(
         width: 172,
         child: Column(
@@ -57,7 +56,7 @@ class CourseCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
-                height: 1.2,
+                height: 1.25,
               ),
             ),
             if (course.teacher != null) ...[
@@ -71,7 +70,7 @@ class CourseCard extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             CourseRatingChip(avgRating: course.avgRating),
             const SizedBox(height: 4),
             CoursePriceTag(course: course),
