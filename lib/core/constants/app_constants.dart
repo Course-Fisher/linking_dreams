@@ -5,6 +5,11 @@ abstract final class AppConstants {
   static const String appName = 'Linking Dreams';
   static const String appVersion = '1.0.0+1';
 
+  /// Instructor sign-up flow — the web dashboard where users apply to teach.
+  /// Opened in an in-app WebView from the Login and Profile screens.
+  static const String instructorSignupUrl =
+      'https://linking-dreams-dashboard.vercel.app/signup';
+
   /// Local storage keys.
   static const String kAccessToken = 'access_token';
   static const String kRefreshToken = 'refresh_token';

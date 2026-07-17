@@ -87,4 +87,9 @@ abstract final class AppRoutes {
 
   static const String preferences = 'preferences';
   static const String preferencesPath = '/profile/preferences';
+
+  /// In-app browser (e.g. the "Become an instructor" dashboard sign-up). URL +
+  /// title ride in via `extra`. Reachable in any auth state.
+  static const String webView = 'web-view';
+  static const String webViewPath = '/webview';
 }

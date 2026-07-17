@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:linking_dreams/feature/auth/index.dart';
+import 'package:linking_dreams/feature/webview/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -133,6 +134,24 @@ class _ProfileView extends StatelessWidget {
                 title: 'Learning preferences',
                 subtitle: 'Personalize your recommendations',
                 onTap: () => context.pushNamed(AppRoutes.preferences),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          ProfileMenuSection(
+            title: 'Teaching',
+            tiles: [
+              ProfileMenuTile(
+                icon: Icons.cast_for_education_outlined,
+                title: 'Become an instructor',
+                subtitle: 'Create courses and start earning',
+                onTap: () => context.pushNamed(
+                  AppRoutes.webView,
+                  extra: const WebViewArgs(
+                    url: AppConstants.instructorSignupUrl,
+                    title: 'Become an Instructor',
+                  ),
+                ),
               ),
             ],
           ),

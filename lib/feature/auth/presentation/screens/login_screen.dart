@@ -7,6 +7,7 @@ import 'package:linking_dreams/config/router/app_routes.dart';
 import 'package:linking_dreams/core/index.dart';
 import 'package:linking_dreams/feature/auth/cubit/index.dart';
 import 'package:linking_dreams/feature/auth/models/index.dart';
+import 'package:linking_dreams/feature/webview/index.dart';
 
 import '../widgets/index.dart';
 
@@ -220,6 +221,16 @@ class _LoginViewState extends State<_LoginView> {
               actionLabel: 'Create an account',
               onPressed: () => context.pushNamed(AppRoutes.signup),
             ),
+            SizedBox(height: 6.h),
+            _BecomeInstructorButton(
+              onTap: () => context.pushNamed(
+                AppRoutes.webView,
+                extra: const WebViewArgs(
+                  url: AppConstants.instructorSignupUrl,
+                  title: 'Become an Instructor',
+                ),
+              ),
+            ),
             SizedBox(height: 8.h),
           ],
         ),
@@ -239,6 +250,38 @@ class _LoginViewState extends State<_LoginView> {
     if (password.isEmpty) return 'Enter your password';
     if (password.length < 8) return 'Password must be at least 8 characters';
     return null;
+  }
+}
+
+/// Outlined secondary CTA for people who want to teach rather than learn —
+/// opens the instructor dashboard sign-up in an in-app browser.
+class _BecomeInstructorButton extends StatelessWidget {
+  const _BecomeInstructorButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox(
+      width: double.infinity,
+      height: 52.h,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: const Icon(Icons.cast_for_education_outlined, size: 20),
+        label: const Text('Become an instructor'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: colors.onSurface,
+          side: BorderSide(color: colors.outlineVariant, width: 1.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppConstants.radius.r),
+          ),
+          textStyle: context.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
   }
 }
 

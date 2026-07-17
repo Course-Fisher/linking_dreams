@@ -191,6 +191,17 @@ abstract final class AppRouter {
           ),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.webViewPath,
+        name: AppRoutes.webView,
+        builder: (context, state) {
+          // URL + title ride in via `extra`; without them there's nothing to
+          // show, so fall back to the error screen.
+          final args = state.extra;
+          if (args is! WebViewArgs) return const _RouteErrorScreen();
+          return WebViewScreen(url: args.url, title: args.title);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainNavigationScreen(navigationShell: navigationShell),
@@ -266,6 +277,11 @@ abstract final class AppRouter {
     if (!auth.isResolved || !onboarding.loaded) {
       return onSplash ? null : AppRoutes.splashPath;
     }
+
+    // The in-app browser is reachable in every auth state — a signed-out user
+    // opens it from Login ("Become an instructor"), a signed-in user from
+    // Profile — so let it through before the auth branches below.
+    if (location == AppRoutes.webViewPath) return null;
 
     if (auth.isAuthenticated) {
       // Fresh sign-up: route to the one-time category-preferences onboarding
