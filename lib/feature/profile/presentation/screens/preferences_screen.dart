@@ -248,6 +248,7 @@ class _PreferencesViewState extends State<_PreferencesView> {
               );
             },
           ),
+          const SizedBox(height: AppConstants.spacingMd),
         ],
       ),
     );
