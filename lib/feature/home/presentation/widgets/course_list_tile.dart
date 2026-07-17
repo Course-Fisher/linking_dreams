@@ -5,7 +5,8 @@ import '../../models/index.dart';
 import 'course_meta.dart';
 
 /// Horizontal row layout used for the vertical "Popular courses" list —
-/// thumbnail on the left, title/teacher/rating/price stacked on the right.
+/// thumbnail on the left, title/teacher/rating/price stacked on the right,
+/// mirroring Udemy's course list rows.
 class CourseListTile extends StatelessWidget {
   const CourseListTile({
     super.key,
@@ -27,18 +28,20 @@ class CourseListTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppConstants.radius),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingSm),
+        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingMd),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 110,
-              height: 72,
+              width: 120,
+              height: 76,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(AppConstants.radius),
+                    borderRadius: BorderRadius.circular(
+                      AppConstants.radiusImage,
+                    ),
                     child: CourseThumbnail(url: course.thumbnail),
                   ),
                   Positioned(
@@ -58,12 +61,13 @@ class CourseListTile extends StatelessWidget {
                     course.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.labelLarge?.copyWith(
+                    style: context.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
+                      height: 1.2,
                     ),
                   ),
                   if (course.teacher != null) ...[
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       course.teacher!.name,
                       maxLines: 1,
@@ -74,11 +78,15 @@ class CourseListTile extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(height: 4),
+                  CourseRatingChip(avgRating: course.avgRating),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
-                      CourseRatingChip(avgRating: course.avgRating),
-                      const Spacer(),
                       CoursePriceTag(course: course),
+                      if (course.isFeatured) ...[
+                        const SizedBox(width: AppConstants.spacingSm),
+                        const CourseBestsellerBadge(),
+                      ],
                     ],
                   ),
                 ],

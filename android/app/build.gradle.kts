@@ -30,6 +30,16 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+
+            // AGP 9 shrinks release builds by default; make it explicit and feed
+            // R8 the keep rules the eSewa SDK + OkHttp need (see proguard-rules.pro),
+            // otherwise R8 full mode fails on their optional/absent references.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

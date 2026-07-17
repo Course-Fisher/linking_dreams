@@ -5,4 +5,5 @@ export 'learning/index.dart';
 export 'navigation/index.dart';
 export 'onboarding/index.dart';
 export 'profile/index.dart';
+export 'wallet/index.dart';
 export 'wishlist/index.dart';

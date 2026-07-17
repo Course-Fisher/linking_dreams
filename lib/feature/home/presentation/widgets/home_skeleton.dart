@@ -15,13 +15,44 @@ class HomeSkeleton extends StatelessWidget {
         bottom: AppConstants.spacingXl,
       ),
       children: [
-        const ShimmerBox(height: 168, borderRadius: null),
-        const SizedBox(height: AppConstants.spacingLg),
-        ShimmerBox(
-          height: 160,
-          borderRadius: BorderRadius.circular(AppConstants.radius),
+        // Welcome header (avatar + greeting lines).
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ShimmerBox(
+              width: 48,
+              height: 48,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            const SizedBox(width: AppConstants.spacingMd),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ShimmerBox(width: 140, height: 20),
+                  SizedBox(height: 8),
+                  ShimmerBox(width: 200, height: 14),
+                  SizedBox(height: 8),
+                  ShimmerBox(width: 160, height: 14),
+                ],
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppConstants.spacingLg),
+        ShimmerBox(
+          height: 180,
+          borderRadius: BorderRadius.circular(AppConstants.radiusImage),
+        ),
+        const SizedBox(height: AppConstants.spacingLg),
+        const ShimmerBox(width: 240, height: 30),
+        const SizedBox(height: AppConstants.spacingSm),
+        const ShimmerBox(width: 260, height: 16),
+        const SizedBox(height: AppConstants.spacingLg),
+        ShimmerBox(height: 48, borderRadius: BorderRadius.circular(AppConstants.radius)),
+        const SizedBox(height: AppConstants.spacingLg),
+        const ShimmerBox(width: 140, height: 22),
+        const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
           height: 40,
           child: ListView.separated(
@@ -30,9 +61,9 @@ class HomeSkeleton extends StatelessWidget {
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingSm),
             itemBuilder: (_, _) => ShimmerBox(
-              width: 96,
+              width: 110,
               height: 40,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppConstants.radius),
             ),
           ),
         ),
@@ -40,13 +71,13 @@ class HomeSkeleton extends StatelessWidget {
         const ShimmerBox(width: 180, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
-          height: 200,
+          height: 240,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 3,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
-            itemBuilder: (_, _) => const ShimmerBox(width: 168, height: 200),
+            itemBuilder: (_, _) => const ShimmerBox(width: 172, height: 240),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),

@@ -30,3 +30,13 @@ void main() {
     return const App();
   });
 }
+
+// TODO: remove after testing
+// 9806800001
+// 9806800002
+// 9806800003
+// 9806800004
+// 9806800005
+// Password: Nepal@123
+
+// OTP: 123456

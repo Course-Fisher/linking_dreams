@@ -7,6 +7,9 @@ class AppConfig {
     required this.receiveTimeout,
     required this.enableLogging,
     required this.googleServerClientId,
+    required this.isProduction,
+    required this.esewaClientId,
+    required this.esewaSecretId,
   });
 
   final String baseUrl;
@@ -20,6 +23,17 @@ class AppConfig {
   /// same id. Public by design; the matching client *secret* lives only on the
   /// server (Better Auth's Google provider) and is never shipped in the app.
   final String googleServerClientId;
+
+  /// Drives live-vs-test behaviour for the eSewa SDK. Release builds go live.
+  final bool isProduction;
+
+  /// eSewa mobile-SDK merchant credentials. These defaults are eSewa's public
+  /// **test** credentials (product_code `EPAYTEST`), which match the backend's
+  /// test merchant so the server-side status check can find the transaction.
+  /// Replace with the live values (kept in sync with the backend merchant) for
+  /// production release builds.
+  final String esewaClientId;
+  final String esewaSecretId;
 
   static AppConfig? _instance;
 
@@ -37,6 +51,9 @@ class AppConfig {
       enableLogging: kDebugMode,
       googleServerClientId:
           '135537113025-gpv7c5mpoas492r2nv2ftau87n3pm7tq.apps.googleusercontent.com',
+      isProduction: kReleaseMode,
+      esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',
+      esewaSecretId: 'BhwIWQQADhIYSxILExMcAgFXFhcOBwAKBgAXEQ==',
     );
   }
 }

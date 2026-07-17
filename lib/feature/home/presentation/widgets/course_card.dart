@@ -5,13 +5,10 @@ import '../../models/index.dart';
 import 'course_meta.dart';
 
 /// Vertical course card used in horizontal rails (e.g. "Recommended for you").
+/// Mirrors Udemy's course card: near-square thumbnail, bold two-line title,
+/// instructor, rating, price and an optional "Bestseller" badge.
 class CourseCard extends StatelessWidget {
-  const CourseCard({
-    super.key,
-    required this.course,
-    this.onTap,
-    this.overlay,
-  });
+  const CourseCard({super.key, required this.course, this.onTap, this.overlay});
 
   final CourseModel course;
   final VoidCallback? onTap;
@@ -28,17 +25,19 @@ class CourseCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppConstants.radius),
       child: SizedBox(
-        width: 168,
+        width: 172,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AspectRatio(
-              aspectRatio: 16 / 10,
+              aspectRatio: 16 / 9,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(AppConstants.radius),
+                    borderRadius: BorderRadius.circular(
+                      AppConstants.radiusImage,
+                    ),
                     child: CourseThumbnail(url: course.thumbnail),
                   ),
                   Positioned(
@@ -56,12 +55,13 @@ class CourseCard extends StatelessWidget {
               course.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: context.textTheme.labelLarge?.copyWith(
+              style: context.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
+                height: 1.2,
               ),
             ),
             if (course.teacher != null) ...[
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 course.teacher!.name,
                 maxLines: 1,
@@ -75,6 +75,10 @@ class CourseCard extends StatelessWidget {
             CourseRatingChip(avgRating: course.avgRating),
             const SizedBox(height: 4),
             CoursePriceTag(course: course),
+            if (course.isFeatured) ...[
+              const SizedBox(height: 6),
+              const CourseBestsellerBadge(),
+            ],
           ],
         ),
       ),

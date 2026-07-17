@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
@@ -64,26 +65,21 @@ class _CategoryPill extends StatelessWidget {
         ),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: selected ? colors.primary : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(20),
+          color: selected ? colors.primary : colors.surface,
+          // Category pills stay softly rounded like the Udemy screenshots (a
+          // rounded rectangle, not the square cards). Derived from the single
+          // radius knob so it still tracks app-wide changes.
+          borderRadius: BorderRadius.circular(AppConstants.radius * 2),
           border: Border.all(
-            color: selected ? colors.primary : colors.outlineVariant,
+            color: selected ? colors.primary : AppColors.courseBorder,
+            width: selected ? 1 : 1.4,
           ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: colors.primary.withValues(alpha: 0.3),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
         ),
         child: Text(
           label,
           style: context.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w700,
-            color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+            color: selected ? colors.onPrimary : colors.onSurface,
           ),
         ),
       ),

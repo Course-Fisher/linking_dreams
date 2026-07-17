@@ -1,4 +1,5 @@
 import '../../../core/index.dart';
+import '../../auth/cubit/auth_cubit.dart';
 import '../../home/models/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
@@ -9,9 +10,14 @@ part 'wishlist_state.dart';
 /// and the Wishlist tab share one source of truth — toggling a heart anywhere
 /// updates everywhere. Toggles are optimistic and roll back on failure.
 class WishlistCubit extends AppCubit<WishlistState> {
-  WishlistCubit(this._service) : super(const WishlistState());
+  WishlistCubit(this._service, this._auth) : super(const WishlistState());
 
   final WishlistService _service;
+  final AuthCubit _auth;
+
+  /// The wishlist is per-account, so it only exists for a signed-in user.
+  /// Guests have none — calling the endpoint would just 401.
+  bool get _isAuthenticated => _auth.state.isAuthenticated;
 
   bool isWishlisted(int courseId) =>
       state.items.any((item) => item.course.id == courseId);
@@ -26,6 +32,8 @@ class WishlistCubit extends AppCubit<WishlistState> {
   void reset() => safeEmit(const WishlistState());
 
   Future<void> load() async {
+    // Guests have no wishlist — never hit `/wishlists` unless signed in.
+    if (!_isAuthenticated) return;
     emit(state.copyWith(status: WishlistStatus.loading));
     final result = await _service.fetchWishlist();
     safeEmit(
@@ -44,6 +52,8 @@ class WishlistCubit extends AppCubit<WishlistState> {
 
   /// Adds or removes [course] from the wishlist, updating the UI immediately.
   Future<void> toggle(CourseModel course) async {
+    // Saving requires an account — don't fire the write endpoint for guests.
+    if (!_isAuthenticated) return;
     final existing = state.items
         .where((item) => item.course.id == course.id)
         .firstOrNull;

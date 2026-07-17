@@ -21,13 +21,14 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Text(
             title,
-            style: context.textTheme.titleMedium?.copyWith(
+            style: context.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
+              letterSpacing: -0.4,
             ),
           ),
         ),
@@ -40,22 +41,12 @@ class SectionHeader extends StatelessWidget {
                 horizontal: AppConstants.spacingSm,
                 vertical: AppConstants.spacingXs,
               ),
-              child: Row(
-                children: [
-                  Text(
-                    actionLabel!,
-                    style: context.textTheme.labelLarge?.copyWith(
-                      color: context.colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 12,
-                    color: context.colors.primary,
-                  ),
-                ],
+              child: Text(
+                actionLabel!,
+                style: context.textTheme.labelLarge?.copyWith(
+                  color: context.colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

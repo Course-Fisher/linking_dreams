@@ -13,10 +13,11 @@ enum ImageRenderType { raster, vector }
 enum ImageSourceType { asset, network, file, base64 }
 
 /// Project-wide default corner rounding for every [AdaptiveImage]. Keeps image
-/// corners uniform across the app; derived from [AppConstants.radius] so it
-/// tracks the shared spacing scale. Pass `BorderRadius.zero` for sharp corners.
+/// corners uniform across the app; driven by [AppConstants.radiusImage] (the
+/// single knob for media corners) so changing that one value reshapes every
+/// thumbnail/banner. Pass `BorderRadius.zero` for sharp corners.
 const BorderRadiusGeometry kAdaptiveImageBorderRadius = BorderRadius.all(
-  Radius.circular(AppConstants.radius),
+  Radius.circular(AppConstants.radiusImage),
 );
 
 /// Project-wide default fade-in for newly decoded [AdaptiveImage] raster frames,

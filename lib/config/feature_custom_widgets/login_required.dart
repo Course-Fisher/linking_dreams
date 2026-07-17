@@ -27,7 +27,11 @@ class LoginRequiredView extends StatelessWidget {
       title: title,
       message: message,
       actionLabel: 'Log in',
-      onAction: () => context.pushNamed(AppRoutes.login),
+      // `go`, not `push`: the auth flow is redirect-driven. Pushing login onto
+      // the shell leaves it stranded on top after sign-in (the guard swaps the
+      // underlying route to /home but can't pop an imperative page). Replacing
+      // the stack lets the redirect cleanly move login → home on success.
+      onAction: () => context.goNamed(AppRoutes.login),
     );
   }
 }
@@ -40,6 +44,8 @@ Future<void> promptLogin(
 }) {
   return context.showSnackBarThen(
     message,
-    action: () => context.pushNamed(AppRoutes.login),
+    // See LoginRequiredView: enter the auth flow with `go` so the post-login
+    // redirect can move the user into the app instead of stranding login on top.
+    action: () => context.goNamed(AppRoutes.login),
   );
 }

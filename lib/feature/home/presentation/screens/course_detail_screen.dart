@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -25,6 +26,9 @@ class CourseDetailScreen extends StatelessWidget {
         BlocProvider<WishlistCubit>.value(
           value: locator<WishlistCubit>()..ensureLoaded(),
         ),
+        // Short-lived checkout flow for this course (intent → gateway →
+        // verify), driven from the bottom CTA.
+        BlocProvider<CheckoutCubit>(create: (_) => locator<CheckoutCubit>()),
       ],
       child: const _CourseDetailView(),
     );
@@ -44,7 +48,10 @@ class _CourseDetailView extends StatelessWidget {
             return const _ShellScaffold(child: _DetailSkeleton());
           case CourseDetailStatus.failure:
             return _ShellScaffold(
-              child: AppErrorView(failure: state.failure!, onRetry: cubit.retry),
+              child: AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              ),
             );
           case CourseDetailStatus.success:
             return _CourseDetailContent(state: state);
@@ -98,7 +105,7 @@ class _CourseDetailContent extends StatelessWidget {
           SliverToBoxAdapter(child: _Sheet(state: state)),
         ],
       ),
-      bottomNavigationBar: _BottomCta(course: course),
+      bottomNavigationBar: _BottomCta(state: state),
     );
   }
 }
@@ -178,9 +185,7 @@ class _Sheet extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(28),
-          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         padding: const EdgeInsets.fromLTRB(
           AppConstants.spacingLg,
@@ -389,9 +394,10 @@ class _TeacherCard extends StatelessWidget {
   final TeacherModel teacher;
 
   String get _initials {
-    final parts = teacher.name.trim().split(RegExp(r'\s+')).where(
-      (p) => p.isNotEmpty,
-    );
+    final parts = teacher.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty);
     if (parts.isEmpty) return '?';
     return parts.take(2).map((p) => p[0].toUpperCase()).join();
   }
@@ -633,7 +639,11 @@ class _LockPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.lock_outline_rounded, size: 12, color: colors.onSurfaceVariant),
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 12,
+            color: colors.onSurfaceVariant,
+          ),
           const SizedBox(width: 4),
           Text(
             label,
@@ -917,7 +927,11 @@ class _PlayButton extends StatelessWidget {
             ),
           ],
         ),
-        child: const Icon(Icons.play_arrow_rounded, size: 36, color: Colors.black),
+        child: const Icon(
+          Icons.play_arrow_rounded,
+          size: 36,
+          color: Colors.black,
+        ),
       ),
     );
   }
@@ -969,13 +983,76 @@ class _HeroPill extends StatelessWidget {
 // ─── Sticky bottom CTA ──────────────────────────────────────────────────────
 
 class _BottomCta extends StatelessWidget {
-  const _BottomCta({required this.course});
+  const _BottomCta({required this.state});
 
-  final CourseModel course;
+  final CourseDetailState state;
+
+  /// Docs step 1: the enrollment lookup decides "Enroll" vs "Go to course";
+  /// guests are prompted to log in before checkout can start.
+  void _onPressed(BuildContext context) {
+    final course = state.course!;
+    if (state.hasPurchased) {
+      context.pushNamed(
+        AppRoutes.courseSections,
+        pathParameters: {'courseId': '${course.id}'},
+      );
+      return;
+    }
+    if (!state.isLoggedIn) {
+      promptLogin(context, message: 'Log in to enroll in this course');
+      return;
+    }
+    context.read<CheckoutCubit>().startCheckout(
+      course.id,
+      productName: course.title,
+    );
+  }
+
+  /// Reacts to checkout transitions: free enrollments and verified payments
+  /// refresh the course (unlocking content); the cubit opens the native eSewa
+  /// sheet itself (`awaitingGateway`); pending/failed offer check-again/retry.
+  void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
+    switch (checkout.status) {
+      case CheckoutStatus.enrolled:
+        context.showSnackBar('Enrolled successfully!');
+        context.read<CourseDetailCubit>().retry();
+      case CheckoutStatus.unlocked:
+        context.showSnackBar('Payment successful — course unlocked!');
+        context.read<CourseDetailCubit>().retry();
+      case CheckoutStatus.paymentPending:
+        showCustomSnackbar(
+          context: context,
+          messageTitle: checkout.message ?? 'Payment is still processing.',
+          trailingLabel: 'Check again',
+          onPressedTrailing: () =>
+              context.read<CheckoutCubit>().confirmPayment(),
+        );
+      case CheckoutStatus.paymentFailed:
+        showCustomSnackbar(
+          context: context,
+          messageTitle: checkout.message ?? 'Payment failed.',
+          trailingLabel: 'Retry',
+          onPressedTrailing: () => context.read<CheckoutCubit>().retryPayment(),
+        );
+      case CheckoutStatus.failure:
+        context.showSnackBar(
+          checkout.failure?.displayMessage ?? 'Something went wrong',
+          isError: true,
+        );
+      // The native sheet opens on `awaitingGateway`; these are transient
+      // in-flight states — the CTA shows a spinner (see build), nothing to do.
+      case CheckoutStatus.awaitingGateway:
+      case CheckoutStatus.idle:
+      case CheckoutStatus.processing:
+      case CheckoutStatus.verifying:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final course = state.course!;
     final display = course.displayPrice;
     return Container(
       decoration: BoxDecoration(
@@ -1007,12 +1084,24 @@ class _BottomCta extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    course.isFree ? 'Price' : 'Total',
+                    state.hasPurchased
+                        ? 'Status'
+                        : course.isFree
+                        ? 'Price'
+                        : 'Total',
                     style: context.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
                   ),
-                  if (course.isFree || display == null)
+                  if (state.hasPurchased)
+                    Text(
+                      'Enrolled',
+                      style: context.textTheme.titleMedium?.copyWith(
+                        color: AppColors.successColor(context),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  else if (course.isFree || display == null)
                     Text(
                       'Free',
                       style: context.textTheme.titleMedium?.copyWith(
@@ -1049,20 +1138,49 @@ class _BottomCta extends StatelessWidget {
                 ],
               ),
               const SizedBox(width: AppConstants.spacingMd),
+              if (kDebugMode)
+                IconButton(
+                  tooltip: 'Debug: open eSewa sheet directly',
+                  icon: const Icon(Icons.bug_report_outlined),
+                  onPressed: () => context
+                      .read<CheckoutCubit>()
+                      .debugOpenEsewaBypassIntent(),
+                ),
               Expanded(
-                child: FilledButton(
-                  onPressed: () => context.showSnackBar(
-                    'Enrollment arrives with payments',
-                  ),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppConstants.spacingMd,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppConstants.radius),
-                    ),
-                  ),
-                  child: Text(course.isFree ? 'Enroll for free' : 'Enroll now'),
+                child: BlocConsumer<CheckoutCubit, CheckoutState>(
+                  listener: _onCheckoutChanged,
+                  builder: (context, checkout) {
+                    return FilledButton(
+                      onPressed: checkout.isBusy
+                          ? null
+                          : () => _onPressed(context),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppConstants.spacingMd,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.radius,
+                          ),
+                        ),
+                      ),
+                      child: checkout.isBusy
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : Text(
+                              state.hasPurchased
+                                  ? 'Go to course'
+                                  : course.isFree
+                                  ? 'Enroll for free'
+                                  : 'Enroll now',
+                            ),
+                    );
+                  },
                 ),
               ),
             ],
