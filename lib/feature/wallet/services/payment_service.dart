@@ -1,8 +1,11 @@
 import '../../../core/index.dart';
 import '../models/index.dart';
 
-/// Client legs of the checkout flow (docs/payment_api.md). The gateway's
-/// `success`/`failure` callbacks are hit by eSewa's servers, never by the app.
+/// Client legs of the eSewa **Mobile SDK** checkout (docs/payment_mobile.md).
+///
+/// The single most important rule: mobile pays through the SDK, so `provider`
+/// is **always `esewa_sdk`** — never the web default `esewa`. Mixing them makes
+/// the backend verify against the wrong eSewa product and fail a real payment.
 abstract interface class PaymentService {
   /// `POST /enrollments/intent` — always the first call. Creates the order and
   /// the first payment attempt (paid), or enrolls immediately (free).
@@ -14,20 +17,28 @@ abstract interface class PaymentService {
     String mode = 'full',
     List<int>? sectionIds,
     String? couponCode,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   });
 
-  /// `GET /payments/:provider/status/:providerRef` — authoritative, idempotent
-  /// verification. Call after the gateway closes; trust this, not the redirect.
+  /// `POST /payments/esewa_sdk/initiate` — opens a **new** payment attempt on an
+  /// existing (still-`pending`) order. Retries only: `intent` creates the order,
+  /// this reuses it. Returns a fresh SDK config with a new `productId`.
+  Future<Result<EsewaSdkPayment>> initiatePayment({
+    required int transactionId,
+    String provider = 'esewa_sdk',
+  });
+
+  /// `GET /payments/esewa_sdk/status/:providerRef` — authoritative, idempotent
+  /// verification. Call after the SDK returns (from *all* callbacks); trust
+  /// this, not the SDK's own success/failure signal.
   Future<Result<PaymentStatusModel>> fetchPaymentStatus({
     required String providerRef,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   });
 
   /// `GET /transactions/my?status=pending` — recovery lookup for an interrupted
   /// checkout. When `intent` 409s because a pending order already exists, its
-  /// `transactionId` isn't in the 409 body (and no enrollment row exists yet to
-  /// read it back from), so this finds that order to confirm before resuming
-  /// checkout via [createEnrollmentIntent] (idempotent for a pending order).
+  /// `transactionId` isn't in the 409 body, so this finds that order — then
+  /// checkout resumes on it via [initiatePayment].
   Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
 }

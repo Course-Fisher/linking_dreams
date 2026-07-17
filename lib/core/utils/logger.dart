@@ -7,7 +7,9 @@ import '../../config/env/index.dart';
 abstract final class AppLogger {
   const AppLogger._();
 
-  static bool get _enabled => AppConfig.instance.enableLogging;
+  // Never throw from logging: if the config isn't initialised yet (tests,
+  // early startup), logging is simply off rather than crashing the caller.
+  static bool get _enabled => AppConfig.maybeInstance?.enableLogging ?? false;
 
   static void d(Object? message, {String name = 'DEBUG'}) {
     if (_enabled) developer.log('$message', name: name);

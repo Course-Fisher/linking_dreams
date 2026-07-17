@@ -3,63 +3,76 @@ import 'package:esewa_flutter_sdk/esewa_flutter_sdk.dart';
 import 'package:esewa_flutter_sdk/esewa_payment.dart';
 import 'package:esewa_flutter_sdk/esewa_payment_success_result.dart';
 
-import '../../../config/env/index.dart';
 import '../../../core/index.dart';
 import '../models/index.dart';
 
-/// Thin wrapper over the eSewa mobile SDK.
+/// Thin wrapper over the eSewa Mobile SDK.
 ///
-/// [pay] launches the native eSewa payment sheet and reports the outcome back
-/// through callbacks — it deliberately owns no `BuildContext`, snackbars or
-/// navigation so the caller (cubit) decides what to do on success, failure or
-/// cancellation. Environment and merchant credentials come from [AppConfig].
+/// [pay] launches the native eSewa sheet and reports the outcome back through
+/// callbacks — it deliberately owns no `BuildContext`, snackbars or navigation
+/// so the caller (cubit) decides what to do next.
 ///
-/// The SDK success callback is only a *trigger to verify* — the caller must
-/// confirm server-side (`/payments/esewa/status/:providerRef`) before granting
-/// access.
+/// **Everything comes from the backend.** Credentials, environment, the final
+/// `productPrice` and the `productId` all ride in on the [EsewaSdkPayment] the
+/// server minted (`POST /enrollments/intent` / `/payments/esewa_sdk/initiate`) —
+/// nothing is read from local config or recomputed, so the SDK pays exactly the
+/// transaction the server will verify.
+///
+/// The SDK's success/failure/cancel callback is only a *signal* — the caller
+/// must confirm server-side (`GET /payments/esewa_sdk/status/:providerRef`)
+/// before granting access, and should poll on **all three** callbacks.
 class EsewaService {
   const EsewaService();
 
   void pay({
-    required EsewaPaymentRequest request,
+    required EsewaSdkPayment payment,
     required void Function(EsewaPaymentSuccessResult result) onSuccess,
-    void Function()? onFailure,
-    void Function()? onCancel,
+    void Function(String reason)? onFailure,
+    void Function(String reason)? onCancel,
   }) {
-    final config = AppConfig.instance;
+    AppLogger.i(
+      'Init pay: env=${payment.environment} product=${payment.productId} '
+      'price=${payment.productPrice}',
+      name: 'ESEWA',
+    );
     try {
       EsewaFlutterSdk.initPayment(
         esewaConfig: EsewaConfig(
-          environment: config.isProduction
+          // Environment is server-driven, not derived from the build flavour.
+          environment: payment.environment.toLowerCase() == 'live'
               ? Environment.live
               : Environment.test,
-          clientId: config.esewaClientId,
-          secretId: config.esewaSecretId,
+          clientId: payment.clientId,
+          secretId: payment.secretId,
         ),
         esewaPayment: EsewaPayment(
-          productId: request.productId,
-          productName: request.productName,
-          // eSewa expects a whole-rupee string amount.
-          productPrice: request.amount.toStringAsFixed(0),
-          callbackUrl: request.callbackUrl ?? '',
+          productId: payment.productId,
+          productName: payment.productName,
+          // Server's final payable amount — passed verbatim (rounding or
+          // recomputing it breaks the backend's amount verification).
+          productPrice: payment.productPrice,
+          callbackUrl: '',
         ),
         onPaymentSuccess: (result) {
           AppLogger.i('Payment success: ${result.refId}', name: 'ESEWA');
           onSuccess(result);
         },
-        // The SDK hands these callbacks its raw arguments; we don't need them.
-        onPaymentFailure: (_) {
-          AppLogger.e('Payment failed', name: 'ESEWA');
-          onFailure?.call();
+        // The SDK hands these callbacks its raw arguments — keep them as the
+        // failure/cancel reason for debugging instead of discarding them.
+        onPaymentFailure: (data) {
+          final reason = data?.toString() ?? 'Unknown error';
+          AppLogger.e('Payment failed: $reason', name: 'ESEWA');
+          onFailure?.call(reason);
         },
-        onPaymentCancellation: (_) {
-          AppLogger.i('Payment cancelled', name: 'ESEWA');
-          onCancel?.call();
+        onPaymentCancellation: (data) {
+          final reason = data?.toString() ?? 'Cancelled by user';
+          AppLogger.i('Payment cancelled: $reason', name: 'ESEWA');
+          onCancel?.call(reason);
         },
       );
     } catch (e, s) {
       AppLogger.e('Init failed', name: 'ESEWA', error: e, stackTrace: s);
-      onFailure?.call();
+      onFailure?.call('Init failed: $e');
     }
   }
 }

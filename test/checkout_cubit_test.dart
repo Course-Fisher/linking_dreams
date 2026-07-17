@@ -29,6 +29,17 @@ class _FakePaymentService implements PaymentService {
   int statusCalls = 0;
   int pendingLookups = 0;
   int intentCalls = 0;
+  int initiateCalls = 0;
+
+  EsewaSdkPayment _sdkConfig(String productId) => EsewaSdkPayment(
+    provider: 'esewa_sdk',
+    environment: 'test',
+    clientId: 'client',
+    secretId: 'secret',
+    productId: productId,
+    productName: 'Flutter Masterclass',
+    productPrice: '1125',
+  );
 
   @override
   Future<Result<EnrollmentIntentResult>> createEnrollmentIntent({
@@ -36,7 +47,7 @@ class _FakePaymentService implements PaymentService {
     String mode = 'full',
     List<int>? sectionIds,
     String? couponCode,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   }) async {
     intentCalls++;
     if (intentConflict && intentCalls == 1) {
@@ -53,20 +64,25 @@ class _FakePaymentService implements PaymentService {
         status: 'pending',
         isFree: false,
         transaction: const PaymentTransactionModel(id: 3300, status: 'pending'),
-        payment: GatewayPaymentModel(
-          provider: 'esewa',
-          method: 'POST',
-          url: 'https://gateway.test/form',
-          fields: {'transaction_uuid': 'ESEWA-3300-attempt-$intentCalls'},
-        ),
+        payment: _sdkConfig('ESEWA_SDK-3300-9f3ac1b2'),
       ),
     );
   }
 
   @override
+  Future<Result<EsewaSdkPayment>> initiatePayment({
+    required int transactionId,
+    String provider = 'esewa_sdk',
+  }) async {
+    initiateCalls++;
+    // A fresh attempt returns a NEW providerRef on the same order.
+    return Result.success(_sdkConfig('ESEWA_SDK-$transactionId-retry'));
+  }
+
+  @override
   Future<Result<PaymentStatusModel>> fetchPaymentStatus({
     required String providerRef,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   }) async {
     statusCalls++;
     return Result.success(
@@ -93,10 +109,10 @@ class _NoopEsewa extends EsewaService {
 
   @override
   void pay({
-    required EsewaPaymentRequest request,
+    required EsewaSdkPayment payment,
     required void Function(EsewaPaymentSuccessResult result) onSuccess,
-    void Function()? onFailure,
-    void Function()? onCancel,
+    void Function(String reason)? onFailure,
+    void Function(String reason)? onCancel,
   }) {}
 }
 
@@ -144,11 +160,12 @@ void main() {
 
       await cubit.startCheckout(42, productName: 'Flutter Masterclass');
 
-      // Recovered the order from /transactions/my and re-called intent (now
-      // idempotent for the pending order) instead of dead-ending on the 409 —
-      // the user lands on the gateway again.
+      // Recovered the order from /transactions/my and opened a fresh attempt
+      // on it via `initiate` (not a second `intent`, which would 409 again) —
+      // the user lands on the SDK sheet again.
       expect(service.pendingLookups, 1);
-      expect(service.intentCalls, 2);
+      expect(service.intentCalls, 1);
+      expect(service.initiateCalls, 1);
       expect(cubit.state.status, CheckoutStatus.awaitingGateway);
 
       // The recovered order id flows through to verification.
