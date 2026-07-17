@@ -24,6 +24,7 @@ class _HomeView extends StatelessWidget {
     return BaseScaffoldWrapper(
       onPullToRefresh: () => context.read<HomeCubit>().loadDashboard(),
       isScreenScrollable: true,
+      extendBehindNavBar: true,
       body: BlocBuilder<HomeCubit, HomeState>(
         builder: (context, state) {
           return AnimatedContentSwitcher(

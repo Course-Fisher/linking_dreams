@@ -43,8 +43,11 @@ class ExploreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return BaseScaffoldWrapper(
       isScreenScrollable: true,
+      extendBehindNavBar: true,
       body: ListView(
-        padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+        padding: EdgeInsets.only(
+          bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           const SizedBox(height: AppConstants.spacingSm),
           FadeSlideIn(child: _SearchEntry(onTap: () => _openSearch(context))),

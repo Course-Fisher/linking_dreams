@@ -21,6 +21,7 @@ class WishlistScreen extends StatelessWidget {
       builder: (context, auth) {
         if (!auth.isAuthenticated) {
           return const BaseScaffoldWrapper(
+            extendBehindNavBar: true,
             body: LoginRequiredView(
               icon: Icons.favorite_border_rounded,
               title: 'Save your favourites',
@@ -57,6 +58,7 @@ class _WishlistView extends StatelessWidget {
     final cubit = context.read<WishlistCubit>();
     return BaseScaffoldWrapper(
       onPullToRefresh: cubit.load,
+      extendBehindNavBar: true,
       body: BlocBuilder<WishlistCubit, WishlistState>(
         builder: (context, state) {
           return Column(
@@ -167,7 +169,9 @@ class _WishlistGrid extends StatelessWidget {
       crossAxisSpacing: AppConstants.spacingMd,
       mainAxisSpacing: AppConstants.spacingMd,
       childAspectRatio: 0.66,
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      padding: EdgeInsets.only(
+        bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+      ),
       physics: const AlwaysScrollableScrollPhysics(),
       children: items,
     );

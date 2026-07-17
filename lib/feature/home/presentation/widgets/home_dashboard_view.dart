@@ -48,7 +48,11 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               .toList();
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      // Content flows behind the floating nav pill; the MediaQuery bottom
+      // padding (= pill height + safe area) lets the last item scroll clear.
+      padding: EdgeInsets.only(
+        bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const SizedBox(height: AppConstants.spacingSm),
         FadeSlideIn(
@@ -78,9 +82,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         const SizedBox(height: AppConstants.spacingLg),
         FadeSlideIn(
           delay: const Duration(milliseconds: 140),
-          child: _SearchField(
-            onTap: () => context.pushNamed(AppRoutes.search),
-          ),
+          child: _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         switch (data.categories) {

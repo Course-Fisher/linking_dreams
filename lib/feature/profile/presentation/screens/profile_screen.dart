@@ -21,6 +21,7 @@ class ProfileScreen extends StatelessWidget {
       builder: (context, auth) {
         if (!auth.isAuthenticated) {
           return const BaseScaffoldWrapper(
+            extendBehindNavBar: true,
             body: LoginRequiredView(
               icon: Icons.person_outline_rounded,
               title: 'Your profile',
@@ -79,10 +80,11 @@ class _ProfileView extends StatelessWidget {
     return BaseScaffoldWrapper(
       isScreenScrollable: true,
       onPullToRefresh: cubit.load,
+      extendBehindNavBar: true,
       body: ListView(
-        padding: const EdgeInsets.only(
+        padding: EdgeInsets.only(
           top: AppConstants.spacingMd,
-          bottom: AppConstants.spacingXl,
+          bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           Text(
@@ -96,8 +98,11 @@ class _ProfileView extends StatelessWidget {
             builder: (context, state) {
               return AnimatedContentSwitcher(
                 child: switch (state.status) {
-                  ProfileStatus.initial || ProfileStatus.loading =>
-                    const ShimmerBox(key: ValueKey('profile-loading'), height: 232),
+                  ProfileStatus.initial ||
+                  ProfileStatus.loading => const ShimmerBox(
+                    key: ValueKey('profile-loading'),
+                    height: 232,
+                  ),
                   ProfileStatus.failure => _HeaderError(
                     key: const ValueKey('profile-failure'),
                     onRetry: cubit.load,
@@ -256,7 +261,9 @@ class _StatTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(AppConstants.radius + 2),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
         ),
         child: Row(
           children: [

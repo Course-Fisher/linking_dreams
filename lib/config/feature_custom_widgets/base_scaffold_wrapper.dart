@@ -22,6 +22,14 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
   final void Function(bool, T?)? onPopInvokedWithResult;
   final bool? canPop;
 
+  /// Tab screens hosted under the floating nav pill set this to true so their
+  /// content extends to the screen's bottom edge and shows through around the
+  /// pill. The screen's scrollable must then add
+  /// `MediaQuery.paddingOf(context).bottom` to its own bottom padding so the
+  /// last items can scroll clear of the pill. Leave false on pushed routes —
+  /// they have no nav bar and need the bottom safe area (e.g. for CTAs).
+  final bool extendBehindNavBar;
+
   const BaseScaffoldWrapper({
     super.key,
     required this.body,
@@ -37,6 +45,7 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
     this.onPullToRefresh,
     this.onPopInvokedWithResult,
     this.canPop,
+    this.extendBehindNavBar = false,
   });
 
   @override
@@ -77,6 +86,7 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
         bottomNavigationBar: bottomNavigationBar,
         floatingActionButton: floatingActionButton,
         body: SafeArea(
+          bottom: !extendBehindNavBar,
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: hPadding ?? AppSize.appSize16.w,
