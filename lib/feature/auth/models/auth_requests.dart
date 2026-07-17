@@ -50,24 +50,31 @@ class SignInRequest {
 
 /// `POST /api/auth/sign-in/social`
 ///
-/// Better Auth expects a provider id plus a credential obtained from the
-/// platform SDK (`idToken`) or an OAuth callback URL. The [idToken] is left
-/// optional here so the endpoint is ready the moment a native Google/Apple/
-/// Facebook sign-in is wired up.
+/// Better Auth expects a provider id plus a credential obtained from the native
+/// platform SDK (an [idToken]) or an OAuth [callbackURL]. When an [idToken] is
+/// present the server verifies it directly (no browser redirect) and returns a
+/// session — this is the mobile path. Better Auth wants the token *nested* as
+/// `idToken: { token, accessToken? }`, not a bare string.
 class SocialSignInRequest {
   const SocialSignInRequest({
     required this.provider,
     this.idToken,
+    this.accessToken,
     this.callbackURL,
   });
 
   final String provider;
   final String? idToken;
+  final String? accessToken;
   final String? callbackURL;
 
   Map<String, dynamic> toJson() => {
     'provider': provider,
-    if (idToken != null) 'idToken': idToken,
+    if (idToken != null)
+      'idToken': {
+        'token': idToken,
+        if (accessToken != null) 'accessToken': accessToken,
+      },
     if (callbackURL != null) 'callbackURL': callbackURL,
   };
 }
