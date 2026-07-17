@@ -60,16 +60,23 @@ class MainNavigationScreen extends StatelessWidget {
   }
 }
 
-/// Premium floating tab bar: a frosted-glass white stadium pill hovering above
-/// the bottom edge — translucent surface + backdrop blur over the content
-/// scrolling behind it, hairline border, soft shadow — icon-only, with a solid
-/// pink bubble that slides under the active tab.
-class _FloatingNavBar extends StatelessWidget {
+/// iOS-style "liquid glass" floating tab bar: a frosted white stadium pill,
+/// icon-only, with the active tab marked by its filled pink icon. The crystal
+/// lens — a translucent bubble that pokes out past the bar's edges with an
+/// iridescent rim — appears **only while touching**: press/hold or swipe and
+/// it pops in, follows the finger with haptic ticks at each tab, then snaps
+/// to the nearest tab and fades away on release.
+class _FloatingNavBar extends StatefulWidget {
   const _FloatingNavBar({required this.currentIndex, required this.onSelect});
 
   final int currentIndex;
   final ValueChanged<int> onSelect;
 
+  @override
+  State<_FloatingNavBar> createState() => _FloatingNavBarState();
+}
+
+class _FloatingNavBarState extends State<_FloatingNavBar> {
   /// Tab slots, in branch order (labels are semantics-only — no visible text).
   static const List<({IconData icon, IconData selectedIcon, String label})>
   _items = [
@@ -100,11 +107,68 @@ class _FloatingNavBar extends StatelessWidget {
     ),
   ];
 
+  static const double _barHeight = 60;
+
+  /// Inner padding of the pill — the icon row (and lens track) sit inside it.
+  static const double _inset = AppConstants.spacingXs + 2;
+
+  /// How far the lens pokes out above/below the bar (the iOS lens overflow).
+  static const double _lensOverflow = 7;
+
+  /// Lens is a wide capsule (oval), not a circle — like iOS's liquid glass.
+  static const double _lensWidth = 88;
+
+  /// Continuous lens position in slot units (0 … items-1) while dragging;
+  /// null when resting on [widget.currentIndex].
+  double? _dragPos;
+
+  /// Slot currently under the finger during a drag (icon preview + haptics).
+  int? _hovered;
+
+  bool get _dragging => _dragPos != null;
+
+  /// Maps a finger x (local to the pill) to a continuous slot position.
+  double _posFromDx(double dx, double width) {
+    final slotWidth = (width - _inset * 2) / _items.length;
+    final pos = (dx - _inset) / slotWidth - 0.5;
+    return pos.clamp(0.0, (_items.length - 1).toDouble());
+  }
+
+  void _updateDrag(double dx, double width) {
+    final pos = _posFromDx(dx, width);
+    final hovered = pos.round();
+    if (hovered != _hovered) HapticFeedback.selectionClick();
+    setState(() {
+      _dragPos = pos;
+      _hovered = hovered;
+    });
+  }
+
+  void _startDrag(double dx, double width) {
+    HapticFeedback.lightImpact();
+    _updateDrag(dx, width);
+  }
+
+  /// Release: snap the lens to the nearest tab and select it.
+  void _endDrag() {
+    final target = _hovered;
+    setState(() {
+      _dragPos = null;
+      _hovered = null;
+    });
+    if (target != null && target != widget.currentIndex) {
+      widget.onSelect(target);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final active = _hovered ?? widget.currentIndex;
+    final lensPos = _dragPos ?? widget.currentIndex.toDouble();
+
     return SafeArea(
       top: false,
       child: Padding(
@@ -114,89 +178,150 @@ class _FloatingNavBar extends StatelessWidget {
           AppConstants.spacingMd + AppConstants.spacingXs,
           AppConstants.spacingMd,
         ),
-        child: DecoratedBox(
-          // The shadow lives outside the clip so it isn't cut off by it.
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(100),
-            boxShadow: [
-              BoxShadow(
-                color: colors.onSurface.withValues(alpha: 0.12),
-                blurRadius: 28,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(100),
-            child: BackdropFilter(
-              // Frosted glass: blur whatever content scrolls behind the pill.
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                height: 60,
-                padding: const EdgeInsets.all(AppConstants.spacingXs + 2),
-                decoration: BoxDecoration(
-                  color: colors.surface.withValues(alpha: 0.82),
-                  borderRadius: BorderRadius.circular(100),
-                  border: Border.all(color: colors.outlineVariant, width: 1),
-                ),
-                child: Stack(
-                  children: [
-                    // The active bubble slides between slots instead of
-                    // blinking on/off per tab — one solid pink circle gliding
-                    // under the icon row.
-                    AnimatedAlign(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 300),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment(
-                        -1 + currentIndex * (2 / (_items.length - 1)),
-                        0,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return GestureDetector(
+              // Press-and-hold or a horizontal swipe both pick the lens up;
+              // plain taps still fall through to the per-item detectors.
+              onHorizontalDragStart: (d) =>
+                  _startDrag(d.localPosition.dx, width),
+              onHorizontalDragUpdate: (d) =>
+                  _updateDrag(d.localPosition.dx, width),
+              onHorizontalDragEnd: (_) => _endDrag(),
+              onHorizontalDragCancel: _endDrag,
+              onLongPressStart: (d) => _startDrag(d.localPosition.dx, width),
+              onLongPressMoveUpdate: (d) =>
+                  _updateDrag(d.localPosition.dx, width),
+              onLongPressEnd: (_) => _endDrag(),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  DecoratedBox(
+                    // The shadow lives outside the clip so it isn't cut off.
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(100),
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.onSurface.withValues(alpha: 0.12),
+                          blurRadius: 28,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(100),
+                      child: BackdropFilter(
+                        // Frosted glass: blur the content scrolling behind.
+                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                        child: Container(
+                          height: _barHeight,
+                          padding: const EdgeInsets.all(_inset),
+                          decoration: BoxDecoration(
+                            color: colors.surface.withValues(alpha: 0.82),
+                            borderRadius: BorderRadius.circular(100),
+                            border: Border.all(
+                              color: colors.outlineVariant,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              for (final (index, item) in _items.indexed)
+                                Expanded(
+                                  child: _NavItem(
+                                    icon: item.icon,
+                                    selectedIcon: item.selectedIcon,
+                                    label: item.label,
+                                    selected: index == active,
+                                    // While dragging, the hovered icon rides
+                                    // inside the lens instead — hide the copy
+                                    // underneath so it isn't seen blurred
+                                    // through the glass.
+                                    hidden: _dragging && index == _hovered,
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      widget.onSelect(index);
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / _items.length,
-                        child: Center(
-                          child: Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: colors.primary,
+                    ),
+                  ),
+                  // The crystal lens: rides above the icons and overflows the
+                  // bar's top/bottom edges. It only exists while the finger is
+                  // down — pops in on press, follows the drag, and fades away
+                  // on release, leaving the plain pink active icon.
+                  Positioned(
+                    top: -_lensOverflow,
+                    bottom: -_lensOverflow,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _dragging ? 1 : 0,
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        curve: Curves.easeOut,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _inset,
+                          ),
+                          child: AnimatedAlign(
+                            duration: _dragging || reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 300),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment(
+                              -1 + lensPos * (2 / (_items.length - 1)),
+                              0,
+                            ),
+                            child: FractionallySizedBox(
+                              widthFactor: 1 / _items.length,
+                              child: Center(
+                                child: OverflowBox(
+                                  minWidth: _lensWidth,
+                                  maxWidth: _lensWidth,
+                                  minHeight: _barHeight + _lensOverflow * 2,
+                                  maxHeight: _barHeight + _lensOverflow * 2,
+                                  child: _GlassLens(
+                                    lifted: _dragging,
+                                    reduceMotion: reduceMotion,
+                                    // The hovered icon travels with the lens,
+                                    // above the blur — crystal clear.
+                                    child: _dragging
+                                        ? Icon(
+                                            _items[active].selectedIcon,
+                                            size: 25,
+                                            color: colors.primary,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Row(
-                      children: [
-                        for (final (index, item) in _items.indexed)
-                          Expanded(
-                            child: _NavItem(
-                              icon: item.icon,
-                              selectedIcon: item.selectedIcon,
-                              label: item.label,
-                              selected: index == currentIndex,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                onSelect(index);
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// One icon slot in the pill: the active tab sits on the sliding pink bubble
-/// with a white filled icon; inactive icons are muted grey outlines.
+/// One icon slot in the pill: the active (or drag-hovered) tab shows the
+/// filled icon tinted with the brand pink under the glass lens; inactive
+/// icons are muted grey outlines.
 class _NavItem extends StatelessWidget {
   const _NavItem({
     required this.icon,
@@ -204,6 +329,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.hidden = false,
   });
 
   final IconData icon;
@@ -211,6 +337,10 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// True while the drag lens hovers this slot — the icon is drawn inside the
+  /// lens instead, so the in-row copy hides (keeping its layout slot).
+  final bool hidden;
 
   @override
   Widget build(BuildContext context) {
@@ -223,25 +353,138 @@ class _NavItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Center(
-          // The bubble itself slides in the parent Stack; here the icon just
-          // swaps outline → filled with a quick fade+scale pop.
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: ScaleTransition(scale: animation, child: child),
-            ),
-            child: Icon(
-              selected ? selectedIcon : icon,
-              key: ValueKey<bool>(selected),
-              size: 25,
-              color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+          // The lens slides in the parent Stack; here the icon just swaps
+          // outline → filled with a quick fade+scale pop.
+          child: Opacity(
+            opacity: hidden ? 0 : 1,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutBack,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(scale: animation, child: child),
+              ),
+              child: Icon(
+                selected ? selectedIcon : icon,
+                key: ValueKey<bool>(selected),
+                size: 25,
+                color: selected ? colors.primary : colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The iOS-style crystal lens: a translucent capsule (a wide oval, like iOS's
+/// liquid glass) with a glossy top-left highlight and an iridescent rim,
+/// shown only while the finger is on the bar. While lifted it scales up,
+/// gains a soft backdrop blur, and carries the hovered tab's icon *above*
+/// the blur ([child]) so it stays crystal clear.
+class _GlassLens extends StatelessWidget {
+  const _GlassLens({
+    required this.lifted,
+    required this.reduceMotion,
+    this.child,
+  });
+
+  final bool lifted;
+  final bool reduceMotion;
+
+  /// While dragging, the hovered tab's filled icon rides inside the lens,
+  /// drawn on top of the blur.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // Glossy sheen: bright at the top-left, clear in the middle, a faint
+    // bounce-light at the bottom-right.
+    const glass = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.all(Radius.circular(100)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.fromRGBO(255, 255, 255, 0.40),
+            Color.fromRGBO(255, 255, 255, 0.05),
+            Color.fromRGBO(255, 255, 255, 0.28),
+          ],
+        ),
+      ),
+    );
+    return AnimatedScale(
+      scale: lifted ? 1.15 : 1.0,
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(100),
+            // The refraction blur exists only while the lens is lifted; at
+            // rest the glass is perfectly clear (and cheap to render).
+            child: lifted
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+                    child: glass,
+                  )
+                : glass,
+          ),
+          CustomPaint(painter: _LensRimPainter(accent: colors.primary)),
+          if (child != null) Center(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// Paints the lens's edge: a thin iridescent sweep (white → brand accent →
+/// cool blue → white, like light catching curved glass) plus a soft inner
+/// white glow.
+class _LensRimPainter extends CustomPainter {
+  const _LensRimPainter({required this.accent});
+
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Capsule outline: fully-rounded ends (radius ≥ height/2 = stadium).
+    final capsule = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(1.5),
+      Radius.circular(size.height),
+    );
+
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2)
+      ..shader = SweepGradient(
+        colors: [
+          Colors.white.withValues(alpha: 0.95),
+          accent.withValues(alpha: 0.30),
+          Colors.white.withValues(alpha: 0.70),
+          Colors.lightBlueAccent.withValues(alpha: 0.30),
+          Colors.white.withValues(alpha: 0.95),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawRRect(capsule, rim);
+
+    final innerGlow = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
+      ..color = Colors.white.withValues(alpha: 0.30);
+    canvas.drawRRect(capsule.deflate(4), innerGlow);
+  }
+
+  @override
+  bool shouldRepaint(_LensRimPainter oldDelegate) =>
+      oldDelegate.accent != accent;
 }
