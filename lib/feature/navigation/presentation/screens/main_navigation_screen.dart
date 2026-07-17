@@ -115,8 +115,17 @@ class _FloatingNavBarState extends State<_FloatingNavBar> {
   /// How far the lens pokes out above/below the bar (the iOS lens overflow).
   static const double _lensOverflow = 7;
 
-  /// Lens is a wide capsule (oval), not a circle — like iOS's liquid glass.
-  static const double _lensWidth = 88;
+  // ── Lens shape knobs (tweak these three to reshape the glass) ─────────────
+  /// Lens width — larger = more oval/stretched. Wider than one tab slot so it
+  /// overlaps its neighbours through the glass, like iOS's liquid glass.
+  static const double _lensWidth = 70;
+
+  /// Lens height — smaller (vs. width) = more oval.
+  static const double _lensHeight = 60;
+
+  /// Corner radius of the lens. Small = rounded-rect; set to [_lensHeight] / 2
+  /// (23) for a full stadium/capsule.
+  static const double _lensRadius = 32;
 
   /// Continuous lens position in slot units (0 … items-1) while dragging;
   /// null when resting on [widget.currentIndex].
@@ -286,11 +295,12 @@ class _FloatingNavBarState extends State<_FloatingNavBar> {
                                 child: OverflowBox(
                                   minWidth: _lensWidth,
                                   maxWidth: _lensWidth,
-                                  minHeight: _barHeight + _lensOverflow * 2,
-                                  maxHeight: _barHeight + _lensOverflow * 2,
+                                  minHeight: _lensHeight,
+                                  maxHeight: _lensHeight,
                                   child: _GlassLens(
                                     lifted: _dragging,
                                     reduceMotion: reduceMotion,
+                                    radius: _lensRadius,
                                     // The hovered icon travels with the lens,
                                     // above the blur — crystal clear.
                                     child: _dragging
@@ -388,11 +398,15 @@ class _GlassLens extends StatelessWidget {
   const _GlassLens({
     required this.lifted,
     required this.reduceMotion,
+    required this.radius,
     this.child,
   });
 
   final bool lifted;
   final bool reduceMotion;
+
+  /// Corner radius of the lens capsule (driven by `_lensRadius`).
+  final double radius;
 
   /// While dragging, the hovered tab's filled icon rides inside the lens,
   /// drawn on top of the blur.
@@ -403,10 +417,10 @@ class _GlassLens extends StatelessWidget {
     final colors = context.colors;
     // Glossy sheen: bright at the top-left, clear in the middle, a faint
     // bounce-light at the bottom-right.
-    const glass = DecoratedBox(
+    final glass = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(100)),
-        gradient: LinearGradient(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
@@ -427,7 +441,7 @@ class _GlassLens extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(100),
+            borderRadius: BorderRadius.circular(radius),
             // The refraction blur exists only while the lens is lifted; at
             // rest the glass is perfectly clear (and cheap to render).
             child: lifted
@@ -437,7 +451,9 @@ class _GlassLens extends StatelessWidget {
                   )
                 : glass,
           ),
-          CustomPaint(painter: _LensRimPainter(accent: colors.primary)),
+          CustomPaint(
+            painter: _LensRimPainter(accent: colors.primary, radius: radius),
+          ),
           if (child != null) Center(child: child),
         ],
       ),
@@ -449,16 +465,17 @@ class _GlassLens extends StatelessWidget {
 /// cool blue → white, like light catching curved glass) plus a soft inner
 /// white glow.
 class _LensRimPainter extends CustomPainter {
-  const _LensRimPainter({required this.accent});
+  const _LensRimPainter({required this.accent, required this.radius});
 
   final Color accent;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Capsule outline: fully-rounded ends (radius ≥ height/2 = stadium).
+    // Rounded-rect outline matching the lens corners.
     final capsule = RRect.fromRectAndRadius(
       (Offset.zero & size).deflate(1.5),
-      Radius.circular(size.height),
+      Radius.circular(radius),
     );
 
     final rim = Paint()
@@ -486,5 +503,5 @@ class _LensRimPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LensRimPainter oldDelegate) =>
-      oldDelegate.accent != accent;
+      oldDelegate.accent != accent || oldDelegate.radius != radius;
 }
