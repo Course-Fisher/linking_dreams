@@ -3,9 +3,9 @@
 // PlatformException) must surface as a `Result.failure` — never a request that
 // hangs forever with no response returned.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:linking_dreams/config/index.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/core/network/index.dart';
+import 'package:course_fisher/config/index.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/core/network/index.dart';
 
 /// A token store that always throws, standing in for a keychain/keystore that
 /// fails to decrypt.

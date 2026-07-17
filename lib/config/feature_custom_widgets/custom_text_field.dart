@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:linking_dreams/core/constants/app_constants.dart';
+import 'package:course_fisher/core/constants/app_constants.dart';
 
 class CustomTextField extends StatefulWidget {
   final String? labelText;

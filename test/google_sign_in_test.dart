@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/auth/models/index.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/auth/models/index.dart';
 
 /// The exact body Better Auth's `POST /api/auth/sign-in/social` accepts for a
 /// native Google sign-in. Pinned here because the nesting is easy to get wrong:

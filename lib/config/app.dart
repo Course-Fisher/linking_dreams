@@ -1,8 +1,8 @@
 import 'package:debug_deck/debug_deck.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/config/index.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/config/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// Root widget. Wraps the app in [ScreenUtilInit] (so `.sp/.w/.h/.r` resolve),
 /// then wires the ported light/dark themes and the router into a single

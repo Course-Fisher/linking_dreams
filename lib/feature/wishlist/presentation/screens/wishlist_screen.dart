@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:linking_dreams/feature/auth/index.dart';
+import 'package:course_fisher/feature/auth/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';

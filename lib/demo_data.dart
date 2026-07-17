@@ -1,7 +1,7 @@
 // // TODO: Remove this file once the backend actually returns banner data.
 // // `GET /banners` is live but currently empty, so the home screen falls back
 // // to this hardcoded list to avoid shipping a blank carousel.
-// import 'package:linking_dreams/feature/home/models/banner_model.dart';
+// import 'package:course_fisher/feature/home/models/banner_model.dart';
 
 // final List<BannerModel> demoBanners = [
 //   const BannerModel(

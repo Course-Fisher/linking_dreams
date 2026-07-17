@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
-import 'package:linking_dreams/config/router/app_routes.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/auth/cubit/index.dart';
-import 'package:linking_dreams/feature/auth/models/index.dart';
+import 'package:course_fisher/config/router/app_routes.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/auth/cubit/index.dart';
+import 'package:course_fisher/feature/auth/models/index.dart';
 
 import '../widgets/index.dart';
 

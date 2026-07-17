@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:linking_dreams/core/constants/app_constants.dart';
+import 'package:course_fisher/core/constants/app_constants.dart';
 
 class CustomBottomSheet extends StatelessWidget {
   final Widget child;

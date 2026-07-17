@@ -5,7 +5,7 @@
          network request fails silently. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="linking_dreams"
+        android:label="course_fisher"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// A third-party sign-in provider: its brand mark plus whether that mark is
 /// monochrome (and should adopt the current text colour) or full-colour.
