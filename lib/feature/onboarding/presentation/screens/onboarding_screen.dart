@@ -440,7 +440,7 @@ class _OnboardingPageViewState extends State<_OnboardingPageView>
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.6,
                             height: 1.15,
-                            fontSize: 27.sp,
+                            fontSize: 23.sp,
                           ),
                         ),
                       ),

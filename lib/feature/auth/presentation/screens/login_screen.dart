@@ -70,7 +70,7 @@ class _LoginViewState extends State<_LoginView> {
 
     final heroHeight = keyboardOpen
         ? (screenHeight * 0.24).clamp(188.0, 240.0)
-        : (screenHeight * 0.40).clamp(220.0, 280.0);
+        : (screenHeight * 0.36).clamp(200.0, 260.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -145,7 +145,7 @@ class _LoginViewState extends State<_LoginView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(height: 64.h),
+            SizedBox(height: 24.h),
             Form(
               key: _formKey,
               child: Column(
@@ -200,7 +200,7 @@ class _LoginViewState extends State<_LoginView> {
                 ),
               ],
             ),
-            SizedBox(height: 14.h),
+            SizedBox(height: 16.h),
             BlocBuilder<LoginCubit, LoginState>(
               buildWhen: (p, c) => p.status != c.status,
               builder: (context, state) => AuthPrimaryButton(
@@ -209,8 +209,20 @@ class _LoginViewState extends State<_LoginView> {
                 onPressed: _submit,
               ),
             ),
-            SizedBox(height: 18.h),
+            SizedBox(height: 12.h),
+            // Secondary path sits directly under Log in: learn vs. teach.
+            _BecomeInstructorButton(
+              onTap: () => context.pushNamed(
+                AppRoutes.webView,
+                extra: const WebViewArgs(
+                  url: AppConstants.instructorSignupUrl,
+                  title: 'Become an Instructor',
+                ),
+              ),
+            ),
+            SizedBox(height: 20.h),
             const AuthDivider(label: 'or continue with'),
+            SizedBox(height: 16.h),
             SocialSignInRow(
               onSelected: (provider) =>
                   context.read<LoginCubit>().signInWithProvider(provider.name),
@@ -221,17 +233,7 @@ class _LoginViewState extends State<_LoginView> {
               actionLabel: 'Create an account',
               onPressed: () => context.pushNamed(AppRoutes.signup),
             ),
-            SizedBox(height: 6.h),
-            _BecomeInstructorButton(
-              onTap: () => context.pushNamed(
-                AppRoutes.webView,
-                extra: const WebViewArgs(
-                  url: AppConstants.instructorSignupUrl,
-                  title: 'Become an Instructor',
-                ),
-              ),
-            ),
-            SizedBox(height: 8.h),
+            SizedBox(height: 12.h),
           ],
         ),
       ),

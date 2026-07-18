@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:linking_dreams/core/index.dart';
@@ -6,8 +7,9 @@ import 'package:linking_dreams/core/index.dart';
 /// monochrome (and should adopt the current text colour) or full-colour.
 enum SocialProvider {
   google(AppAssets.googleLogo, monochrome: false, label: 'Google'),
-  apple(AppAssets.appleLogo, monochrome: true, label: 'Apple'),
-  facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
+  apple(AppAssets.appleLogo, monochrome: true, label: 'Apple');
+  // Facebook sign-in is disabled for now — re-enable by uncommenting.
+  // facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
 
   const SocialProvider(
     this.asset, {
@@ -25,17 +27,24 @@ enum SocialProvider {
 /// Icon-only by design: at this size the brand marks alone read cleaner than
 /// logo + text, and keep the row calm next to the primary call-to-action.
 class SocialSignInRow extends StatelessWidget {
-  const SocialSignInRow({
-    super.key,
-    required this.onSelected,
-    this.providers = SocialProvider.values,
-  });
+  const SocialSignInRow({super.key, required this.onSelected, this.providers});
 
   final ValueChanged<SocialProvider> onSelected;
-  final List<SocialProvider> providers;
+
+  /// Providers to show. Defaults to a platform-aware set: Google everywhere,
+  /// Apple only on Apple platforms (iOS/macOS), where its guidelines require it.
+  final List<SocialProvider>? providers;
+
+  static List<SocialProvider> get _defaultProviders {
+    final isApplePlatform =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    return [SocialProvider.google, if (isApplePlatform) SocialProvider.apple];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final providers = this.providers ?? _defaultProviders;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
