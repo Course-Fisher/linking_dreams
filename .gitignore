@@ -33,6 +33,16 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Nested Flutter project kept on disk but deliberately not tracked — its
+# build/ output (multi-hundred-MB .so files, debug APKs) once landed in a
+# commit and made the repo unpushable.
+lib/core/nextbanker/
+
+# Unanchored guards: `/build/` above only covers the repo root, so build
+# output from any nested project would otherwise slip through.
+**/build/
+**/.gradle/
+
 # Symbolication related
 app.*.symbols
 
