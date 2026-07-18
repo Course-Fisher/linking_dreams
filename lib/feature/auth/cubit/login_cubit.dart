@@ -47,7 +47,13 @@ class LoginCubit extends AppCubit<LoginState> {
       return;
     }
 
-    emit(state.copyWith(status: AuthFormStatus.submitting, clearFailure: true));
+    emit(
+      state.copyWith(
+        status: AuthFormStatus.submitting,
+        clearFailure: true,
+        pendingProvider: provider,
+      ),
+    );
 
     final result = await _service.signInWithGoogle();
 

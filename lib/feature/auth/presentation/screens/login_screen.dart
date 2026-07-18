@@ -70,7 +70,7 @@ class _LoginViewState extends State<_LoginView> {
 
     final heroHeight = keyboardOpen
         ? (screenHeight * 0.24).clamp(188.0, 240.0)
-        : (screenHeight * 0.40).clamp(220.0, 280.0);
+        : (screenHeight * 0.36).clamp(200.0, 260.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -145,7 +145,7 @@ class _LoginViewState extends State<_LoginView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(height: 64.h),
+            SizedBox(height: 24.h),
             Form(
               key: _formKey,
               child: Column(
@@ -200,30 +200,53 @@ class _LoginViewState extends State<_LoginView> {
                 ),
               ],
             ),
-            SizedBox(height: 14.h),
+            SizedBox(height: 16.h),
             BlocBuilder<LoginCubit, LoginState>(
-              buildWhen: (p, c) => p.status != c.status,
+              buildWhen: (p, c) =>
+                  p.status != c.status ||
+                  p.pendingProvider != c.pendingProvider,
               builder: (context, state) => AuthPrimaryButton(
                 label: 'Log in',
-                isLoading: state.status.isSubmitting,
+                // Only the email/password flow spins here — a Google sign-in
+                // shows its progress on the Google tile instead.
+                isLoading:
+                    state.status.isSubmitting && state.pendingProvider == null,
                 onPressed: _submit,
               ),
             ),
-            SizedBox(height: 18.h),
+            SizedBox(height: 12.h),
+            // Secondary path sits directly under Log in: learn vs. teach.
+            _BecomeInstructorButton(
+              onTap: () => context.pushNamed(
+                AppRoutes.webView,
+                extra: const WebViewArgs(
+                  url: AppConstants.instructorSignupUrl,
+                  title: 'Become an Instructor',
+                ),
+              ),
+            ),
+            SizedBox(height: 20.h),
             const AuthDivider(label: 'or continue with'),
-            // The Google flow hands off to a native sheet, so the row is muted
-            // and inert while a sign-in is in flight — a second tap mid-flow
-            // would race the first.
+            // The Google flow hands off to a native sheet, so the row is inert
+            // while any sign-in is in flight — a second tap mid-flow would race
+            // the first. It only fades for the email flow; when a provider is
+            // pending its own tile spins, and dimming would bury that spinner.
             BlocBuilder<LoginCubit, LoginState>(
-              buildWhen: (p, c) => p.status != c.status,
+              buildWhen: (p, c) =>
+                  p.status != c.status ||
+                  p.pendingProvider != c.pendingProvider,
               builder: (context, state) {
                 final busy = state.status.isSubmitting;
+                final pending = state.pendingProvider;
                 return IgnorePointer(
                   ignoring: busy,
                   child: AnimatedOpacity(
-                    opacity: busy ? 0.4 : 1,
+                    opacity: busy && pending == null ? 0.4 : 1,
                     duration: const Duration(milliseconds: 150),
                     child: SocialSignInRow(
+                      loadingProvider: busy
+                          ? SocialProvider.fromName(pending)
+                          : null,
                       onSelected: (provider) => context
                           .read<LoginCubit>()
                           .signInWithProvider(provider.name),
@@ -238,17 +261,7 @@ class _LoginViewState extends State<_LoginView> {
               actionLabel: 'Create an account',
               onPressed: () => context.pushNamed(AppRoutes.signup),
             ),
-            SizedBox(height: 6.h),
-            _BecomeInstructorButton(
-              onTap: () => context.pushNamed(
-                AppRoutes.webView,
-                extra: const WebViewArgs(
-                  url: AppConstants.instructorSignupUrl,
-                  title: 'Become an Instructor',
-                ),
-              ),
-            ),
-            SizedBox(height: 8.h),
+            SizedBox(height: 12.h),
           ],
         ),
       ),

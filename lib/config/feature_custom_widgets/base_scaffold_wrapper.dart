@@ -87,7 +87,14 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
         floatingActionButton:
             floatingActionButton ??
             Padding(
-              padding: const EdgeInsets.only(bottom: 100, right: 10),
+              // Clear the floating nav pill: fixed pill clearance plus the
+              // device's bottom safe-area inset (home indicator / gesture bar),
+              // which varies per physical device — a fixed offset alone lets the
+              // FAB touch the nav bar on devices with a taller inset.
+              padding: EdgeInsets.only(
+                bottom: 0 + MediaQuery.of(context).padding.bottom,
+                right: 10,
+              ),
               child: const CustomerCareFab(),
             ),
         body: SafeArea(

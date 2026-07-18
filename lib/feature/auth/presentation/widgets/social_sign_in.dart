@@ -1,13 +1,15 @@
+import 'package:course_fisher/core/index.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:course_fisher/core/index.dart';
 
 /// A third-party sign-in provider: its brand mark plus whether that mark is
 /// monochrome (and should adopt the current text colour) or full-colour.
 enum SocialProvider {
   google(AppAssets.googleLogo, monochrome: false, label: 'Google'),
-  apple(AppAssets.appleLogo, monochrome: true, label: 'Apple'),
-  facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
+  apple(AppAssets.appleLogo, monochrome: true, label: 'Apple');
+  // Facebook sign-in is disabled for now — re-enable by uncommenting.
+  // facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
 
   const SocialProvider(
     this.asset, {
@@ -18,6 +20,13 @@ enum SocialProvider {
   final String asset;
   final bool monochrome;
   final String label;
+
+  static SocialProvider? fromName(String? name) {
+    for (final provider in values) {
+      if (provider.name == name) return provider;
+    }
+    return null;
+  }
 }
 
 /// A centred row of compact, equally-weighted social sign-in buttons.
@@ -28,20 +37,34 @@ class SocialSignInRow extends StatelessWidget {
   const SocialSignInRow({
     super.key,
     required this.onSelected,
-    this.providers = SocialProvider.values,
+    this.providers,
+    this.loadingProvider,
   });
 
   final ValueChanged<SocialProvider> onSelected;
-  final List<SocialProvider> providers;
+ final SocialProvider? loadingProvider;
+
+  /// Providers to show. Defaults to a platform-aware set: Google everywhere,
+  /// Apple only on Apple platforms (iOS/macOS), where its guidelines require it.
+  final List<SocialProvider>? providers;
+
+  static List<SocialProvider> get _defaultProviders {
+    final isApplePlatform =
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+    return [SocialProvider.google, if (isApplePlatform) SocialProvider.apple];
+  }
 
   @override
   Widget build(BuildContext context) {
+    final providers = this.providers ?? _defaultProviders;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         for (final provider in providers) ...[
           _SocialTile(
             provider: provider,
+            isLoading: provider == loadingProvider,
             onPressed: () => onSelected(provider),
           ),
           if (provider != providers.last) SizedBox(width: 14.w),
@@ -52,10 +75,15 @@ class SocialSignInRow extends StatelessWidget {
 }
 
 class _SocialTile extends StatelessWidget {
-  const _SocialTile({required this.provider, required this.onPressed});
+  const _SocialTile({
+    required this.provider,
+    required this.onPressed,
+    this.isLoading = false,
+  });
 
   final SocialProvider provider;
   final VoidCallback onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -63,18 +91,37 @@ class _SocialTile extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Continue with ${provider.label}',
+      enabled: !isLoading,
+      label: isLoading
+          ? 'Signing in with ${provider.label}'
+          : 'Continue with ${provider.label}',
       child: InkResponse(
-        onTap: onPressed,
+        onTap: isLoading ? null : onPressed,
         radius: 28.w,
         child: Padding(
           padding: EdgeInsets.all(16.w),
-          child: AdaptiveImage(
-            imageUrl: provider.asset,
+          // Same 24.w box either way, so the row doesn't reflow mid-sign-in.
+          child: SizedBox(
             height: 24.w,
             width: 24.w,
-            fit: BoxFit.contain,
-            color: provider.monochrome ? colors.onSurface : null,
+            child: isLoading
+                ? Center(
+                    child: SizedBox(
+                      height: 20.w,
+                      width: 20.w,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  )
+                : AdaptiveImage(
+                    imageUrl: provider.asset,
+                    height: 24.w,
+                    width: 24.w,
+                    fit: BoxFit.contain,
+                    color: provider.monochrome ? colors.onSurface : null,
+                  ),
           ),
         ),
       ),

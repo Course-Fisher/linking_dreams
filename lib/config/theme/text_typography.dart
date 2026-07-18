@@ -15,23 +15,26 @@ import '../utils/constants/index.dart';
 ///    Udemy Sans used across every UI and body style.
 final TextTheme textThemeStyle = TextTheme(
   // ── Serif display (hero / marketing headlines) ─────────────────────────────
+  // Sizes are tuned to Udemy's mobile scale — the large end of the scale reads
+  // noticeably smaller than a naive Material scale, so headlines/hero don't
+  // dwarf the content the way an oversized type ramp does.
   displayLarge: TextStyle(
     fontFamily: AppNames.serifFontFamily,
-    fontSize: 45.sp,
+    fontSize: 36.sp,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.5,
     height: 1.1,
   ),
   displayMedium: TextStyle(
     fontFamily: AppNames.serifFontFamily,
-    fontSize: 38.sp,
+    fontSize: 30.sp,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.5,
     height: 1.12,
   ),
   displaySmall: TextStyle(
     fontFamily: AppNames.serifFontFamily,
-    fontSize: 32.sp,
+    fontSize: 26.sp,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.3,
     height: 1.15,
@@ -39,31 +42,31 @@ final TextTheme textThemeStyle = TextTheme(
   // ── Sans headlines / section titles ────────────────────────────────────────
   headlineLarge: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 28.sp,
+    fontSize: 24.sp,
     fontWeight: FontWeight.w800,
     letterSpacing: -0.4,
   ),
   headlineMedium: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 24.sp,
+    fontSize: 21.sp,
     fontWeight: FontWeight.w800,
     letterSpacing: -0.4,
   ),
   headlineSmall: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 20.sp,
+    fontSize: 18.sp,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.3,
   ),
   titleLarge: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 20.sp,
+    fontSize: 18.sp,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.3,
   ),
   titleMedium: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 16.sp,
+    fontSize: 15.sp,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.2,
   ),
@@ -76,7 +79,7 @@ final TextTheme textThemeStyle = TextTheme(
   // ── Body ───────────────────────────────────────────────────────────────────
   bodyLarge: TextStyle(
     fontFamily: AppNames.fontFamily,
-    fontSize: 16.sp,
+    fontSize: 15.sp,
     fontWeight: FontWeight.w400,
     letterSpacing: 0,
     height: 1.4,
