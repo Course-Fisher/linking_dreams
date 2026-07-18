@@ -84,7 +84,12 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
         appBar: appBar,
         bottomSheet: bottomSheet,
         bottomNavigationBar: bottomNavigationBar,
-        floatingActionButton: floatingActionButton,
+        floatingActionButton:
+            floatingActionButton ??
+            Padding(
+              padding: const EdgeInsets.only(bottom: 100, right: 10),
+              child: const CustomerCareFab(),
+            ),
         body: SafeArea(
           bottom: !extendBehindNavBar,
           child: Padding(

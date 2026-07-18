@@ -1,15 +1,14 @@
 import '../../learning/models/index.dart';
-import 'gateway_payment_model.dart';
+import 'esewa_sdk_payment.dart';
 import 'payment_transaction_model.dart';
 
 /// Response of `POST /enrollments/intent` — the single entry point to
-/// checkout. Two shapes share it (docs/payment_api.md):
+/// checkout (docs/payment_mobile.md):
 ///
 /// - **Free path** (wholly-free course, or `mode: "free"`): [enrollment] is
 ///   set, [payment] is null — access is already granted, nothing more to do.
-/// - **Paid path**: [transaction] (the order) and [payment] (the signed
-///   gateway form) are set — submit the form, then confirm via the status
-///   endpoint.
+/// - **Paid path**: [transaction] (the order) and [payment] (the eSewa SDK
+///   config) are set — run the SDK, then confirm via the status endpoint.
 class EnrollmentIntentResult {
   const EnrollmentIntentResult({
     required this.status,
@@ -24,7 +23,7 @@ class EnrollmentIntentResult {
   final bool isFree;
   final EnrollmentModel? enrollment;
   final PaymentTransactionModel? transaction;
-  final GatewayPaymentModel? payment;
+  final EsewaSdkPayment? payment;
 
   /// Branch rule from the docs: no `payment` object → enrolled, done.
   bool get requiresPayment => payment != null;
@@ -42,9 +41,7 @@ class EnrollmentIntentResult {
             )
           : null,
       payment: json['payment'] is Map<String, dynamic>
-          ? GatewayPaymentModel.fromJson(
-              json['payment'] as Map<String, dynamic>,
-            )
+          ? EsewaSdkPayment.fromJson(json['payment'] as Map<String, dynamic>)
           : null,
     );
   }

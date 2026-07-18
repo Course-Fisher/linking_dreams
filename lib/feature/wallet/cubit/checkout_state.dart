@@ -40,8 +40,8 @@ class CheckoutState {
 
   final CheckoutStatus status;
 
-  /// The signed gateway form, set while [CheckoutStatus.awaitingGateway].
-  final GatewayPaymentModel? payment;
+  /// The eSewa SDK config, set while [CheckoutStatus.awaitingGateway].
+  final EsewaSdkPayment? payment;
   final Failure? failure;
 
   /// Optional user-facing note (e.g. why we parked in `paymentPending`).

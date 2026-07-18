@@ -1521,17 +1521,35 @@ class _BottomCta extends StatelessWidget {
     );
   }
 
+  /// Opens the course content — the CTA from the success celebration.
+  void _goToCourse(BuildContext context) {
+    context.pushNamed(
+      AppRoutes.courseSections,
+      pathParameters: {'courseId': '${state.course!.id}'},
+    );
+  }
+
   /// Reacts to checkout transitions: free enrollments and verified payments
   /// refresh the course (unlocking content); the cubit opens the native eSewa
   /// sheet itself (`awaitingGateway`); pending/failed offer check-again/retry.
   void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
     switch (checkout.status) {
       case CheckoutStatus.enrolled:
-        context.showSnackBar('Enrolled successfully!');
         context.read<CourseDetailCubit>().retry();
+        showSuccessCelebration(
+          context,
+          title: "You're enrolled! 🎉",
+          message: 'You now have full access to this course.',
+          onCta: () => _goToCourse(context),
+        );
       case CheckoutStatus.unlocked:
-        context.showSnackBar('Payment successful — course unlocked!');
         context.read<CourseDetailCubit>().retry();
+        showSuccessCelebration(
+          context,
+          title: 'Payment successful 🎉',
+          message: 'Your course is unlocked and ready to go.',
+          onCta: () => _goToCourse(context),
+        );
       case CheckoutStatus.paymentPending:
         showCustomSnackbar(
           context: context,

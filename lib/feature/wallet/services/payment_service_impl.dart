@@ -13,7 +13,7 @@ class PaymentServiceImpl implements PaymentService {
     String mode = 'full',
     List<int>? sectionIds,
     String? couponCode,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   }) {
     return _apiClient.post<EnrollmentIntentResult>(
       ApiEndpoints.enrollmentIntent,
@@ -26,6 +26,7 @@ class PaymentServiceImpl implements PaymentService {
           'mode': mode,
         if (couponCode != null && couponCode.isNotEmpty)
           'couponCode': couponCode,
+        // Required: mobile pays via the SDK, so this must be `esewa_sdk`.
         'provider': provider,
       },
       parser: (json) =>
@@ -34,9 +35,28 @@ class PaymentServiceImpl implements PaymentService {
   }
 
   @override
+  Future<Result<EsewaSdkPayment>> initiatePayment({
+    required int transactionId,
+    String provider = 'esewa_sdk',
+  }) {
+    return _apiClient.post<EsewaSdkPayment>(
+      ApiEndpoints.paymentInitiate(provider),
+      data: {'transactionId': transactionId},
+      parser: (json) {
+        // Response wraps the fresh SDK config in `payment` (tolerate a flat body).
+        final map = json as Map<String, dynamic>;
+        final payment = map['payment'] is Map<String, dynamic>
+            ? map['payment'] as Map<String, dynamic>
+            : map;
+        return EsewaSdkPayment.fromJson(payment);
+      },
+    );
+  }
+
+  @override
   Future<Result<PaymentStatusModel>> fetchPaymentStatus({
     required String providerRef,
-    String provider = 'esewa',
+    String provider = 'esewa_sdk',
   }) {
     return _apiClient.get<PaymentStatusModel>(
       ApiEndpoints.paymentStatus(provider, providerRef),

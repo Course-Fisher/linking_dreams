@@ -96,12 +96,15 @@ abstract final class ApiEndpoints {
   static String enrollmentForCourse(Object courseId) =>
       '/enrollments/course/$courseId';
 
-  // Payment-gateway legs of checkout (docs/payment_api.md). `intent` is
-  // idempotent and used for retries too; the status poll is the authoritative
-  // post-payment check. The gateway's own success/failure callbacks are never
-  // called by the app.
+  // Payment legs of checkout (docs/payment_mobile.md). On mobile `provider` is
+  // always `esewa_sdk`. `intent` starts checkout; `initiate` opens a NEW
+  // attempt on an existing order (retries only); the status poll is the
+  // authoritative post-payment check.
   static String paymentStatus(String provider, String providerRef) =>
       '/payments/$provider/status/$providerRef';
+
+  static String paymentInitiate(String provider) =>
+      '/payments/$provider/initiate';
 
   static const String myTransactions = '/transactions/my';
   static String transaction(Object id) => '/transactions/$id';
