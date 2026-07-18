@@ -65,7 +65,7 @@ class AppConfig {
       // i.e. the client the backend's Better Auth Google provider is configured
       // with. Sign-in only works while this matches the server's client id.
       googleServerClientId:
-          '135537113025-gpv7c5mpoas492r2nv2ftau87n3pm7tq.apps.googleusercontent.com',
+          '135537113025-4vvob7h3388qrebeg0bnsresidqu7hat.apps.googleusercontent.com',
       googleIosClientId: null,
       isProduction: kReleaseMode,
       esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',
