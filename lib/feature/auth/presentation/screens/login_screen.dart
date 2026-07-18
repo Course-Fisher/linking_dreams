@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
-import 'package:linking_dreams/config/router/app_routes.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/auth/cubit/index.dart';
-import 'package:linking_dreams/feature/auth/models/index.dart';
-import 'package:linking_dreams/feature/webview/index.dart';
+import 'package:course_fisher/config/router/app_routes.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/auth/cubit/index.dart';
+import 'package:course_fisher/feature/auth/models/index.dart';
+import 'package:course_fisher/feature/webview/index.dart';
 
 import '../widgets/index.dart';
 
@@ -202,10 +202,15 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 16.h),
             BlocBuilder<LoginCubit, LoginState>(
-              buildWhen: (p, c) => p.status != c.status,
+              buildWhen: (p, c) =>
+                  p.status != c.status ||
+                  p.pendingProvider != c.pendingProvider,
               builder: (context, state) => AuthPrimaryButton(
                 label: 'Log in',
-                isLoading: state.status.isSubmitting,
+                // Only the email/password flow spins here — a Google sign-in
+                // shows its progress on the Google tile instead.
+                isLoading:
+                    state.status.isSubmitting && state.pendingProvider == null,
                 onPressed: _submit,
               ),
             ),
@@ -222,10 +227,33 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 20.h),
             const AuthDivider(label: 'or continue with'),
-            SizedBox(height: 16.h),
-            SocialSignInRow(
-              onSelected: (provider) =>
-                  context.read<LoginCubit>().signInWithProvider(provider.name),
+            // The Google flow hands off to a native sheet, so the row is inert
+            // while any sign-in is in flight — a second tap mid-flow would race
+            // the first. It only fades for the email flow; when a provider is
+            // pending its own tile spins, and dimming would bury that spinner.
+            BlocBuilder<LoginCubit, LoginState>(
+              buildWhen: (p, c) =>
+                  p.status != c.status ||
+                  p.pendingProvider != c.pendingProvider,
+              builder: (context, state) {
+                final busy = state.status.isSubmitting;
+                final pending = state.pendingProvider;
+                return IgnorePointer(
+                  ignoring: busy,
+                  child: AnimatedOpacity(
+                    opacity: busy && pending == null ? 0.4 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: SocialSignInRow(
+                      loadingProvider: busy
+                          ? SocialProvider.fromName(pending)
+                          : null,
+                      onSelected: (provider) => context
+                          .read<LoginCubit>()
+                          .signInWithProvider(provider.name),
+                    ),
+                  ),
+                );
+              },
             ),
             SizedBox(height: 16.h),
             AuthFootnote(

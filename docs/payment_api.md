@@ -3,7 +3,7 @@
 A task-focused guide for **client developers** (web + mobile) integrating course
 enrollment and payment. If you're staring at `POST /enrollments/intent`,
 `POST /payments/:provider/initiate`, and `GET /payments/:provider/success` and
-wondering *why there are so many endpoints and which one to call* — start here.
+wondering _why there are so many endpoints and which one to call_ — start here.
 
 > For the data model, state machine, and server internals, see
 > [`docs/enrollment.md`](../enrollment.md). This guide is only about **what the
@@ -21,7 +21,7 @@ wondering *why there are so many endpoints and which one to call* — start here
 
 Everything else is either **not called by you** (the gateway calls it) or is a
 **retry-only** call you reach for after a failure. You never call `initiate`
-first, and you *never* call `success`/`failure` at all.
+first, and you _never_ call `success`/`failure` at all.
 
 ---
 
@@ -30,15 +30,15 @@ first, and you *never* call `success`/`failure` at all.
 There are 4 payment-flow endpoints, but they belong to **three different
 callers**. Most of the confusion is trying to call all of them from the app.
 
-| Endpoint | Called by | When | You call it? |
-|----------|-----------|------|:---:|
-| `POST /enrollments/intent` | **Your frontend** | User taps "Enroll / Buy" | ✅ **always, first** |
-| `GET /payments/:provider/status/:providerRef` | **Your frontend** | After checkout, to confirm | ✅ **yes** |
-| `POST /payments/:provider/initiate` | **Your frontend** | Only to **retry** a failed/abandoned payment | ⚠️ retry only |
-| `GET /payments/:provider/success` · `/failure` | **The payment gateway** (eSewa), via browser redirect | Automatically, after the user pays | ❌ **never** |
+| Endpoint                                       | Called by                                             | When                                         |     You call it?     |
+| ---------------------------------------------- | ----------------------------------------------------- | -------------------------------------------- | :------------------: |
+| `POST /enrollments/intent`                     | **Your frontend**                                     | User taps "Enroll / Buy"                     | ✅ **always, first** |
+| `GET /payments/:provider/status/:providerRef`  | **Your frontend**                                     | After checkout, to confirm                   |      ✅ **yes**      |
+| `POST /payments/:provider/initiate`            | **Your frontend**                                     | Only to **retry** a failed/abandoned payment |    ⚠️ retry only     |
+| `GET /payments/:provider/success` · `/failure` | **The payment gateway** (eSewa), via browser redirect | Automatically, after the user pays           |     ❌ **never**     |
 
 So in the normal flow **you call two endpoints**: `intent`, then `status`. The
-`success`/`failure` URLs are handed to the *gateway* inside the intent response
+`success`/`failure` URLs are handed to the _gateway_ inside the intent response
 (as `success_url` / `failure_url`) — the gateway's servers hit them, not you.
 
 ---
@@ -59,10 +59,10 @@ payments         "attempt #N to pay that order via eSewa"    (one row per try)
 
 The endpoints map onto that split:
 
-- `POST /enrollments/intent` creates the **order** (`transaction`) *and* kicks off
+- `POST /enrollments/intent` creates the **order** (`transaction`) _and_ kicks off
   the **first payment attempt**, returning a signed gateway form. One call does both.
 - `POST /payments/:provider/initiate` creates **another payment attempt** for the
-  *same* order — that's all it's for (retries). It does **not** create an order,
+  _same_ order — that's all it's for (retries). It does **not** create an order,
   so it's useless as a first call.
 - `GET /payments/:provider/success|failure` are the URLs the **gateway** redirects
   the browser to after payment. The backend re-verifies with eSewa server-to-server
@@ -129,14 +129,17 @@ Branch on the response: if there's no `payment` field, you're done.
 ## Step-by-step for the client
 
 ### 1. Before showing the button
+
 `GET /enrollments/course/:courseId` → returns the existing enrollment or `null`
 (not `404`). Use it to decide "Enroll" vs "Go to course".
 
 ### 2. Start checkout
+
 ```http
 POST /enrollments/intent
 { "courseId": 42, "mode": "full" }        // "full" (whole course) is the default
 ```
+
 - **Whole course:** just `courseId` (+ optional `mode:"full"`).
 - **Free tier:** `mode: "free"` (unlocks only free sections; no payment).
 - **Section-only (partial):** `sectionIds: [7, 9]` — omit `mode`.
@@ -146,7 +149,9 @@ POST /enrollments/intent
 If the response has **no `payment`** → free, unlock now. Otherwise keep going.
 
 ### 3. Send the user to the gateway
+
 The `payment` object is a ready-to-submit form — don't build it yourself:
+
 ```jsonc
 "payment": {
   "provider": "esewa",
@@ -160,6 +165,7 @@ The `payment` object is a ready-to-submit form — don't build it yourself:
               "signature": "…" }
 }
 ```
+
 - **Web:** build an HTML `<form method="POST" action="{url}">` with a hidden input
   per `fields` entry and submit it (redirects the browser to eSewa).
 - **Mobile:** POST the same fields in a WebView.
@@ -167,26 +173,34 @@ The `payment` object is a ready-to-submit form — don't build it yourself:
   step 5. Also keep `transaction.id` for retries.
 
 ### 4. Detect the return
+
 The gateway sends the user back to `success_url`/`failure_url`; the backend
 verifies and then **302-redirects to the app deep link**:
+
 ```
-linking_dreams://payment?status=success&txn=3300     # or status=failure
+course_fisher://payment?status=success&txn=3300     # or status=failure
 ```
+
 - **Mobile:** watch the WebView for that deep link, read `status`, close the WebView.
 - **Web:** the backend redirect lands on your return route; read the query params.
 
 Treat this only as a **signal to proceed** — not as proof of access. Confirm in step 5.
 
 ### 5. Confirm and unlock
+
 ```http
 GET /payments/esewa/status/ESEWA-3300-9f3ac1b2
 ```
+
 ```jsonc
-{ "providerRef": "ESEWA-3300-9f3ac1b2",
-  "payment": { "status": "completed", "providerTxnId": "000AWEO" },
-  "transaction": { "id": 3300, "status": "completed" },
-  "accessGranted": true }
+{
+	"providerRef": "ESEWA-3300-9f3ac1b2",
+	"payment": { "status": "completed", "providerTxnId": "000AWEO" },
+	"transaction": { "id": 3300, "status": "completed" },
+	"accessGranted": true,
+}
 ```
+
 - `accessGranted: true` → unlock; re-fetch `GET /enrollments/course/:courseId`.
 - `accessGranted: false` + `payment.status: "pending"` → still processing, poll again.
 - `payment.status: "failed"` → payment failed; offer retry (step 6).
@@ -195,31 +209,37 @@ Call this on WebView-close and/or after a short timeout. It's **idempotent** —
 successful poll after the redirect already granted access is a harmless no-op.
 
 ### 6. Retry a failed / abandoned payment
+
 The order (`transaction`) is still `pending`, so **don't call `intent` again** —
 that would 409. Start a fresh attempt on the same transaction:
+
 ```http
 POST /payments/esewa/initiate
 { "transactionId": 3300 }
 ```
+
 Returns a **new** `payment` object (new `transaction_uuid`/`providerRef` + fresh
 signature). Go back to step 3 with it.
 
 ### 7. Resume an interrupted checkout (recover a lost `transactionId`)
+
 Step 6 assumes you still hold `transaction.id` from step 2. If you don't — the app
 was closed mid-payment, or the user returns later / on another device — then
 `POST /enrollments/intent` comes back **`409` "…pending enrollment request…"**, and
 that body carries **no `transactionId`**. `GET /enrollments/course/:courseId` won't
-help either: a *pending* payment hasn't created an enrollment yet, so it still reads
+help either: a _pending_ payment hasn't created an enrollment yet, so it still reads
 back `null`. Recover the order from the transactions list, then resume:
+
 ```http
 GET /transactions/my?status=pending
 ```
+
 Match the row whose `courseId` is the course being enrolled, take its `id`, and
 resume at step 6 (`POST /payments/esewa/initiate { transactionId }`). Without this,
 a user who dropped off mid-payment is stuck re-tapping "Enroll" and getting `409`
 forever.
 
-> Not every `409` is recoverable this way — `intent` also `409`s when you *already*
+> Not every `409` is recoverable this way — `intent` also `409`s when you _already_
 > have full access or a free-tier row. If `/transactions/my?status=pending` has no
 > match for the course, treat the `409` as "already enrolled" and re-check
 > `GET /enrollments/course/:courseId`.
@@ -228,11 +248,11 @@ forever.
 
 ## Field cheat-sheet (where the poll inputs come from)
 
-| You need | Get it from |
-|----------|-------------|
-| `:provider` in the URL | `payment.provider` (e.g. `"esewa"`) |
-| `:providerRef` in the URL | `payment.fields.transaction_uuid` |
-| `transactionId` for retry | `transaction.id` |
+| You need                                         | Get it from                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------- |
+| `:provider` in the URL                           | `payment.provider` (e.g. `"esewa"`)                                       |
+| `:providerRef` in the URL                        | `payment.fields.transaction_uuid`                                         |
+| `transactionId` for retry                        | `transaction.id`                                                          |
 | `transactionId` when you lost it (after a `409`) | `GET /transactions/my?status=pending` → row with matching `courseId` (§7) |
 
 ---
@@ -256,15 +276,15 @@ forever.
 
 ## Error quick-reference
 
-| Call | Code | Meaning |
-|------|------|---------|
-| `POST /enrollments/intent` | `409` | Pending transaction exists, or already has full access / free tier |
-| | `404` | Course not found or unpublished |
-| | `400` | `couponCode`/`sectionIds` on a free-tier/free course |
-| `POST /payments/:provider/initiate` | `409` | Transaction is not `pending` |
-| | `403` | Transaction not owned by caller |
-| | `404` | Transaction not found · `400` unknown provider |
-| `GET /payments/:provider/status/:providerRef` | `404` | Unknown `providerRef` |
+| Call                                          | Code  | Meaning                                                            |
+| --------------------------------------------- | ----- | ------------------------------------------------------------------ |
+| `POST /enrollments/intent`                    | `409` | Pending transaction exists, or already has full access / free tier |
+|                                               | `404` | Course not found or unpublished                                    |
+|                                               | `400` | `couponCode`/`sectionIds` on a free-tier/free course               |
+| `POST /payments/:provider/initiate`           | `409` | Transaction is not `pending`                                       |
+|                                               | `403` | Transaction not owned by caller                                    |
+|                                               | `404` | Transaction not found · `400` unknown provider                     |
+| `GET /payments/:provider/status/:providerRef` | `404` | Unknown `providerRef`                                              |
 
 All endpoints require the Better Auth session cookie **except** the two gateway
 callbacks (`success`/`failure`), which are anonymous by design.
@@ -275,7 +295,7 @@ callbacks (`success`/`failure`), which are anonymous by design.
 
 - `GET /enrollments/history` — the "My Learning" list (paginated).
 - `PATCH /enrollments/:id` `{ "status": "cancelled" }` — self-service cancel of an
-  `active` enrollment. Course *completion* is driven by lesson progress, not set here.
+  `active` enrollment. Course _completion_ is driven by lesson progress, not set here.
 - `POST /refunds` — request a refund on a `completed` transaction (staff-approved).
 
 Full request/response bodies live in

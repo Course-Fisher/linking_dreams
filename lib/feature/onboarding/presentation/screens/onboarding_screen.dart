@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
-import 'package:linking_dreams/config/router/app_routes.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/config/router/app_routes.dart';
+import 'package:course_fisher/core/index.dart';
 
 import '../../onboarding_gate.dart';
 import '../widgets/animated_onboarding_illustration.dart';

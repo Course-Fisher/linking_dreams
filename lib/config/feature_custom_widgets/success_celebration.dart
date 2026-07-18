@@ -1,9 +1,6 @@
+import 'package:course_fisher/config/index.dart';
+import 'package:course_fisher/core/constants/index.dart';
 import 'package:flutter/material.dart';
-import 'package:linking_dreams/core/constants/app_constants.dart';
-import 'package:linking_dreams/config/theme/app_colors.dart';
-
-import 'confetti_burst.dart';
-import 'custom_button.dart';
 
 /// A premium "moment of delight" for a completed action (payment verified, free
 /// enrolment, etc.): a [ConfettiBurst] rains from the top of the screen while a

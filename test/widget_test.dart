@@ -5,9 +5,9 @@
 // // the layered architecture stays easy to test.
 // import 'package:flutter_test/flutter_test.dart';
 
-// import 'package:linking_dreams/config/config.dart';
-// import 'package:linking_dreams/feature/home/data/home_repository.dart';
-// import 'package:linking_dreams/feature/home/models/dream.dart';
+// import 'package:course_fisher/config/config.dart';
+// import 'package:course_fisher/feature/home/data/home_repository.dart';
+// import 'package:course_fisher/feature/home/models/dream.dart';
 
 // class _FakeHomeRepository implements HomeRepository {
 //   @override

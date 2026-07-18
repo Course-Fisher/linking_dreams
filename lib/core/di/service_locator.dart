@@ -44,8 +44,15 @@ Future<void> setupLocator() async {
 
   // ── Auth ────────────────────────────────────────────────────────────────
   locator
+    // Singleton: the Google SDK allows exactly one `initialize`, so the wrapper
+    // that caches it must be shared rather than rebuilt per screen.
+    ..registerLazySingleton<GoogleSignInService>(GoogleSignInServiceImpl.new)
     ..registerLazySingleton<AuthService>(
-      () => AuthServiceImpl(locator<ApiClient>(), locator<TokenStorage>()),
+      () => AuthServiceImpl(
+        locator<ApiClient>(),
+        locator<TokenStorage>(),
+        locator<GoogleSignInService>(),
+      ),
     )
     // Singleton: the app-wide session source of truth (drives the router).
     ..registerLazySingleton<AuthCubit>(() => AuthCubit(locator<AuthService>()))

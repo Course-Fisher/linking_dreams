@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// A polished N-box OTP entry field.
 ///

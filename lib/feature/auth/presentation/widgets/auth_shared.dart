@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// Compact, restrained brand lockup shared by every auth screen. The pink is
 /// reserved for the small logo tile only — enough to signal identity without

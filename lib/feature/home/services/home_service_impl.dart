@@ -1,5 +1,5 @@
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/index.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/index.dart';
 
 class HomeServiceImpl implements HomeService {
   const HomeServiceImpl(this._apiClient);

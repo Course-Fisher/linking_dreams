@@ -1,4 +1,4 @@
-package com.example.linking_dreams
+package com.coursefisher.app
 
 import io.flutter.embedding.android.FlutterActivity
 

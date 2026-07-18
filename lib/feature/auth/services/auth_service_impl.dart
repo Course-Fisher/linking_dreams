@@ -1,12 +1,14 @@
 import '../../../core/index.dart';
 import '../models/index.dart';
 import 'auth_service.dart';
+import 'google_sign_in_service.dart';
 
 class AuthServiceImpl implements AuthService {
-  const AuthServiceImpl(this._api, this._tokens);
+  const AuthServiceImpl(this._api, this._tokens, this._google);
 
   final ApiClient _api;
   final TokenStorage _tokens;
+  final GoogleSignInService _google;
 
   @override
   Future<Result<AuthSession>> signUp(SignUpRequest request) {
@@ -23,9 +25,30 @@ class AuthServiceImpl implements AuthService {
   }
 
   @override
-  Future<Result<AuthSession>> signInSocial(SocialSignInRequest request) {
-    return _authenticate(ApiEndpoints.signInSocial, request.toJson());
+  Future<Result<AuthSession>> signInWithGoogle() async {
+    try {
+      // Step 1 — the native picker mints an ID token for the backend's audience.
+      final idToken = await _google.signIn();
+      if (idToken == null) {
+        return const Result.failure(
+          CancelledFailure('Google sign-in was cancelled.'),
+        );
+      }
+
+      // Step 2 — exchange it for a real session. `SocialSignInRequest` nests the
+      // token the way Better Auth wants: `idToken: { token: ... }`.
+      return _authenticate(
+        ApiEndpoints.signInSocial,
+        SocialSignInRequest(provider: 'google', idToken: idToken).toJson(),
+      );
+    } catch (e) {
+      // The SDK throws for cancel-adjacent and misconfiguration cases; the
+      // mapper turns those into a readable Failure so no session escapes here.
+      return Result.failure(mapErrorToFailure(e));
+    }
   }
+
+
 
   /// Shared sign-in/up path: POST credentials, parse the session, and persist
   /// the body token as a belt-and-braces backup to the interceptor's header
@@ -68,6 +91,9 @@ class AuthServiceImpl implements AuthService {
       ApiEndpoints.signOut,
       parser: (_) {},
     );
+    // Drop the native Google session too, or the next tap silently re-uses the
+    // same account instead of showing the picker.
+    await _google.signOut();
     await _tokens.clearAll();
     return result;
   }

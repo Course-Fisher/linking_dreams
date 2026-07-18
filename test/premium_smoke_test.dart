@@ -14,13 +14,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:linking_dreams/config/index.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/auth/index.dart';
-import 'package:linking_dreams/feature/home/index.dart';
-import 'package:linking_dreams/feature/learning/index.dart';
-import 'package:linking_dreams/feature/profile/index.dart';
-import 'package:linking_dreams/feature/wishlist/index.dart';
+import 'package:course_fisher/config/index.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/auth/index.dart';
+import 'package:course_fisher/feature/home/index.dart';
+import 'package:course_fisher/feature/learning/index.dart';
+import 'package:course_fisher/feature/profile/index.dart';
+import 'package:course_fisher/feature/wishlist/index.dart';
 
 Map<String, dynamic> _courseJson(int id, String title) => {
   'id': id,

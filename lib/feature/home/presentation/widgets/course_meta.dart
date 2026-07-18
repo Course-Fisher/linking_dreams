@@ -47,7 +47,6 @@ class CourseLevelBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (level == CourseLevel.unknown) return const SizedBox.shrink();
-    final colors = context.colors;
     final label = level.name[0].toUpperCase() + level.name.substring(1);
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppConstants.radius + 2),

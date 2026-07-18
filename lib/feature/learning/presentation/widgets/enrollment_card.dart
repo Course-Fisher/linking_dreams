@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:linking_dreams/feature/home/index.dart';
+import 'package:course_fisher/feature/home/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';

@@ -32,12 +32,37 @@ class LoginCubit extends AppCubit<LoginState> {
     _resolve(result);
   }
 
+  /// Google is the only provider with a native SDK wired up; Apple/Facebook
+  /// would otherwise fire a request that cannot succeed, so they say so plainly.
   Future<void> signInWithProvider(String provider) async {
-    emit(state.copyWith(status: AuthFormStatus.submitting, clearFailure: true));
+    if (provider != 'google') {
+      safeEmit(
+        state.copyWith(
+          status: AuthFormStatus.failure,
+          failure: const Failure.unknown(
+            'Only Google sign-in is available right now.',
+          ),
+        ),
+      );
+      return;
+    }
 
-    final result = await _service.signInSocial(
-      SocialSignInRequest(provider: provider),
+    emit(
+      state.copyWith(
+        status: AuthFormStatus.submitting,
+        clearFailure: true,
+        pendingProvider: provider,
+      ),
     );
+
+    final result = await _service.signInWithGoogle();
+
+    // A cancelled picker isn't a failure worth shouting about — drop quietly
+    // back to the idle form instead of flashing an error.
+    if (result case ResultFailure(failure: CancelledFailure())) {
+      safeEmit(state.copyWith(status: AuthFormStatus.idle, clearFailure: true));
+      return;
+    }
 
     _resolve(result);
   }

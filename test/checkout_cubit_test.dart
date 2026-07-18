@@ -5,8 +5,8 @@
 // reached the authoritative status/verify API and the course never unlocked.
 import 'package:esewa_flutter_sdk/esewa_payment_success_result.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:linking_dreams/core/index.dart';
-import 'package:linking_dreams/feature/wallet/index.dart';
+import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/wallet/index.dart';
 
 class _FakePaymentService implements PaymentService {
   _FakePaymentService({

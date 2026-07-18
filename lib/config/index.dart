@@ -2,7 +2,7 @@
 /// configuration (env, theming, routing, root widget):
 ///
 /// ```dart
-/// import 'package:linking_dreams/config/index.dart';
+/// import 'package:course_fisher/config/index.dart';
 /// ```
 library;
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// Shown while [AuthCubit.bootstrap] resolves the persisted session. The
 /// router holds here until the auth status is known, then redirects to home or

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:linking_dreams/feature/course/index.dart';
+import 'package:course_fisher/feature/course/index.dart';
 
 import '../../../../core/index.dart';
 

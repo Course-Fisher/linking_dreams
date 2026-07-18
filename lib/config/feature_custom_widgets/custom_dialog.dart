@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:linking_dreams/core/constants/app_constants.dart';
-import 'package:linking_dreams/config/feature_custom_widgets/custom_button.dart';
+import 'package:course_fisher/core/constants/app_constants.dart';
+import 'package:course_fisher/config/feature_custom_widgets/custom_button.dart';
 
 class CustomDialog extends StatelessWidget {
   final String title;

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:linking_dreams/core/index.dart';
+import 'package:course_fisher/core/index.dart';
 
 /// A friendly, asset-free "learning" illustration for the top of the auth
 /// screens — a soft branded backdrop (blobs, dotted grid, orbit arc) with a

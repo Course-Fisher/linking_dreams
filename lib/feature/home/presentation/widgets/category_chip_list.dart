@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
@@ -82,9 +81,7 @@ class _CategoryPill extends StatelessWidget {
           color: selected ? null : colors.surface,
           borderRadius: BorderRadius.circular(100),
           border: Border.all(
-            color: selected
-                ? Colors.transparent
-                : colors.outlineVariant,
+            color: selected ? Colors.transparent : colors.outlineVariant,
             width: 1.2,
           ),
           boxShadow: selected
