@@ -37,6 +37,19 @@ class AuthUser {
     );
   }
 
+  /// Mirror of [AuthUser.fromJson], so a resolved user can be cached verbatim
+  /// and rehydrated on the next launch (see `AuthUserCache`).
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'name': name,
+    'emailVerified': emailVerified,
+    'image': image,
+    'accountType': accountType,
+    'phoneNumber': phoneNumber,
+    'bio': bio,
+  };
+
   AuthUser copyWith({
     String? name,
     String? image,

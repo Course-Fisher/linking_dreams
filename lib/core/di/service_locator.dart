@@ -39,6 +39,10 @@ Future<void> setupLocator() async {
     () => ApiClient(
       tokens: locator<TokenStorage>(),
       connectivity: locator<ConnectivityService>(),
+      // Resolved lazily *inside* the callback, not captured here: ApiClient →
+      // AuthCubit → AuthService → ApiClient is a cycle, and it only stays
+      // acyclic because this runs long after registration, on a real 401.
+      onUnauthorized: () => locator<AuthCubit>().onSessionExpired(),
     ),
   );
 
@@ -54,8 +58,13 @@ Future<void> setupLocator() async {
         locator<GoogleSignInService>(),
       ),
     )
+    // Encrypted cache of the last resolved profile, so a launch without a
+    // usable network still renders the signed-in UI with a real name.
+    ..registerLazySingleton<AuthUserCache>(() => SecureAuthUserCache())
     // Singleton: the app-wide session source of truth (drives the router).
-    ..registerLazySingleton<AuthCubit>(() => AuthCubit(locator<AuthService>()))
+    ..registerLazySingleton<AuthCubit>(
+      () => AuthCubit(locator<AuthService>(), locator<AuthUserCache>()),
+    )
     // Factories: one short-lived form cubit per screen.
     ..registerFactory<LoginCubit>(
       () => LoginCubit(locator<AuthService>(), locator<AuthCubit>()),

@@ -161,6 +161,32 @@ class _FakeWishlistService implements WishlistService {
       const Result.success(null);
 }
 
+/// AuthCubit now reconciles every sign-in through `get-session`, so a test that
+/// signs a user in would otherwise fire a real request and leave the
+/// connectivity check's timer pending. Only the session-resolving members are
+/// exercised here; the rest throw so an unexpected call fails loudly instead of
+/// silently returning a canned success.
+class _FakeAuthService implements AuthService {
+  static const user = AuthUser(
+    id: 'u1',
+    email: 'asha@example.com',
+    name: 'Asha Sharma',
+  );
+
+  @override
+  Future<Result<AuthUser>> currentUser() async => const Result.success(user);
+
+  @override
+  Future<String?> readToken() async => null;
+
+  @override
+  Future<Result<void>> signOut() async => const Result.success(null);
+
+  @override
+  noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName} is not faked');
+}
+
 class _FakeProfileService implements ProfileService {
   @override
   Future<Result<StudentModel>> fetchProfile() async => Result.success(
@@ -269,6 +295,14 @@ void main() {
     AppConfig.init();
     await setupLocator();
     locator
+      ..unregister<AuthService>()
+      ..registerLazySingleton<AuthService>(_FakeAuthService.new)
+      ..unregister<AuthUserCache>()
+      ..registerLazySingleton<AuthUserCache>(InMemoryAuthUserCache.new)
+      ..unregister<AuthCubit>()
+      ..registerLazySingleton<AuthCubit>(
+        () => AuthCubit(locator<AuthService>(), locator<AuthUserCache>()),
+      )
       ..unregister<LearningService>()
       ..registerLazySingleton<LearningService>(_FakeLearningService.new)
       ..unregister<WishlistService>()

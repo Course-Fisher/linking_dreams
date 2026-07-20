@@ -15,7 +15,8 @@ class ApiClient {
     Dio? dio,
     TokenStorage? tokens,
     ConnectivityService? connectivity,
-  }) : _dio = dio ?? _buildDio(tokens, connectivity);
+    Future<void> Function()? onUnauthorized,
+  }) : _dio = dio ?? _buildDio(tokens, connectivity, onUnauthorized);
 
   final Dio _dio;
 
@@ -24,6 +25,7 @@ class ApiClient {
   static Dio _buildDio(
     TokenStorage? tokens,
     ConnectivityService? connectivity,
+    Future<void> Function()? onUnauthorized,
   ) {
     final config = AppConfig.instance;
     final dio = Dio(
@@ -40,9 +42,12 @@ class ApiClient {
     if (connectivity != null) {
       dio.interceptors.add(ConnectivityInterceptor(connectivity));
     }
-    // Attaches the bearer token and captures `set-auth-token` on auth calls.
+    // Attaches the bearer token, captures `set-auth-token` on auth calls, and
+    // reports a rejected token so the session can be torn down app-wide.
     if (tokens != null) {
-      dio.interceptors.add(ApiInterceptor(tokens));
+      dio.interceptors.add(
+        ApiInterceptor(tokens, onUnauthorized: onUnauthorized),
+      );
     }
 
     if (config.enableLogging) {
