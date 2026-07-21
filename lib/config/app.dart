@@ -1,9 +1,9 @@
-import 'package:debug_deck/debug_deck.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/cubit/index.dart';
+import 'package:debug_deck/debug_deck.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 /// Root widget. Wraps the app in [ScreenUtilInit] (so `.sp/.w/.h/.r` resolve),
 /// then wires the ported light/dark themes and the router into a single
@@ -21,13 +21,7 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
-    // Re-resolve the session whenever the app comes back to the foreground.
-    // This is what recovers a launch that started offline or while the API was
-    // down, and what notices a session revoked on another device. It's a no-op
-    // when signed out, and de-duped against any refresh already in flight.
-    _lifecycle = AppLifecycleListener(
-      onResume: () => locator<AuthCubit>().refreshSession(),
-    );
+    locator<AuthCubit>().refreshSession();
   }
 
   @override

@@ -63,8 +63,17 @@ class AuthServiceImpl implements AuthService {
       parser: (json) => AuthSession.fromJson(json as Map<String, dynamic>),
     );
 
-    if (result case Success(:final data) when data.token != null) {
-      await _tokens.write(data.token!);
+    if (result case Success(:final data)) {
+      if (data.token != null && data.token!.isNotEmpty) {
+        await _tokens.write(data.token!);
+        AppLogger.i('Persisted token from $path body', name: 'AUTH');
+      } else {
+        // Not necessarily a problem — sign-up legitimately returns no session,
+        // and some flows only send the token in the `set-auth-token` header
+        // (captured by ApiInterceptor). But if this logs on sign-IN, the header
+        // capture is the only thing standing between us and a lost session.
+        AppLogger.i('No token in $path body', name: 'AUTH');
+      }
     }
     return result;
   }

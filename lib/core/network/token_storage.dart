@@ -1,5 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../utils/logger.dart';
+
 /// Stores the Better Auth session token used as `Authorization: Bearer <token>`.
 ///
 /// Kept as an abstraction so the backing store can change without touching the
@@ -50,8 +52,10 @@ class SecureTokenStorage implements TokenStorage {
     : _storage =
           storage ??
           const FlutterSecureStorage(
-            aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+            aOptions: AndroidOptions(),
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock,
+            ),
           );
 
   static const String _tokenKey = 'session_token';
@@ -63,8 +67,23 @@ class SecureTokenStorage implements TokenStorage {
   @override
   Future<String?> read() async {
     if (_loaded) return _cached;
-    _cached = await _storage.read(key: _tokenKey);
-    _loaded = true;
+    try {
+      _cached = await _storage.read(key: _tokenKey);
+      _loaded = true;
+    } catch (e) {
+      // The Keychain/Keystore can genuinely fail to decrypt — an Android
+      // auto-backup restored onto a new device, a reset keystore. Throwing here
+      // propagates out of `AuthCubit.bootstrap()`, which is `unawaited`, leaving
+      // the session unresolved and the router parked on the splash forever.
+      //
+      // Report "no token" so the launch always resolves, but deliberately leave
+      // `_loaded` false and write nothing: the stored value is untouched, so a
+      // transient failure recovers on the next read instead of being cached as
+      // a permanent signed-out answer. Logged loudly because a *throwing* read
+      // and an *empty* store both surface as "no token" to the caller.
+      AppLogger.e('Token read FAILED (storage error): $e', name: 'AUTH');
+      return null;
+    }
     return _cached;
   }
 
@@ -72,11 +91,31 @@ class SecureTokenStorage implements TokenStorage {
   Future<void> write(String token) async {
     _cached = token;
     _loaded = true;
-    await _storage.write(key: _tokenKey, value: token);
+    try {
+      await _storage.write(key: _tokenKey, value: token);
+      final persisted = await _storage.read(key: _tokenKey);
+      if (persisted == token) {
+        AppLogger.i(
+          'Token PERSISTED + verified (${token.length} chars)',
+          name: 'AUTH',
+        );
+      } else {
+        AppLogger.e(
+          'Token write did NOT persist! wrote ${token.length} chars, '
+          'read back ${persisted == null ? 'NULL' : '${persisted.length} chars'}',
+          name: 'AUTH',
+        );
+      }
+    } catch (e) {
+      // Silently losing the write is exactly how a user ends up back on the
+      // login screen after a restart with no clue why.
+      AppLogger.e('Token write FAILED: $e', name: 'AUTH');
+    }
   }
 
   @override
   Future<void> clear() async {
+    AppLogger.e('Token CLEARED', name: 'AUTH', stackTrace: StackTrace.current);
     _cached = null;
     _loaded = true;
     await _storage.delete(key: _tokenKey);
@@ -84,6 +123,13 @@ class SecureTokenStorage implements TokenStorage {
 
   @override
   Future<void> clearAll() async {
+    // Logged with a stack trace: this is the nuclear option, and if it fires
+    // anywhere other than an explicit sign-out, that stack names the culprit.
+    AppLogger.e(
+      'Token WIPED (clearAll)',
+      name: 'AUTH',
+      stackTrace: StackTrace.current,
+    );
     _cached = null;
     _loaded = true;
     // deleteAll wipes every key this app has written (token + anything added

@@ -1,13 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Required for all network access (auth, course API, eSewa checkout).
          The debug/profile manifests get this automatically from the Flutter
          tool, but release builds merge only this manifest — without it, every
          network request fails silently. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application
+   <application
         android:label="course_fisher"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        tools:replace="android:allowBackup,android:fullBackupContent">
         <activity
             android:name=".MainActivity"
             android:exported="true"

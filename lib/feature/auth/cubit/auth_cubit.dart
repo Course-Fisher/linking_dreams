@@ -46,9 +46,30 @@ class AuthCubit extends AppCubit<AuthState> {
   /// `get-session` reconciles in the background. An offline launch therefore
   /// lands on Home with the user's name already rendered.
   Future<void> bootstrap() async {
+    try {
+      await _bootstrap();
+    } catch (e) {
+      // Nothing in here may leave [AuthStatus.unknown] standing: the router
+      // holds on the splash until the session resolves, and this call is
+      // `unawaited` in the service locator, so an escaping error would strand
+      // the app on the splash screen with no way forward.
+      AppLogger.e(
+        'Bootstrap failed, resolving as signed out: $e',
+        name: 'AUTH',
+      );
+      safeEmit(const AuthState(status: AuthStatus.unauthenticated));
+    }
+  }
+
+  Future<void> _bootstrap() async {
     final token = await _service.readToken();
+    AppLogger.i(
+      'Launch: stored token = ${token == null ? 'NULL' : '${token.length} chars'}',
+      name: 'AUTH',
+    );
     if (token == null || token.isEmpty) {
       // No token: nothing to validate, and any cached profile is a leftover.
+      AppLogger.i('Launch: no token, skipping get-session', name: 'AUTH');
       await _userCache.clear();
       safeEmit(const AuthState(status: AuthStatus.unauthenticated));
       return;
@@ -72,7 +93,7 @@ class AuthCubit extends AppCubit<AuthState> {
   /// sign-in, after a profile edit. Concurrent calls share one request, and
   /// calls made while signed out are a no-op.
   Future<void> refreshSession() {
-    if (!state.isAuthenticated) return Future.value();
+    // if (!state.isAuthenticated) return Future.value();
     return _refreshInFlight ??= _refreshSession().whenComplete(
       () => _refreshInFlight = null,
     );
@@ -83,7 +104,13 @@ class AuthCubit extends AppCubit<AuthState> {
       safeEmit(state.copyWith(sync: SessionSync.refreshing));
     }
 
+    AppLogger.i('Calling get-session...', name: 'AUTH');
     final result = await _service.currentUser();
+    AppLogger.i(
+      'get-session -> ${result is Success ? 'SUCCESS' : 'FAILURE '
+                '${(result as ResultFailure).failure.runtimeType}'}',
+      name: 'AUTH',
+    );
 
     // Signed out (or expired) while the request was in flight — the answer is
     // about a session that no longer exists, so applying it would resurrect it.
@@ -100,14 +127,9 @@ class AuthCubit extends AppCubit<AuthState> {
           ),
         );
 
-      // The server explicitly says this session is dead. This is the *only*
-      // failure that may sign the user out.
       case ResultFailure(failure: UnauthorizedFailure()):
         await onSessionExpired();
 
-      // Offline, timeout, 5xx, parse error — the session is very likely still
-      // valid, we just couldn't confirm it. Stay signed in on whatever profile
-      // we already have and mark it stale so the UI can say so.
       case ResultFailure(:final failure):
         AppLogger.i(
           'Session refresh failed, staying signed in: ${failure.runtimeType}',
@@ -117,12 +139,6 @@ class AuthCubit extends AppCubit<AuthState> {
     }
   }
 
-  /// Promote to the signed-in state. Called by the form cubits on success with
-  /// the `user` from the sign-in / verify-email response.
-  ///
-  /// That user is used only to render the first frame without a flicker; the
-  /// [refreshSession] fired immediately after is what makes `get-session` the
-  /// canonical source, so the profile can never drift between the two payloads.
   Future<void> onAuthenticated(AuthUser user) async {
     await _userCache.write(user);
     safeEmit(
@@ -135,11 +151,6 @@ class AuthCubit extends AppCubit<AuthState> {
     await refreshSession();
   }
 
-  /// The server rejected our token (401/403) — from `get-session` or from any
-  /// other endpoint via the interceptor. Tear the session down for real.
-  ///
-  /// Idempotent: several in-flight requests can 401 at once, and only the
-  /// first does the work.
   Future<void> onSessionExpired() async {
     if (!state.isAuthenticated) return;
     safeEmit(
@@ -149,13 +160,10 @@ class AuthCubit extends AppCubit<AuthState> {
       ),
     );
     await _userCache.clear();
-    // Best-effort revoke + local wipe; the state above has already flipped so
-    // the router doesn't wait on the network to get the user off a dead session.
+
     await _service.signOut();
   }
 
-  /// Enter the app without signing in ("Skip"). Ephemeral — a relaunch
-  /// resolves back to signed-out until the user actually logs in.
   void continueAsGuest() {
     safeEmit(const AuthState(status: AuthStatus.guest, sync: SessionSync.idle));
   }
