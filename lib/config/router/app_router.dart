@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/di/index.dart';
 import '../../core/index.dart';
 import '../../feature/index.dart';
 import 'app_routes.dart';
@@ -16,8 +15,6 @@ abstract final class AppRouter {
     initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
     observers: [if (DebugTools.enabled) DebugTools.routeObserver],
-    // Re-run [_redirect] whenever the session state — or one of the gates —
-    // changes.
     refreshListenable: Listenable.merge([
       GoRouterRefreshStream(locator<AuthCubit>().stream),
       locator<OnboardingGate>(),
@@ -54,8 +51,6 @@ abstract final class AppRouter {
         path: AppRoutes.otpVerificationPath,
         name: AppRoutes.otpVerification,
         builder: (context, state) {
-          // The email + purpose ride in via `extra` (never in the URL). Without
-          // them there's nothing to verify, so fall back to the error screen.
           final args = state.extra;
           if (args is! OtpVerificationArgs) return const _RouteErrorScreen();
           return OtpVerificationScreen(args: args);
@@ -65,7 +60,6 @@ abstract final class AppRouter {
         path: AppRoutes.resetPasswordPath,
         name: AppRoutes.resetPassword,
         builder: (context, state) {
-          // Carries the verified email + entered OTP via `extra`.
           final args = state.extra;
           if (args is! ResetPasswordArgs) return const _RouteErrorScreen();
           return ResetPasswordScreen(args: args);
@@ -75,7 +69,6 @@ abstract final class AppRouter {
         path: AppRoutes.searchPath,
         name: AppRoutes.search,
         builder: (context, state) {
-          // Optional pre-seed (keyword / category) when arriving from Explore.
           final args = state.extra;
           return SearchScreen(args: args is SearchArgs ? args : null);
         },
@@ -161,16 +154,12 @@ abstract final class AppRouter {
         builder: (context, state) {
           final id = state.pathParameters['id'];
           if (id == null || id.isEmpty) return const _RouteErrorScreen();
-          // A partial instructor may ride in via `extra` to render instantly
-          // while `GET /instructors/:id` loads the full profile.
           final seed = state.extra is InstructorModel
               ? state.extra as InstructorModel
               : null;
           return InstructorProfileScreen(instructorId: id, seed: seed);
         },
       ),
-      // Profile sub-routes are pushed on top of the shell, so they carry the
-      // shared ProfileCubit themselves to stay in sync with the Profile tab.
       GoRoute(
         path: AppRoutes.editProfilePath,
         name: AppRoutes.editProfile,
@@ -185,8 +174,6 @@ abstract final class AppRouter {
         builder: (context, state) => BlocProvider<ProfileCubit>.value(
           value: locator<ProfileCubit>()..ensureLoaded(),
           child: PreferencesScreen(
-            // Post-signup one-time flow ("Save & exit" / "Start learning")
-            // vs. the regular editable screen from Home/Profile.
             onboarding: state.uri.queryParameters['onboarding'] == 'true',
           ),
         ),
@@ -195,8 +182,6 @@ abstract final class AppRouter {
         path: AppRoutes.webViewPath,
         name: AppRoutes.webView,
         builder: (context, state) {
-          // URL + title ride in via `extra`; without them there's nothing to
-          // show, so fall back to the error screen.
           final args = state.extra;
           if (args is! WebViewArgs) return const _RouteErrorScreen();
           return WebViewScreen(url: args.url, title: args.title);
@@ -257,13 +242,10 @@ abstract final class AppRouter {
     errorBuilder: (context, state) => _RouteErrorScreen(error: state.error),
   );
 
-  /// Central auth guard:
-  /// - while the session (or onboarding flag) is still resolving → hold on the
-  ///   splash screen;
-  /// - first launch, signed out → show the onboarding tour first;
-  /// - signed out (post-onboarding) → only the auth-flow screens are reachable;
-  /// - signed in → the auth/splash/onboarding screens bounce to home.
-  static String? _redirect(BuildContext context, GoRouterState state) {
+  static Future<String?> _redirect(
+    BuildContext context,
+    GoRouterState state,
+  ) async {
     final auth = locator<AuthCubit>().state;
     final onboarding = locator<OnboardingGate>();
     final location = state.matchedLocation;
@@ -271,21 +253,20 @@ abstract final class AppRouter {
     final onOnboarding = location == AppRoutes.onboardingPath;
     final onAuthFlow = AppRoutes.authFlowPaths.contains(location);
 
-    // Hold on the splash until both the session and the onboarding flag are
-    // known, so returning users never flash the tour before it's known they've
-    // already seen it.
-    if (!auth.isResolved || !onboarding.loaded) {
+    if (!onboarding.loaded) {
       return onSplash ? null : AppRoutes.splashPath;
     }
 
-    // The in-app browser is reachable in every auth state — a signed-out user
-    // opens it from Login ("Become an instructor"), a signed-in user from
-    // Profile — so let it through before the auth branches below.
     if (location == AppRoutes.webViewPath) return null;
 
-    if (auth.isAuthenticated) {
-      // Fresh sign-up: route to the one-time category-preferences onboarding
-      // before anything else. Cleared by the screen on save / "Save & exit".
+    if (auth.isGuest) {
+      return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
+    }
+
+    final token = await locator<AuthService>().readToken();
+    final hasToken = token != null && token.isNotEmpty;
+
+    if (hasToken) {
       if (locator<PreferencesPromptGate>().pending &&
           location != AppRoutes.preferencesPath) {
         return '${AppRoutes.preferencesPath}?onboarding=true';
@@ -295,21 +276,20 @@ abstract final class AppRouter {
           : null;
     }
 
-    // Guest ("skipped" login): free to browse the app and to revisit the auth
-    // screens to sign in later; only the splash/onboarding bounce them in.
-    if (auth.isGuest) {
-      return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
-    }
-
-    // Unauthenticated + first launch: the tour comes before anything else.
     if (!onboarding.completed) {
       return onOnboarding ? null : AppRoutes.onboardingPath;
     }
-
-    // Onboarded but signed out: the tour is done, so bounce it to login;
-    // otherwise allow the auth-flow screens and send everything else to login.
-    if (onOnboarding) return AppRoutes.loginPath;
-    return onAuthFlow ? null : AppRoutes.loginPath;
+    if (!hasToken) {
+      if (onOnboarding) {
+        Future.delayed(Duration(seconds: 1));
+        return AppRoutes.loginPath;
+      }
+      if (onAuthFlow) {
+        Future.delayed(Duration(seconds: 1));
+        return AppRoutes.loginPath;
+      }
+    }
+    return null;
   }
 }
 

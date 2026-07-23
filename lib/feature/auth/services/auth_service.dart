@@ -20,8 +20,19 @@ abstract interface class AuthService {
   /// Fetch the current session's user, validating the stored token.
   Future<Result<AuthUser>> currentUser();
 
-  /// Revoke the session server-side and clear the local token.
+  /// Revoke the session server-side and wipe **all** local data. This is the
+  /// explicit, user-initiated sign-out — the only thing allowed to erase the
+  /// device's stored session.
   Future<Result<void>> signOut();
+
+  /// Drop the local session because the *server* said it is dead (a 401, or a
+  /// `get-session` that resolves to no user).
+  ///
+  /// Deliberately narrower than [signOut]: no sign-out request (the token it
+  /// would carry is already rejected) and no `deleteAll` (which would also take
+  /// unrelated local state with it). It clears the token so the app stops
+  /// retrying a dead credential and the next launch resolves cleanly.
+  Future<void> clearSession();
 
   /// Trigger a link-based password-reset email (web dashboard flow).
   Future<Result<void>> forgetPassword(ForgetPasswordRequest request);

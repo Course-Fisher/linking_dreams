@@ -19,7 +19,7 @@ dependencies:
   pretty_dio_logger: ^1.4.0
   flutter_screenutil: ^5.9.3
   intl: ^0.20.3
-  debug_deck: ^0.5.1
+  debug_deck: ^0.6.1
   flutter_svg: ^2.0.10+1
   flutter_secure_storage: ^9.2.2
   cached_network_image: ^3.4.1

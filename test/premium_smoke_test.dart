@@ -176,8 +176,11 @@ class _FakeAuthService implements AuthService {
   @override
   Future<Result<AuthUser>> currentUser() async => const Result.success(user);
 
+  // A signed-in fake needs a stored token: `AuthCubit` treats the token as the
+  // precondition for `get-session` and resolves to signed-out without one,
+  // exactly as it does on a device.
   @override
-  Future<String?> readToken() async => null;
+  Future<String?> readToken() async => 'test-session-token';
 
   @override
   Future<Result<void>> signOut() async => const Result.success(null);
