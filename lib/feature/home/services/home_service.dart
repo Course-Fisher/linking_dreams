@@ -16,9 +16,14 @@ abstract interface class HomeService {
   /// their embedded `courses`.
   Future<Result<InstructorModel>> fetchInstructor(String id);
 
-  /// `GET /courses/:id` — full course detail, including its published
-  /// sections. Fails with a 404-mapped [Failure] if not found/unpublished.
+  /// `GET /courses/:id/preview` — full course detail: sections with their
+  /// lessons, instructors, rating breakdown, and `myEnrollmentStatus` for the
+  /// caller. Fails with a 404-mapped [Failure] if not found/unpublished.
   Future<Result<CourseModel>> fetchCourseDetail(int id);
+
+  /// `GET /courses/:id/related` — "Students also bought". Split out of the
+  /// detail payload, so it loads alongside it and fails independently.
+  Future<Result<List<CourseModel>>> fetchRelatedCourses(int id);
 
   /// `GET /courses` — browse/search published courses.
   Future<Result<List<CourseModel>>> searchCourses({

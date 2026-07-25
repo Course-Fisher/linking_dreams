@@ -7,10 +7,14 @@ import '../services/index.dart';
 
 part 'course_detail_state.dart';
 
-/// Drives the course detail screen: `GET /courses/:id`, plus — for signed-in
-/// users — the caller's enrollment for the course. The enrollment decides
-/// whether the "Explore" (reviews/announcements/resources) section unlocks,
-/// while the login state decides whether course content is accessible.
+/// Drives the course detail screen: `GET /courses/:id/preview` (which now
+/// carries the curriculum and the caller's `myEnrollmentStatus`) alongside
+/// `GET /courses/:id/related` for "Students also bought".
+///
+/// Purchase state comes from `myEnrollmentStatus` — it works for guests too and
+/// distinguishes a pending payment. The legacy enrollment lookup is still made
+/// for signed-in users as a fallback (and for progress data), but the preview's
+/// answer wins when it says `active`.
 class CourseDetailCubit extends AppCubit<CourseDetailState> {
   CourseDetailCubit(this._service, this._learningService, this._authCubit)
     : super(const CourseDetailState());
@@ -25,7 +29,12 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     emit(const CourseDetailState(status: CourseDetailStatus.loading));
 
     final loggedIn = _authCubit.state.isAuthenticated;
-    final result = await _service.fetchCourseDetail(courseId);
+    // Related courses load in parallel — a failure there just hides the rail.
+    final detailFuture = _service.fetchCourseDetail(courseId);
+    final relatedFuture = _service.fetchRelatedCourses(courseId);
+    final result = await detailFuture;
+    final relatedResult = await relatedFuture;
+    if (isClosed) return;
 
     if (result.isFailure) {
       safeEmit(
@@ -43,6 +52,7 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
       final enrollResult = await _learningService.fetchCourseEnrollment(
         courseId,
       );
+      if (isClosed) return;
       enrollment = enrollResult.dataOrNull;
     }
 
@@ -52,6 +62,7 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
         course: result.dataOrNull,
         isLoggedIn: loggedIn,
         enrollment: enrollment,
+        relatedCourses: relatedResult.dataOrNull ?? const [],
       ),
     );
   }

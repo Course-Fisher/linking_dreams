@@ -223,8 +223,8 @@ class _Sheet extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingLg),
           _SectionLabel('Description'),
           const SizedBox(height: AppConstants.spacingSm),
-          _ExpandableText(text: course.description),
-          _AlsoBought(course: course),
+          _ExpandableText(text: course.descriptionText),
+          _AlsoBought(courses: state.relatedCourses),
           _InstructorsSection(course: course),
           _StudentFeedback(state: state),
           const SizedBox(height: AppConstants.spacingLg),
@@ -651,16 +651,15 @@ class _Requirements extends StatelessWidget {
   }
 }
 
-/// "Students also bought" related-course list.
+/// "Students also bought" related-course list, from `GET /courses/:id/related`.
 class _AlsoBought extends StatelessWidget {
-  const _AlsoBought({required this.course});
+  const _AlsoBought({required this.courses});
 
-  final CourseModel course;
+  final List<CourseModel> courses;
 
   @override
   Widget build(BuildContext context) {
-    final courses = course.relatedCourses;
-    if (courses == null || courses.isEmpty) return const SizedBox.shrink();
+    if (courses.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -1053,23 +1052,63 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
 // ─── Content preview ────────────────────────────────────────────────────────
 
-class _ContentPreview extends StatelessWidget {
+/// The curriculum accordion: collapsible sections, each revealing its lectures.
+///
+/// Sections start expanded for short courses (so the content is visible at a
+/// glance) and collapsed for long ones, with an expand/collapse-all toggle.
+class _ContentPreview extends StatefulWidget {
   const _ContentPreview({required this.course, required this.unlocked});
 
   final CourseModel course;
 
-  /// When false (signed-out / guest), taps prompt sign-in instead of opening
-  /// the content.
+  /// When false (signed-out / guest), locked rows prompt sign-in.
   final bool unlocked;
+
+  @override
+  State<_ContentPreview> createState() => _ContentPreviewState();
+}
+
+class _ContentPreviewState extends State<_ContentPreview> {
+  /// Above this many sections we start collapsed rather than dumping a wall of
+  /// lectures on the user.
+  static const int _autoExpandLimit = 6;
+
+  /// Ids of the sections currently open.
+  late Set<int> _expanded = _initialExpanded();
+
+  List<CourseSectionSummary> get _sections =>
+      widget.course.sections ?? const <CourseSectionSummary>[];
+
+  Set<int> _initialExpanded() {
+    final sections = widget.course.sections ?? const <CourseSectionSummary>[];
+    if (sections.isEmpty) return {};
+    if (sections.length <= _autoExpandLimit) {
+      return sections.map((s) => s.id).toSet();
+    }
+    return {sections.first.id};
+  }
+
+  bool get _allExpanded =>
+      _sections.isNotEmpty && _expanded.length == _sections.length;
+
+  void _toggleAll() => setState(() {
+    _expanded = _allExpanded ? <int>{} : _sections.map((s) => s.id).toSet();
+  });
+
+  void _toggleSection(int id) => setState(() {
+    _expanded.contains(id) ? _expanded.remove(id) : _expanded.add(id);
+  });
 
   void _openSections(BuildContext context) => context.pushNamed(
     AppRoutes.courseSections,
-    pathParameters: {'courseId': '${course.id}'},
+    pathParameters: {'courseId': '${widget.course.id}'},
   );
 
   @override
   Widget build(BuildContext context) {
-    final sections = course.sections ?? const <CourseSectionSummary>[];
+    final course = widget.course;
+    final unlocked = widget.unlocked;
+    final sections = _sections;
     final total = course.sectionsCount ?? sections.length;
 
     // Udemy curriculum summary line: "33 sections • 256 lectures • 32h 34m".
@@ -1088,6 +1127,23 @@ class _ContentPreview extends StatelessWidget {
           children: [
             Expanded(child: _SectionLabel('Course content')),
             if (!unlocked) const _LockPill(label: 'Log in'),
+            if (sections.length > 1)
+              TextButton(
+                onPressed: _toggleAll,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingSm,
+                  ),
+                ),
+                child: Text(
+                  _allExpanded ? 'Collapse all' : 'Expand all',
+                  style: context.textTheme.labelMedium?.copyWith(
+                    color: context.colors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
           ],
         ),
         if (summary.isNotEmpty) ...[
@@ -1119,33 +1175,26 @@ class _ContentPreview extends StatelessWidget {
                 color: context.colors.outlineVariant.withValues(alpha: 0.6),
               ),
             ),
+            clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final (index, section) in sections.take(4).indexed) ...[
+                for (final (index, section) in sections.indexed) ...[
                   if (index > 0)
                     Divider(
                       height: 1,
-                      indent: 56,
                       color: context.colors.outlineVariant.withValues(
                         alpha: 0.5,
                       ),
                     ),
-                  _SectionRow(
-                    index: index + 1,
-                    title: section.title,
-                    locked: !unlocked,
-                    onTap: () => unlocked
-                        ? context.pushNamed(
-                            AppRoutes.sectionDetail,
-                            pathParameters: {
-                              'courseId': '${course.id}',
-                              'sectionId': '${section.id}',
-                            },
-                          )
-                        : _requireLogin(context),
+                  _SectionPanel(
+                    section: section,
+                    expanded: _expanded.contains(section.id),
+                    isLoggedIn: unlocked,
+                    onToggle: () => _toggleSection(section.id),
                   ),
                 ],
-                if (total > sections.take(4).length)
+                // Sections beyond what the preview payload carried.
+                if (total > sections.length)
                   Padding(
                     padding: const EdgeInsets.all(AppConstants.spacingSm),
                     child: SizedBox(
@@ -1161,6 +1210,98 @@ class _ContentPreview extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// One collapsible section: a tappable header plus its lectures, revealed with
+/// a smooth height animation.
+class _SectionPanel extends StatelessWidget {
+  const _SectionPanel({
+    required this.section,
+    required this.expanded,
+    required this.isLoggedIn,
+    required this.onToggle,
+  });
+
+  final CourseSectionSummary section;
+  final bool expanded;
+  final bool isLoggedIn;
+  final VoidCallback onToggle;
+
+  /// "2 lectures • Free" meta shown on the right of the header.
+  String get _meta {
+    final count = section.lessons.length;
+    return <String>[
+      if (count > 0) '$count lecture${count == 1 ? '' : 's'}',
+      if (section.isFree) 'Free',
+    ].join(' • ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: section.lessons.isEmpty ? null : onToggle,
+          child: Container(
+            color: colors.surfaceContainerLow.withValues(alpha: 0.6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingMd - 2,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    section.title,
+                    style: context.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (_meta.isNotEmpty) ...[
+                  const SizedBox(width: AppConstants.spacingSm),
+                  Text(
+                    _meta,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (section.lessons.isNotEmpty) ...[
+                  const SizedBox(width: AppConstants.spacingXs),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Column(
+                  children: [
+                    for (final lesson in section.lessons)
+                      _LessonRow(lesson: lesson, isLoggedIn: isLoggedIn),
+                  ],
+                )
+              : const SizedBox(width: double.infinity),
+        ),
       ],
     );
   }
@@ -1261,63 +1402,109 @@ class _LockedExplore extends StatelessWidget {
   }
 }
 
-class _SectionRow extends StatelessWidget {
-  const _SectionRow({
-    required this.index,
-    required this.title,
-    required this.onTap,
-    this.locked = false,
-  });
+/// A single lecture nested under its section in the curriculum preview.
+///
+/// Lock state comes from the lesson itself: the API strips `videoUrl` for
+/// lessons the caller can't watch, so [CourseLessonSummary.isPlayable] is the
+/// truth — not the sign-in flag. Playable lessons open their video (the
+/// backend serves YouTube links) in the external app/browser.
+class _LessonRow extends StatelessWidget {
+  const _LessonRow({required this.lesson, required this.isLoggedIn});
 
-  final int index;
-  final String title;
-  final VoidCallback onTap;
-  final bool locked;
+  final CourseLessonSummary lesson;
+
+  /// Only used to pick the right "why is this locked" message.
+  final bool isLoggedIn;
+
+  IconData get _icon {
+    if (lesson.isLocked) return Icons.lock_outline_rounded;
+    return switch (lesson.type) {
+      'article' => Icons.article_outlined,
+      _ => Icons.play_circle_outline_rounded,
+    };
+  }
+
+  Future<void> _onTap(BuildContext context) async {
+    if (lesson.isLocked) {
+      if (!isLoggedIn) {
+        _requireLogin(context);
+      } else {
+        context.showSnackBar('Enroll in this course to unlock this lecture');
+      }
+      return;
+    }
+    // Opens the full-screen player for YouTube links; falls back to the
+    // external app for anything else.
+    await openVideoPlayer(context, url: lesson.videoUrl, title: lesson.title);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final locked = lesson.isLocked;
+    final trailing = lesson.formattedDuration;
     return InkWell(
-      onTap: onTap,
+      onTap: () => _onTap(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingSm + 2,
+          horizontal: AppConstants.spacingMd,
           vertical: AppConstants.spacingSm + 2,
         ),
         child: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppConstants.radius - 4),
-              ),
-              child: Text(
-                '$index',
-                style: context.textTheme.labelMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+            Icon(
+              _icon,
+              size: 18,
+              color: locked ? colors.onSurfaceVariant : colors.primary,
             ),
-            const SizedBox(width: AppConstants.spacingMd),
+            const SizedBox(width: AppConstants.spacingSm + 2),
             Expanded(
               child: Text(
-                title,
-                maxLines: 1,
+                lesson.title,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                style: context.textTheme.bodySmall?.copyWith(
+                  // Playable lectures read as links; locked ones stay muted.
+                  color: locked ? colors.onSurfaceVariant : colors.primary,
+                  fontWeight: locked ? FontWeight.w400 : FontWeight.w600,
                 ),
               ),
             ),
-            Icon(
-              locked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
-              size: locked ? 18 : 24,
-              color: colors.onSurfaceVariant,
-            ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppConstants.spacingSm),
+              Text(
+                trailing,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            const SizedBox(width: AppConstants.spacingSm),
+            if (lesson.isPlayablePreview)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.play_circle_fill_rounded,
+                    size: 14,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Preview',
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              )
+            else if (locked)
+              Icon(
+                Icons.lock_rounded,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              ),
           ],
         ),
       ),
@@ -1500,8 +1687,8 @@ class _BottomCta extends StatelessWidget {
 
   final CourseDetailState state;
 
-  /// Docs step 1: the enrollment lookup decides "Enroll" vs "Go to course";
-  /// guests are prompted to log in before checkout can start.
+  /// `myEnrollmentStatus` decides "Enroll" vs "Go to course" vs "Check payment
+  /// status"; guests are prompted to log in before checkout can start.
   void _onPressed(BuildContext context) {
     final course = state.course!;
     if (state.hasPurchased) {
@@ -1509,6 +1696,13 @@ class _BottomCta extends StatelessWidget {
         AppRoutes.courseSections,
         pathParameters: {'courseId': '${course.id}'},
       );
+      return;
+    }
+    // An order is already in flight — re-fetch rather than opening a second
+    // checkout (a fresh intent would 409 on the still-pending order).
+    if (state.isPaymentPending) {
+      context.read<CourseDetailCubit>().retry();
+      context.showSnackBar('Checking your payment status…');
       return;
     }
     if (!state.isLoggedIn) {
@@ -1615,7 +1809,7 @@ class _BottomCta extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    state.hasPurchased
+                    state.hasPurchased || state.isPaymentPending
                         ? 'Status'
                         : course.isFree
                         ? 'Price'
@@ -1629,6 +1823,14 @@ class _BottomCta extends StatelessWidget {
                       'Enrolled',
                       style: context.textTheme.titleMedium?.copyWith(
                         color: AppColors.successColor(context),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  else if (state.isPaymentPending)
+                    Text(
+                      'Payment pending',
+                      style: context.textTheme.titleMedium?.copyWith(
+                        color: AppColors.ratingStar,
                         fontWeight: FontWeight.w800,
                       ),
                     )
@@ -1706,6 +1908,8 @@ class _BottomCta extends StatelessWidget {
                           : Text(
                               state.hasPurchased
                                   ? 'Go to course'
+                                  : state.isPaymentPending
+                                  ? 'Check payment status'
                                   : course.isFree
                                   ? 'Enroll for free'
                                   : 'Enroll now',

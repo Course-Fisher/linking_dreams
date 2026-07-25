@@ -18,7 +18,11 @@ Future<bool> openExternalUrl(String? rawUrl) async {
   try {
     return await launchUrl(uri, mode: LaunchMode.externalApplication);
   } catch (e, s) {
-    AppLogger.e('openExternalUrl failed for "$rawUrl"', error: e, stackTrace: s);
+    AppLogger.e(
+      'openExternalUrl failed for "$rawUrl"',
+      error: e,
+      stackTrace: s,
+    );
     return false;
   }
 }

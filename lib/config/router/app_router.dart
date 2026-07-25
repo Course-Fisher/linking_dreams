@@ -202,6 +202,15 @@ abstract final class AppRouter {
           return WebViewScreen(url: args.url, title: args.title);
         },
       ),
+      GoRoute(
+        path: AppRoutes.videoPlayerPath,
+        name: AppRoutes.videoPlayer,
+        builder: (context, state) {
+          final args = state.extra;
+          if (args is! VideoPlayerArgs) return const _RouteErrorScreen();
+          return VideoPlayerScreen(url: args.url, title: args.title);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             MainNavigationScreen(navigationShell: navigationShell),
@@ -280,8 +289,12 @@ abstract final class AppRouter {
 
     // The in-app browser is reachable in every auth state — a signed-out user
     // opens it from Login ("Become an instructor"), a signed-in user from
-    // Profile — so let it through before the auth branches below.
-    if (location == AppRoutes.webViewPath) return null;
+    // Profile — so let it through before the auth branches below. Same for the
+    // video player: free-preview lectures must play for guests too.
+    if (location == AppRoutes.webViewPath ||
+        location == AppRoutes.videoPlayerPath) {
+      return null;
+    }
 
     if (auth.isAuthenticated) {
       // Fresh sign-up: route to the one-time category-preferences onboarding

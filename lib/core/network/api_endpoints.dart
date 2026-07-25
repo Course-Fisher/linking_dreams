@@ -50,7 +50,15 @@ abstract final class ApiEndpoints {
   static const String coursesRecommended = '/courses/recommended';
   static const String recommendedCourses = '/courses/recommended';
 
-  static String courseDetail(int id) => '/courses/$id';
+  /// Course detail is served by the **preview** endpoint — it carries the full
+  /// marketing payload (sections + lessons, instructors, rating breakdown) plus
+  /// `myEnrollmentStatus` for the signed-in caller.
+  static String courseDetail(int id) => '/courses/$id/preview';
+  static String coursePreview(Object id) => '/courses/$id/preview';
+
+  /// "Students also bought" — related courses moved out of the detail payload.
+  static String courseRelated(Object id) => '/courses/$id/related';
+
   static String course(Object id) => '/courses/$id';
 
   static String instructor(Object id) => '/instructors/$id';

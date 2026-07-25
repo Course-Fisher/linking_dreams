@@ -92,4 +92,7 @@ abstract final class AppRoutes {
   /// title ride in via `extra`. Reachable in any auth state.
   static const String webView = 'web-view';
   static const String webViewPath = '/webview';
+
+  static const String videoPlayer = 'video-player';
+  static const String videoPlayerPath = '/video';
 }

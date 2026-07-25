@@ -39,16 +39,43 @@ Map<String, dynamic> _courseJson(int id, String title) => {
 };
 
 class _FakeHomeService implements HomeService {
+  /// Mirrors `GET /courses/:id/preview`: HTML rich-text fields, sections with
+  /// their lessons embedded, and `myEnrollmentStatus`.
   @override
   Future<Result<CourseModel>> fetchCourseDetail(int id) async {
     final json = _courseJson(id, 'Flutter From Scratch');
     json['sectionsCount'] = 8;
+    json['description'] = '<p>A great course.</p>';
+    json['whatYouWillLearn'] =
+        '<ul><li>Build widgets</li><li>Ship apps</li></ul>';
+    json['requirements'] = '<ul><li>A laptop</li></ul>';
+    json['myEnrollmentStatus'] = null;
     json['sections'] = [
-      {'id': 3, 'slug': 'intro', 'title': 'Getting started'},
-      {'id': 4, 'slug': 'widgets', 'title': 'Widgets 101'},
+      {
+        'id': 3,
+        'title': 'Getting started',
+        'order': 0,
+        'isFree': true,
+        'lessons': [
+          {
+            'id': 89,
+            'title': 'HTML & CSS Crash Course',
+            'order': 0,
+            'type': 'video',
+            'isFreePreview': true,
+            'videoUrl': 'https://example.com/v.mp4',
+            'videoDuration': 320,
+          },
+        ],
+      },
+      {'id': 4, 'title': 'Widgets 101', 'order': 1, 'isFree': false},
     ];
     return Result.success(CourseModel.fromJson(json));
   }
+
+  @override
+  Future<Result<List<CourseModel>>> fetchRelatedCourses(int id) async =>
+      Result.success([CourseModel.fromJson(_courseJson(18, 'Related Course'))]);
 
   @override
   Future<Result<List<BannerModel>>> fetchBanners() async =>
@@ -627,5 +654,132 @@ void main() {
     // _courseJson sets isFeatured: true → Bestseller badge.
     expect(find.text('Bestseller'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('CourseModel parses the /preview payload (HTML, lessons, status)', () {
+    final json = _courseJson(19, 'Full-Stack Bootcamp')
+      ..addAll({
+        'description': '<p>From your first <code>&lt;div&gt;</code>.</p>',
+        'whatYouWillLearn':
+            '<ul><li>Semantic HTML &amp; CSS</li><li>React hooks</li></ul>',
+        'requirements': '<ul><li>A laptop</li></ul>',
+        'myEnrollmentStatus': 'active',
+        'enrolledCount': 1,
+        'teacher': {
+          'id': 't9',
+          'name': 'Nabin Dhami ',
+          'stats': {'coursesCount': 5, 'studentsCount': 5, 'avgRating': 5},
+        },
+        'sections': [
+          {
+            'id': 47,
+            'title': 'Frontend Foundations',
+            'order': 0,
+            'isFree': true,
+            'lessons': [
+              {
+                'id': 89,
+                'title': 'HTML & CSS Crash Course',
+                'type': 'video',
+                'isFreePreview': true,
+                'videoUrl': 'https://example.com/v',
+                'videoDuration': 320,
+              },
+            ],
+          },
+        ],
+      });
+    final course = CourseModel.fromJson(json);
+
+    // HTML rich text is flattened for the plain-text UI.
+    expect(course.descriptionText, 'From your first <div>.');
+    expect(course.whatYouWillLearn, ['Semantic HTML & CSS', 'React hooks']);
+    expect(course.requirements, ['A laptop']);
+    // Enrollment status + nested stats/lessons.
+    expect(course.myEnrollmentStatus, MyEnrollmentStatus.active);
+    expect(course.teacher?.coursesCount, 5);
+    expect(course.teacher?.name, 'Nabin Dhami'); // trimmed
+    expect(course.sections!.single.isFree, isTrue);
+    final lesson = course.sections!.single.lessons.single;
+    expect(lesson.title, 'HTML & CSS Crash Course');
+    expect(lesson.isPlayablePreview, isTrue);
+    expect(lesson.formattedDuration, '5:20');
+  });
+
+  test('lesson lock state follows videoUrl, not isFreePreview', () {
+    CourseLessonSummary lessonWith({
+      String? videoUrl,
+      bool freePreview = false,
+    }) => CourseLessonSummary.fromJson({
+      'id': 1,
+      'title': 'Lesson',
+      'type': 'video',
+      'isFreePreview': freePreview,
+      'videoUrl': videoUrl,
+    });
+
+    // The server strips videoUrl for lessons you may not watch — that, not the
+    // free-preview flag, is the unlock signal.
+    final locked = lessonWith(videoUrl: null);
+    expect(locked.isLocked, isTrue);
+    expect(locked.isPlayable, isFalse);
+
+    // Playable but not badged as a preview (e.g. an enrolled student).
+    final owned = lessonWith(videoUrl: 'https://youtube.com/watch?v=abc');
+    expect(owned.isPlayable, isTrue);
+    expect(owned.isPlayablePreview, isFalse);
+
+    // Free preview with a real URL → playable and badged.
+    final preview = lessonWith(
+      videoUrl: 'https://youtube.com/watch?v=abc',
+      freePreview: true,
+    );
+    expect(preview.isPlayablePreview, isTrue);
+
+    // Flagged free preview but no URL → still locked, no false affordance.
+    expect(lessonWith(videoUrl: null, freePreview: true).isLocked, isTrue);
+    // Blank string counts as no URL.
+    expect(lessonWith(videoUrl: '  ').isLocked, isTrue);
+  });
+
+  test('youtubeVideoId handles every link shape the backend sends', () {
+    // watch?v= (what /preview returns), with and without extra params.
+    expect(
+      youtubeVideoId('https://www.youtube.com/watch?v=pQN-pnXPaVg'),
+      'pQN-pnXPaVg',
+    );
+    expect(
+      youtubeVideoId('https://www.youtube.com/watch?v=Zi-Q0t4gMC8&t=42s'),
+      'Zi-Q0t4gMC8',
+    );
+    // Short links, embeds, shorts.
+    expect(youtubeVideoId('https://youtu.be/pQN-pnXPaVg'), 'pQN-pnXPaVg');
+    expect(youtubeVideoId('https://www.youtube.com/embed/abc123'), 'abc123');
+    expect(youtubeVideoId('https://www.youtube.com/shorts/xyz789'), 'xyz789');
+
+    // Non-YouTube / junk → null, so the caller falls back to an external open.
+    expect(youtubeVideoId('https://example.com/video.mp4'), isNull);
+    expect(youtubeVideoId(null), isNull);
+    expect(youtubeVideoId(''), isNull);
+  });
+
+  test('CourseDetailState purchase gate follows myEnrollmentStatus', () {
+    CourseDetailState stateFor(Object? status) => CourseDetailState(
+      status: CourseDetailStatus.success,
+      isLoggedIn: true,
+      course: CourseModel.fromJson(
+        _courseJson(19, 'Bootcamp')..['myEnrollmentStatus'] = status,
+      ),
+    );
+
+    // active → owned; payment_pending → not owned, but flagged; null → neither.
+    expect(stateFor('active').hasPurchased, isTrue);
+    expect(stateFor('active').isPaymentPending, isFalse);
+
+    expect(stateFor('payment_pending').hasPurchased, isFalse);
+    expect(stateFor('payment_pending').isPaymentPending, isTrue);
+
+    expect(stateFor(null).hasPurchased, isFalse);
+    expect(stateFor(null).isPaymentPending, isFalse);
   });
 }

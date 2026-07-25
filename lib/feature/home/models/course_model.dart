@@ -1,3 +1,4 @@
+import '../../../core/utils/html_text.dart';
 import 'category_model.dart';
 import 'course_section_summary.dart';
 import 'instructor_model.dart';
@@ -6,6 +7,29 @@ import 'teacher_model.dart';
 enum CourseLevel { beginner, intermediate, advanced, unknown }
 
 enum CourseType { online, offline, private, unknown }
+
+/// The signed-in caller's relationship to this course, straight from the
+/// preview endpoint's `myEnrollmentStatus`.
+///
+/// * [active] — purchased/enrolled, content and the "Explore" extras unlock.
+/// * [paymentPending] — an order exists but the gateway hasn't confirmed yet;
+///   don't unlock, and surface a "payment processing" CTA instead of "Enroll".
+/// * [none] — not bought (also what guests get, since the field comes back null).
+enum MyEnrollmentStatus {
+  active,
+  paymentPending,
+  none;
+
+  bool get isActive => this == MyEnrollmentStatus.active;
+  bool get isPaymentPending => this == MyEnrollmentStatus.paymentPending;
+}
+
+MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) => switch (value
+    as String?) {
+  'active' => MyEnrollmentStatus.active,
+  'payment_pending' || 'paymentPending' => MyEnrollmentStatus.paymentPending,
+  _ => MyEnrollmentStatus.none,
+};
 
 CourseLevel _levelFromJson(String? value) => switch (value) {
   'beginner' => CourseLevel.beginner,
@@ -59,6 +83,9 @@ class CourseModel {
     this.instructors,
     this.ratingDistribution,
     this.relatedCourses,
+    this.myEnrollmentStatus = MyEnrollmentStatus.none,
+    this.enrolledCount,
+    this.reviewsCount,
   });
 
   final int id;
@@ -130,8 +157,22 @@ class CourseModel {
   /// `{5: 57, 4: 33, 3: 7, 2: 1, 1: 2}`.
   final Map<int, double>? ratingDistribution;
 
-  /// "Students also bought" related courses.
+  /// "Students also bought" related courses. Served by its own endpoint
+  /// (`GET /courses/:id/related`) — the detail payload no longer embeds them,
+  /// so `CourseDetailCubit` fetches and folds them in.
   final List<CourseModel>? relatedCourses;
+
+  /// The caller's enrollment state for this course (`myEnrollmentStatus`).
+  /// Guests and non-buyers get [MyEnrollmentStatus.none].
+  final MyEnrollmentStatus myEnrollmentStatus;
+
+  /// How many students are enrolled, and how many left a review.
+  final int? enrolledCount;
+  final int? reviewsCount;
+
+  /// [description] with its HTML markup stripped, ready for a plain `Text`.
+  /// The API returns rich text (`<p>…</p>`), and the app has no HTML renderer.
+  String get descriptionText => stripHtml(description);
 
   /// The price to show front-and-centre: the discounted price when present,
   /// else the base price.
@@ -242,6 +283,9 @@ class CourseModel {
       ratingDistribution: _ratingDistributionFromJson(
         json['ratingDistribution'] ?? json['ratingBreakdown'],
       ),
+      myEnrollmentStatus: _enrollmentStatusFromJson(json['myEnrollmentStatus']),
+      enrolledCount: json['enrolledCount'] as int?,
+      reviewsCount: json['reviewsCount'] as int?,
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??
@@ -263,15 +307,28 @@ class CourseModel {
 DateTime? _dateFromJson(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
 
-/// Parses a JSON array into a clean `List<String>` (drops empties); null when
-/// absent or not a list.
+/// Parses a bullet list into a clean `List<String>`, accepting either shape the
+/// backend uses: a JSON array, or an HTML string (`<ul><li>…</li></ul>`, which
+/// is what the course-preview endpoint returns for `whatYouWillLearn` and
+/// `requirements`). Returns null when there's nothing usable.
 List<String>? _stringListFromJson(Object? value) {
-  if (value is! List) return null;
-  final items = value
-      .map((e) => e?.toString().trim() ?? '')
-      .where((e) => e.isNotEmpty)
-      .toList();
-  return items.isEmpty ? null : items;
+  if (value is List) {
+    final items = value
+        .map((e) => e?.toString().trim() ?? '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return items.isEmpty ? null : items;
+  }
+  if (value is String) {
+    // Prefer real <li> items; otherwise fall back to newline-separated text.
+    final listItems = htmlListItems(value);
+    if (listItems != null) return listItems;
+    final lines = stripHtml(
+      value,
+    ).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    return lines.isEmpty ? null : lines;
+  }
+  return null;
 }
 
 /// Parses a `{ "5": 57, "4": 33, … }` star→percentage map into `Map<int,double>`.
