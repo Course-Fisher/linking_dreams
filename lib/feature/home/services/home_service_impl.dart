@@ -78,6 +78,14 @@ class HomeServiceImpl implements HomeService {
   }
 
   @override
+  Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id) {
+    return _apiClient.get<List<CourseModuleModel>>(
+      ApiEndpoints.courseModules(id),
+      parser: (json) => parseJsonList(json, CourseModuleModel.fromJson),
+    );
+  }
+
+  @override
   Future<Result<List<CourseModel>>> searchCourses({
     String? search,
     int? categoryId,

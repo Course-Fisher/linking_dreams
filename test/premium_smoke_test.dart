@@ -77,6 +77,34 @@ class _FakeHomeService implements HomeService {
   Future<Result<List<CourseModel>>> fetchRelatedCourses(int id) async =>
       Result.success([CourseModel.fromJson(_courseJson(18, 'Related Course'))]);
 
+  /// Mirrors `GET /courses/:id/modules`: two bundles, an unlocked recorded
+  /// class and a locked scheduled one.
+  @override
+  Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id) async =>
+      Result.success([
+        CourseModuleModel.fromJson({
+          'id': 14,
+          'courseId': id,
+          'bundleId': 3,
+          'title': 'HTML5 & Semantic Markup',
+          'order': 4,
+          'status': 'completed',
+          'recordedClassUrl': 'https://www.youtube.com/watch?v=pQN-pnXPaVg',
+          'isUnlocked': true,
+        }),
+        CourseModuleModel.fromJson({
+          'id': 21,
+          'courseId': id,
+          'bundleId': 5,
+          'title': 'MongoDB & NoSQL Data Modeling',
+          'order': 10,
+          'status': 'scheduled',
+          'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
+          'startTime': '2026-07-27T15:57:58.303Z',
+          'isUnlocked': false,
+        }),
+      ]);
+
   @override
   Future<Result<List<BannerModel>>> fetchBanners() async =>
       const Result.success([]);
@@ -440,7 +468,61 @@ void main() {
     // Not signed in: content is locked and Explore is gated behind purchase.
     expect(find.text('Unlocks after enrollment'), findsOneWidget);
     expect(find.text('Ratings & reviews'), findsNothing);
+    // Curriculum is driven by /modules: bundle titles + a watchable module.
+    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
+    expect(find.text('Watch'), findsOneWidget); // unlocked recorded class
+    expect(find.text('MongoDB & NoSQL Data Modeling'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('CourseModuleModel parses status, lock and action affordances', () {
+    final recorded = CourseModuleModel.fromJson({
+      'id': 14,
+      'bundleId': 3,
+      'title': 'HTML5',
+      'status': 'completed',
+      'recordedClassUrl': 'https://youtu.be/pQN-pnXPaVg',
+      'isUnlocked': true,
+    });
+    expect(recorded.isCompleted, isTrue);
+    expect(recorded.isLocked, isFalse);
+    expect(recorded.hasRecording, isTrue);
+    expect(recorded.isPlayable, isTrue);
+
+    final lockedLive = CourseModuleModel.fromJson({
+      'id': 21,
+      'bundleId': 5,
+      'title': 'MongoDB',
+      'status': 'scheduled',
+      'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
+      'isUnlocked': false,
+    });
+    expect(lockedLive.isScheduled, isTrue);
+    expect(lockedLive.isLocked, isTrue);
+    expect(lockedLive.hasLiveClass, isTrue);
+    expect(lockedLive.isPlayable, isFalse); // locked → not actionable
+  });
+
+  test('moduleBundles groups by bundleId and orders by module order', () {
+    CourseModuleModel m(int id, int bundle, int order) =>
+        CourseModuleModel.fromJson({
+          'id': id,
+          'bundleId': bundle,
+          'title': 'M$id',
+          'order': order,
+          'status': 'completed',
+          'isUnlocked': true,
+        });
+    // Deliberately out of order and interleaved across bundles.
+    final state = CourseDetailState(
+      status: CourseDetailStatus.success,
+      modules: [m(3, 5, 9), m(1, 3, 2), m(2, 3, 4), m(4, 5, 10)],
+    );
+    final bundles = state.moduleBundles;
+
+    expect(bundles.map((b) => b.bundleId), [3, 5]); // bundle 3 first (order 2)
+    expect(bundles.first.modules.map((m) => m.id), [1, 2]); // sorted by order
+    expect(bundles.first.lectureCount, 2);
   });
 
   test('CourseDetailState gates content on login and Explore on purchase', () {

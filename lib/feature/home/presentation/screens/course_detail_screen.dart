@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:course_fisher/feature/index.dart';
 
 import '../../../../config/index.dart';
@@ -217,7 +218,11 @@ class _Sheet extends StatelessWidget {
           _SaleBanner(course: course),
           _WhatYouWillLearn(course: course),
           const SizedBox(height: AppConstants.spacingLg),
-          _ContentPreview(course: course, unlocked: state.contentUnlocked),
+          _ContentPreview(
+            course: course,
+            bundles: state.moduleBundles,
+            isLoggedIn: state.isLoggedIn,
+          ),
           _CourseIncludes(course: course),
           _Requirements(course: course),
           const SizedBox(height: AppConstants.spacingLg),
@@ -1052,72 +1057,81 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
 // ─── Content preview ────────────────────────────────────────────────────────
 
-/// The curriculum accordion: collapsible sections, each revealing its lectures.
+/// The curriculum accordion, driven by `GET /courses/:id/modules`: collapsible
+/// bundles, each revealing its modules (live/recorded classes).
 ///
-/// Sections start expanded for short courses (so the content is visible at a
-/// glance) and collapsed for long ones, with an expand/collapse-all toggle.
+/// Bundles start expanded for short courses (content visible at a glance) and
+/// collapsed for long ones, with an expand/collapse-all toggle.
 class _ContentPreview extends StatefulWidget {
-  const _ContentPreview({required this.course, required this.unlocked});
+  const _ContentPreview({
+    required this.course,
+    required this.bundles,
+    required this.isLoggedIn,
+  });
 
   final CourseModel course;
+  final List<ModuleBundle> bundles;
 
-  /// When false (signed-out / guest), locked rows prompt sign-in.
-  final bool unlocked;
+  /// Only used to pick the right "why is this locked" message (log in vs enroll).
+  final bool isLoggedIn;
 
   @override
   State<_ContentPreview> createState() => _ContentPreviewState();
 }
 
 class _ContentPreviewState extends State<_ContentPreview> {
-  /// Above this many sections we start collapsed rather than dumping a wall of
-  /// lectures on the user.
+  /// Above this many bundles we start collapsed rather than dumping a wall of
+  /// modules on the user.
   static const int _autoExpandLimit = 6;
 
-  /// Ids of the sections currently open.
+  /// Indices of the bundles currently open.
   late Set<int> _expanded = _initialExpanded();
 
-  List<CourseSectionSummary> get _sections =>
-      widget.course.sections ?? const <CourseSectionSummary>[];
+  List<ModuleBundle> get _bundles => widget.bundles;
 
   Set<int> _initialExpanded() {
-    final sections = widget.course.sections ?? const <CourseSectionSummary>[];
-    if (sections.isEmpty) return {};
-    if (sections.length <= _autoExpandLimit) {
-      return sections.map((s) => s.id).toSet();
+    final count = widget.bundles.length;
+    if (count == 0) return {};
+    if (count <= _autoExpandLimit) {
+      return {for (var i = 0; i < count; i++) i};
     }
-    return {sections.first.id};
+    return {0};
+  }
+
+  /// Bundle title: reuse the preview section titles positionally when their
+  /// count matches (the two feeds are ordered the same), else "Part N".
+  String _bundleTitle(int index) {
+    final sections = widget.course.sections ?? const <CourseSectionSummary>[];
+    if (sections.length == _bundles.length && index < sections.length) {
+      return sections[index].title;
+    }
+    return 'Part ${index + 1}';
   }
 
   bool get _allExpanded =>
-      _sections.isNotEmpty && _expanded.length == _sections.length;
+      _bundles.isNotEmpty && _expanded.length == _bundles.length;
 
   void _toggleAll() => setState(() {
-    _expanded = _allExpanded ? <int>{} : _sections.map((s) => s.id).toSet();
+    _expanded = _allExpanded
+        ? <int>{}
+        : {for (var i = 0; i < _bundles.length; i++) i};
   });
 
-  void _toggleSection(int id) => setState(() {
-    _expanded.contains(id) ? _expanded.remove(id) : _expanded.add(id);
+  void _toggle(int index) => setState(() {
+    _expanded.contains(index) ? _expanded.remove(index) : _expanded.add(index);
   });
-
-  void _openSections(BuildContext context) => context.pushNamed(
-    AppRoutes.courseSections,
-    pathParameters: {'courseId': '${widget.course.id}'},
-  );
 
   @override
   Widget build(BuildContext context) {
-    final course = widget.course;
-    final unlocked = widget.unlocked;
-    final sections = _sections;
-    final total = course.sectionsCount ?? sections.length;
+    final bundles = _bundles;
+    final lectureCount = bundles.fold<int>(0, (n, b) => n + b.lectureCount);
 
-    // Udemy curriculum summary line: "33 sections • 256 lectures • 32h 34m".
+    // Curriculum summary line: "3 sections • 10 lectures".
     final summary = <String>[
-      if (total > 0) '$total section${total == 1 ? '' : 's'}',
-      if (course.lecturesCount != null && course.lecturesCount! > 0)
-        '${course.lecturesCount} lectures',
-      if (course.formattedDuration != null)
-        '${course.formattedDuration} total length',
+      if (bundles.isNotEmpty)
+        '${bundles.length} section${bundles.length == 1 ? '' : 's'}',
+      if (lectureCount > 0)
+        '$lectureCount lecture${lectureCount == 1 ? '' : 's'}',
     ].join(' • ');
 
     return Column(
@@ -1126,8 +1140,7 @@ class _ContentPreviewState extends State<_ContentPreview> {
         Row(
           children: [
             Expanded(child: _SectionLabel('Course content')),
-            if (!unlocked) const _LockPill(label: 'Log in'),
-            if (sections.length > 1)
+            if (bundles.length > 1)
               TextButton(
                 onPressed: _toggleAll,
                 style: TextButton.styleFrom(
@@ -1156,15 +1169,12 @@ class _ContentPreviewState extends State<_ContentPreview> {
           ),
         ],
         const SizedBox(height: AppConstants.spacingSm),
-        if (sections.isEmpty)
-          _NavCard(
-            icon: Icons.menu_book_rounded,
-            color: context.colors.primary,
-            label: 'View course content',
-            subtitle: unlocked ? 'Sections and lessons' : 'Log in to access',
-            locked: !unlocked,
-            onTap: () =>
-                unlocked ? _openSections(context) : _requireLogin(context),
+        if (bundles.isEmpty)
+          Text(
+            'Course content will appear here soon.',
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
           )
         else
           Container(
@@ -1178,7 +1188,7 @@ class _ContentPreviewState extends State<_ContentPreview> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final (index, section) in sections.indexed) ...[
+                for (final (index, bundle) in bundles.indexed) ...[
                   if (index > 0)
                     Divider(
                       height: 1,
@@ -1186,27 +1196,14 @@ class _ContentPreviewState extends State<_ContentPreview> {
                         alpha: 0.5,
                       ),
                     ),
-                  _SectionPanel(
-                    section: section,
-                    expanded: _expanded.contains(section.id),
-                    isLoggedIn: unlocked,
-                    onToggle: () => _toggleSection(section.id),
+                  _ModuleBundlePanel(
+                    title: _bundleTitle(index),
+                    bundle: bundle,
+                    expanded: _expanded.contains(index),
+                    isLoggedIn: widget.isLoggedIn,
+                    onToggle: () => _toggle(index),
                   ),
                 ],
-                // Sections beyond what the preview payload carried.
-                if (total > sections.length)
-                  Padding(
-                    padding: const EdgeInsets.all(AppConstants.spacingSm),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        onPressed: () => unlocked
-                            ? _openSections(context)
-                            : _requireLogin(context),
-                        child: Text('View all $total sections'),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -1215,38 +1212,33 @@ class _ContentPreviewState extends State<_ContentPreview> {
   }
 }
 
-/// One collapsible section: a tappable header plus its lectures, revealed with
-/// a smooth height animation.
-class _SectionPanel extends StatelessWidget {
-  const _SectionPanel({
-    required this.section,
+/// One collapsible bundle: a tappable header plus its modules, revealed with a
+/// smooth height animation.
+class _ModuleBundlePanel extends StatelessWidget {
+  const _ModuleBundlePanel({
+    required this.title,
+    required this.bundle,
     required this.expanded,
     required this.isLoggedIn,
     required this.onToggle,
   });
 
-  final CourseSectionSummary section;
+  final String title;
+  final ModuleBundle bundle;
   final bool expanded;
   final bool isLoggedIn;
   final VoidCallback onToggle;
 
-  /// "2 lectures • Free" meta shown on the right of the header.
-  String get _meta {
-    final count = section.lessons.length;
-    return <String>[
-      if (count > 0) '$count lecture${count == 1 ? '' : 's'}',
-      if (section.isFree) 'Free',
-    ].join(' • ');
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final count = bundle.lectureCount;
+    final meta = '$count lecture${count == 1 ? '' : 's'}';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
-          onTap: section.lessons.isEmpty ? null : onToggle,
+          onTap: bundle.modules.isEmpty ? null : onToggle,
           child: Container(
             color: colors.surfaceContainerLow.withValues(alpha: 0.6),
             padding: const EdgeInsets.symmetric(
@@ -1257,22 +1249,20 @@ class _SectionPanel extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    section.title,
+                    title,
                     style: context.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (_meta.isNotEmpty) ...[
-                  const SizedBox(width: AppConstants.spacingSm),
-                  Text(
-                    _meta,
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                const SizedBox(width: AppConstants.spacingSm),
+                Text(
+                  meta,
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                ],
-                if (section.lessons.isNotEmpty) ...[
+                ),
+                if (bundle.modules.isNotEmpty) ...[
                   const SizedBox(width: AppConstants.spacingXs),
                   AnimatedRotation(
                     turns: expanded ? 0.5 : 0,
@@ -1296,8 +1286,8 @@ class _SectionPanel extends StatelessWidget {
           child: expanded
               ? Column(
                   children: [
-                    for (final lesson in section.lessons)
-                      _LessonRow(lesson: lesson, isLoggedIn: isLoggedIn),
+                    for (final module in bundle.modules)
+                      _ModuleRow(module: module, isLoggedIn: isLoggedIn),
                   ],
                 )
               : const SizedBox(width: double.infinity),
@@ -1310,43 +1300,6 @@ class _SectionPanel extends StatelessWidget {
 /// Prompts an un-signed-in user to log in before accessing course content.
 void _requireLogin(BuildContext context) =>
     promptLogin(context, message: 'Log in to access course content');
-
-/// A small "locked" pill used in section headers.
-class _LockPill extends StatelessWidget {
-  const _LockPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.lock_outline_rounded,
-            size: 12,
-            color: colors.onSurfaceVariant,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// Shown in place of the Explore links until the student purchases/enrolls.
 class _LockedExplore extends StatelessWidget {
@@ -1402,47 +1355,71 @@ class _LockedExplore extends StatelessWidget {
   }
 }
 
-/// A single lecture nested under its section in the curriculum preview.
+/// A single module (live/recorded class) under its bundle.
 ///
-/// Lock state comes from the lesson itself: the API strips `videoUrl` for
-/// lessons the caller can't watch, so [CourseLessonSummary.isPlayable] is the
-/// truth — not the sign-in flag. Playable lessons open their video (the
-/// backend serves YouTube links) in the external app/browser.
-class _LessonRow extends StatelessWidget {
-  const _LessonRow({required this.lesson, required this.isLoggedIn});
+/// Access is the module's own [CourseModuleModel.isUnlocked] — not the sign-in
+/// flag. An unlocked, completed module plays its recording (YouTube) in the
+/// full-screen player; an unlocked live class opens its join link; locked ones
+/// prompt sign-in / enrollment.
+class _ModuleRow extends StatelessWidget {
+  const _ModuleRow({required this.module, required this.isLoggedIn});
 
-  final CourseLessonSummary lesson;
+  final CourseModuleModel module;
 
   /// Only used to pick the right "why is this locked" message.
   final bool isLoggedIn;
 
   IconData get _icon {
-    if (lesson.isLocked) return Icons.lock_outline_rounded;
-    return switch (lesson.type) {
-      'article' => Icons.article_outlined,
-      _ => Icons.play_circle_outline_rounded,
-    };
+    if (module.isLocked) return Icons.lock_outline_rounded;
+    if (module.isLive) return Icons.sensors_rounded;
+    if (module.hasRecording) return Icons.play_circle_outline_rounded;
+    if (module.isScheduled) return Icons.event_outlined;
+    return Icons.play_circle_outline_rounded;
+  }
+
+  /// Meta line under the title: the schedule for an upcoming class, else null.
+  String? get _subtitle {
+    if (module.isScheduled && module.startTime != null) {
+      return 'Live · ${DateFormat('MMM d, h:mm a').format(module.startTime!.toLocal())}';
+    }
+    if (module.isLive) return 'Live now';
+    return null;
   }
 
   Future<void> _onTap(BuildContext context) async {
-    if (lesson.isLocked) {
+    if (module.isLocked) {
       if (!isLoggedIn) {
         _requireLogin(context);
       } else {
-        context.showSnackBar('Enroll in this course to unlock this lecture');
+        context.showSnackBar('Enroll in this course to unlock this class');
       }
       return;
     }
-    // Opens the full-screen player for YouTube links; falls back to the
-    // external app for anything else.
-    await openVideoPlayer(context, url: lesson.videoUrl, title: lesson.title);
+    if (module.hasRecording) {
+      // Full-screen player for YouTube; external fallback otherwise.
+      await openVideoPlayer(
+        context,
+        url: module.recordedClassUrl,
+        title: module.title,
+      );
+      return;
+    }
+    if (module.hasLiveClass) {
+      final opened = await openExternalUrl(module.joinClassUrl);
+      if (!opened && context.mounted) {
+        context.showSnackBar("Couldn't open the live class", isError: true);
+      }
+      return;
+    }
+    context.showSnackBar('The recording will be available after the class');
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final locked = lesson.isLocked;
-    final trailing = lesson.formattedDuration;
+    final locked = module.isLocked;
+    final actionable = module.isPlayable;
+    final subtitle = _subtitle;
     return InkWell(
       onTap: () => _onTap(context),
       child: Padding(
@@ -1451,63 +1428,101 @@ class _LessonRow extends StatelessWidget {
           vertical: AppConstants.spacingSm + 2,
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              _icon,
-              size: 18,
-              color: locked ? colors.onSurfaceVariant : colors.primary,
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                _icon,
+                size: 18,
+                color: locked
+                    ? colors.onSurfaceVariant
+                    : module.isLive
+                    ? colors.error
+                    : colors.primary,
+              ),
             ),
             const SizedBox(width: AppConstants.spacingSm + 2),
             Expanded(
-              child: Text(
-                lesson.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodySmall?.copyWith(
-                  // Playable lectures read as links; locked ones stay muted.
-                  color: locked ? colors.onSurfaceVariant : colors.primary,
-                  fontWeight: locked ? FontWeight.w400 : FontWeight.w600,
-                ),
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: AppConstants.spacingSm),
-              Text(
-                trailing,
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(width: AppConstants.spacingSm),
-            if (lesson.isPlayablePreview)
-              Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.play_circle_fill_rounded,
-                    size: 14,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 4),
                   Text(
-                    'Preview',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
+                    module.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.bodySmall?.copyWith(
+                      // Actionable modules read as links; the rest stay muted.
+                      color: actionable
+                          ? colors.primary
+                          : locked
+                          ? colors.onSurfaceVariant
+                          : colors.onSurface,
+                      fontWeight: actionable
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: module.isLive
+                            ? colors.error
+                            : colors.onSurfaceVariant,
+                        fontWeight: module.isLive
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ],
                 ],
-              )
-            else if (locked)
-              Icon(
-                Icons.lock_rounded,
-                size: 14,
-                color: colors.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(width: AppConstants.spacingSm),
+            _ModuleTrailing(module: module),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The right-hand affordance for a module row: a "Watch"/"Join" hint when it's
+/// actionable, or a lock icon when it isn't.
+class _ModuleTrailing extends StatelessWidget {
+  const _ModuleTrailing({required this.module});
+
+  final CourseModuleModel module;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    if (module.isLocked) {
+      return Icon(Icons.lock_rounded, size: 14, color: colors.onSurfaceVariant);
+    }
+    final (IconData icon, String label)? hint = module.hasRecording
+        ? (Icons.play_circle_fill_rounded, 'Watch')
+        : (module.isLive || module.hasLiveClass)
+        ? (Icons.videocam_rounded, 'Join')
+        : null;
+    if (hint == null) return const SizedBox.shrink();
+    final color = module.isLive ? colors.error : colors.primary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(hint.$1, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(
+          hint.$2,
+          style: context.textTheme.labelSmall?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1538,7 +1553,6 @@ class _NavCard extends StatelessWidget {
     required this.label,
     required this.subtitle,
     required this.onTap,
-    this.locked = false,
   });
 
   final IconData icon;
@@ -1546,7 +1560,6 @@ class _NavCard extends StatelessWidget {
   final String label;
   final String subtitle;
   final VoidCallback onTap;
-  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -1601,10 +1614,8 @@ class _NavCard extends StatelessWidget {
                 ),
               ),
               Icon(
-                locked
-                    ? Icons.lock_outline_rounded
-                    : Icons.chevron_right_rounded,
-                size: locked ? 18 : 24,
+                Icons.chevron_right_rounded,
+                size: 24,
                 color: colors.onSurfaceVariant,
               ),
             ],

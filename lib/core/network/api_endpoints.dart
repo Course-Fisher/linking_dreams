@@ -59,6 +59,10 @@ abstract final class ApiEndpoints {
   /// "Students also bought" — related courses moved out of the detail payload.
   static String courseRelated(Object id) => '/courses/$id/related';
 
+  /// The course curriculum — a flat list of cohort modules (live/recorded
+  /// classes) grouped by `bundleId`, with per-module `isUnlocked`.
+  static String courseModules(Object id) => '/courses/$id/modules';
+
   static String course(Object id) => '/courses/$id';
 
   static String instructor(Object id) => '/instructors/$id';

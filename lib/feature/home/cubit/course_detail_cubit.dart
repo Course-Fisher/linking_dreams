@@ -29,11 +29,14 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     emit(const CourseDetailState(status: CourseDetailStatus.loading));
 
     final loggedIn = _authCubit.state.isAuthenticated;
-    // Related courses load in parallel — a failure there just hides the rail.
+    // Related courses and modules load in parallel — a failure in either just
+    // hides that section rather than failing the whole screen.
     final detailFuture = _service.fetchCourseDetail(courseId);
     final relatedFuture = _service.fetchRelatedCourses(courseId);
+    final modulesFuture = _service.fetchCourseModules(courseId);
     final result = await detailFuture;
     final relatedResult = await relatedFuture;
+    final modulesResult = await modulesFuture;
     if (isClosed) return;
 
     if (result.isFailure) {
@@ -63,6 +66,7 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
         isLoggedIn: loggedIn,
         enrollment: enrollment,
         relatedCourses: relatedResult.dataOrNull ?? const [],
+        modules: modulesResult.dataOrNull ?? const [],
       ),
     );
   }

@@ -25,6 +25,10 @@ abstract interface class HomeService {
   /// detail payload, so it loads alongside it and fails independently.
   Future<Result<List<CourseModel>>> fetchRelatedCourses(int id);
 
+  /// `GET /courses/:id/modules` — the curriculum as cohort modules (live +
+  /// recorded classes), grouped by `bundleId`, each with its own `isUnlocked`.
+  Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id);
+
   /// `GET /courses` — browse/search published courses.
   Future<Result<List<CourseModel>>> searchCourses({
     String? search,
