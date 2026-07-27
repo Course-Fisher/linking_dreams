@@ -112,6 +112,36 @@ abstract final class ApiEndpoints {
   /// `GET` — unread counts across every room the caller belongs to.
   static const String chatUnread = '/chat/unread';
 
+  // ── Course forums (Q&A / discussions) ────────────────────────────────────
+  /// `GET` paginated threads (filter: type/sort/search/section/lesson) /
+  /// `POST` a new thread.
+  static String courseForumThreads(Object courseId) =>
+      '/courses/$courseId/forum/threads';
+
+  /// `GET` a thread (with its posts) / `PATCH` / `DELETE`.
+  static String forumThread(Object threadId) => '/forum/threads/$threadId';
+
+  /// `POST` / `DELETE` — toggle the caller's upvote on a thread.
+  static String forumThreadVote(Object threadId) =>
+      '/forum/threads/$threadId/vote';
+
+  /// `POST` — report a thread `{ reason, details? }`.
+  static String forumThreadReport(Object threadId) =>
+      '/forum/threads/$threadId/report';
+
+  /// `GET`? / `POST` — a thread's replies. `POST` creates one `{ body, parentId? }`.
+  static String forumThreadPosts(Object threadId) =>
+      '/forum/threads/$threadId/posts';
+
+  /// `PATCH` (edit / mark answer) / `DELETE` a post.
+  static String forumPost(Object postId) => '/forum/posts/$postId';
+
+  /// `POST` / `DELETE` — toggle the caller's upvote on a post.
+  static String forumPostVote(Object postId) => '/forum/posts/$postId/vote';
+
+  /// `POST` — report a post `{ reason, details? }`.
+  static String forumPostReport(Object postId) => '/forum/posts/$postId/report';
+
   static String course(Object id) => '/courses/$id';
 
   static String instructor(Object id) => '/instructors/$id';

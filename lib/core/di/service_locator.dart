@@ -8,6 +8,8 @@ import '../../feature/auth/services/index.dart';
 import '../../feature/chat/cubit/index.dart';
 import '../../feature/chat/services/index.dart';
 import '../../feature/course/cubit/index.dart';
+import '../../feature/forum/cubit/index.dart';
+import '../../feature/forum/services/index.dart';
 import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
@@ -167,6 +169,18 @@ Future<void> setupLocator() async {
       () => ChatServiceImpl(locator<ApiClient>()),
     )
     ..registerFactory<ChatCubit>(() => ChatCubit(locator<ChatService>()));
+
+  // Course forums — Q&A / discussions (list + thread detail cubits).
+  locator
+    ..registerLazySingleton<ForumService>(
+      () => ForumServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<ForumListCubit>(
+      () => ForumListCubit(locator<ForumService>()),
+    )
+    ..registerFactory<ForumThreadCubit>(
+      () => ForumThreadCubit(locator<ForumService>()),
+    );
 
   // Payments / checkout — intent → native eSewa sheet → status verification
   // (docs/payment_api.md). One short-lived checkout cubit per course screen.

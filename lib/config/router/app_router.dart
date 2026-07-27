@@ -122,6 +122,29 @@ abstract final class AppRouter {
         },
       ),
       GoRoute(
+        path: AppRoutes.courseForumPath,
+        name: AppRoutes.courseForum,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          final title = state.extra is String ? state.extra as String : null;
+          return ForumScreen(courseId: courseId, courseTitle: title);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.forumThreadPath,
+        name: AppRoutes.forumThread,
+        builder: (context, state) {
+          final threadId = int.tryParse(state.pathParameters['id'] ?? '');
+          if (threadId == null) return const _RouteErrorScreen();
+          // A thread summary may ride in via `extra` to render instantly.
+          final seed = state.extra is ForumThreadModel
+              ? state.extra as ForumThreadModel
+              : null;
+          return ForumThreadScreen(threadId: threadId, seed: seed);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.courseSectionsPath,
         name: AppRoutes.courseSections,
         builder: (context, state) {

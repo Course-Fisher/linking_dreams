@@ -108,8 +108,19 @@ class _LearnView extends StatelessWidget {
             ),
           ),
         IconButton(
-          tooltip: 'Course chat',
+          tooltip: 'Discussions',
           icon: const Icon(Icons.forum_outlined),
+          onPressed: () => context.pushNamed(
+            AppRoutes.courseForum,
+            pathParameters: {'courseId': '$courseId'},
+            extra: state.courseTitle.isNotEmpty
+                ? state.courseTitle
+                : courseTitle,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Course chat',
+          icon: const Icon(Icons.chat_bubble_outline_rounded),
           onPressed: () => context.pushNamed(
             AppRoutes.courseChat,
             pathParameters: {'courseId': '$courseId'},

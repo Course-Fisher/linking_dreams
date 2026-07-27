@@ -1,6 +1,7 @@
 export 'auth/index.dart';
 export 'chat/index.dart';
 export 'course/index.dart';
+export 'forum/index.dart';
 export 'home/index.dart';
 export 'learn/index.dart';
 export 'learning/index.dart';

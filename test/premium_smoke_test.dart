@@ -18,6 +18,7 @@ import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
 import 'package:course_fisher/feature/chat/index.dart';
+import 'package:course_fisher/feature/forum/index.dart';
 import 'package:course_fisher/feature/home/index.dart';
 import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
@@ -477,6 +478,167 @@ class _FakeChatService implements ChatService {
   ]);
 }
 
+/// Mirrors the course-forum endpoints. Two threads (an answered question by the
+/// signed-in user `u1`, and an instructor discussion); the thread detail embeds
+/// an accepted answer and a nested reply.
+class _FakeForumService implements ForumService {
+  final List<ForumThreadModel> _threads = [
+    ForumThreadModel.fromJson({
+      'id': 1,
+      'type': 'question',
+      'title': 'How do I deploy a Flutter app?',
+      'body': 'I finished the build section — what are the release steps?',
+      'author': {'id': 'u1', 'name': 'Asha Sharma'},
+      'voteCount': 3,
+      'replyCount': 2,
+      'isAnswered': true,
+      'createdAt': '2026-07-27T08:00:00.000Z',
+    }),
+    ForumThreadModel.fromJson({
+      'id': 2,
+      'type': 'discussion',
+      'title': 'Best state management for beginners?',
+      'body': 'Cubit vs Riverpod — what did you settle on?',
+      'author': {'id': 'ins_1', 'name': 'Piyush Garg', 'role': 'instructor'},
+      'voteCount': 5,
+      'replyCount': 0,
+      'createdAt': '2026-07-27T07:00:00.000Z',
+    }),
+  ];
+
+  @override
+  Future<Result<List<ForumThreadModel>>> fetchThreads(
+    int courseId, {
+    int page = 1,
+    int limit = 15,
+    ForumThreadType? type,
+    ForumSort sort = ForumSort.latest,
+    String? search,
+  }) async => Result.success(page == 1 ? _threads : const []);
+
+  @override
+  Future<Result<ForumThreadModel>> fetchThread(int threadId) async =>
+      Result.success(
+        ForumThreadModel.fromJson({
+          'id': threadId,
+          'type': 'question',
+          'title': 'How do I deploy a Flutter app?',
+          'body': 'I finished the build section — what are the release steps?',
+          'author': {'id': 'u1', 'name': 'Asha Sharma'},
+          'voteCount': 3,
+          'isAnswered': true,
+          'createdAt': '2026-07-27T08:00:00.000Z',
+          'posts': [
+            {
+              'id': 10,
+              'body': 'Run flutter build apk --release, then sign it.',
+              'author': {
+                'id': 'ins_1',
+                'name': 'Piyush Garg',
+                'role': 'instructor',
+              },
+              'isAnswer': true,
+              'voteCount': 4,
+              'createdAt': '2026-07-27T08:10:00.000Z',
+            },
+            {
+              'id': 11,
+              'body': 'That worked, thank you!',
+              'parentId': 10,
+              'author': {'id': 'u1', 'name': 'Asha Sharma'},
+              'createdAt': '2026-07-27T08:20:00.000Z',
+            },
+          ],
+        }),
+      );
+
+  @override
+  Future<Result<ForumThreadModel>> createThread(
+    int courseId, {
+    required ForumThreadType type,
+    required String title,
+    required String body,
+    int? sectionId,
+    int? lessonId,
+  }) async => Result.success(
+    ForumThreadModel.fromJson({
+      'id': 99,
+      'type': type.apiValue,
+      'title': title,
+      'body': body,
+      'author': {'id': 'u1', 'name': 'Asha Sharma'},
+      'createdAt': '2026-07-27T09:00:00.000Z',
+    }),
+  );
+
+  @override
+  Future<Result<ForumThreadModel>> updateThread(
+    int threadId, {
+    String? title,
+    String? body,
+    ForumThreadType? type,
+  }) async => fetchThread(threadId);
+
+  @override
+  Future<Result<bool>> deleteThread(int threadId) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<bool>> voteThread(int threadId, {required bool up}) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<bool>> reportThread(
+    int threadId, {
+    required ForumReportReason reason,
+    String? details,
+  }) async => const Result.success(true);
+
+  @override
+  Future<Result<ForumPostModel>> createPost(
+    int threadId, {
+    required String body,
+    int? parentId,
+  }) async => Result.success(
+    ForumPostModel.fromJson({
+      'id': 50,
+      'body': body,
+      'parentId': parentId,
+      'author': {'id': 'u1', 'name': 'Asha Sharma'},
+      'createdAt': '2026-07-27T09:30:00.000Z',
+    }),
+  );
+
+  @override
+  Future<Result<ForumPostModel>> updatePost(
+    int postId, {
+    String? body,
+    bool? isAnswer,
+  }) async => Result.success(
+    ForumPostModel.fromJson({
+      'id': postId,
+      'body': body ?? 'edited',
+      'isAnswer': isAnswer ?? false,
+      'author': {'id': 'u1', 'name': 'Asha Sharma'},
+    }),
+  );
+
+  @override
+  Future<Result<bool>> deletePost(int postId) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<bool>> votePost(int postId, {required bool up}) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<bool>> reportPost(
+    int postId, {
+    required ForumReportReason reason,
+    String? details,
+  }) async => const Result.success(true);
+}
+
 /// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
 /// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
 /// 800×600 surface scales fonts ~2× and manufactures false overflows.
@@ -560,7 +722,9 @@ void main() {
       ..unregister<LearnService>()
       ..registerLazySingleton<LearnService>(_FakeLearnService.new)
       ..unregister<ChatService>()
-      ..registerLazySingleton<ChatService>(_FakeChatService.new);
+      ..registerLazySingleton<ChatService>(_FakeChatService.new)
+      ..unregister<ForumService>()
+      ..registerLazySingleton<ForumService>(_FakeForumService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1206,6 +1370,99 @@ void main() {
     cubit.cancelComposerAction();
     expect(cubit.state.editing, isNull);
     expect(cubit.state.replyingTo, isNull);
+
+    await cubit.close();
+  });
+
+  testWidgets('Course forum renders the thread list, filters and compose FAB', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        const ForumScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Discussions'), findsWidgets);
+    expect(find.text('How do I deploy a Flutter app?'), findsOneWidget);
+    expect(find.text('Best state management for beginners?'), findsOneWidget);
+    // Filter chips + compose affordance.
+    expect(find.text('Questions'), findsOneWidget);
+    expect(find.text('Ask'), findsOneWidget);
+    // The answered question shows its badge.
+    expect(find.text('Answered'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Forum thread renders the question, accepted answer and reply', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const ForumThreadScreen(threadId: 1)));
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('How do I deploy a Flutter app?'), findsOneWidget);
+    expect(
+      find.text('Run flutter build apk --release, then sign it.'),
+      findsOneWidget,
+    );
+    expect(find.text('That worked, thank you!'), findsOneWidget);
+    // The accepted answer is badged, and the reply box is present.
+    expect(find.text('Answer'), findsWidgets);
+    expect(find.text('Write a reply…'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'ForumListCubit loads, votes optimistically and prepends new thread',
+    () async {
+      final cubit = ForumListCubit(_FakeForumService());
+      await cubit.load(19, currentUserId: 'u1');
+      expect(cubit.state.status, ForumListStatus.success);
+      expect(cubit.state.threads.map((t) => t.id), [1, 2]);
+
+      final q = cubit.state.threads.first;
+      expect(cubit.state.isMine(q), isTrue); // authored by u1
+      await cubit.toggleVote(q);
+      final voted = cubit.state.threads.firstWhere((t) => t.id == q.id);
+      expect(voted.hasVoted, isTrue);
+      expect(voted.voteCount, q.voteCount + 1);
+
+      final created = await cubit.createThread(
+        type: ForumThreadType.discussion,
+        title: 'New topic',
+        body: 'Body',
+      );
+      expect(created, isNotNull);
+      expect(cubit.state.threads.first.title, 'New topic');
+
+      await cubit.close();
+    },
+  );
+
+  test('ForumThreadCubit builds the reply tree and posts a reply', () async {
+    final cubit = ForumThreadCubit(_FakeForumService());
+    await cubit.load(1, currentUserId: 'u1');
+    expect(cubit.state.status, ForumThreadStatus.success);
+
+    // Accepted answer floats to the top; its child reply nests under it.
+    expect(cubit.state.posts.length, 1);
+    final answer = cubit.state.posts.first;
+    expect(answer.isAnswer, isTrue);
+    expect(answer.replies.single.id, 11);
+    // The signed-in user is the thread author → may accept answers.
+    expect(cubit.state.canAcceptAnswers, isTrue);
+
+    final ok = await cubit.submitReply('One more question…');
+    expect(ok, isTrue);
+    // New top-level reply appended (id 50).
+    expect(cubit.state.posts.any((p) => p.id == 50), isTrue);
 
     await cubit.close();
   });
