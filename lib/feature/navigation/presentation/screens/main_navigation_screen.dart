@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -5,18 +6,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../home/index.dart';
+import '../../../notification/index.dart';
 import '../../../wishlist/index.dart';
 
 /// Hosts the bottom-nav tabs (Home / Explore / My Learning / Wishlist /
 /// Profile) as a [StatefulShellRoute], so each tab keeps its own navigation
 /// stack and scroll position when switching between them.
 ///
-/// Provides two app-wide cubits here so tabs share state instead of refetching:
-/// the [WishlistCubit] (heart state across every course card) and the
+/// Provides three app-wide cubits here so tabs share state instead of
+/// refetching: the [WishlistCubit] (heart state across every course card), the
 /// [HomeCubit] (the Home dashboard's data — categories included — reused by the
-/// Explore tab so `/categories` is fetched once).
+/// Explore tab so `/categories` is fetched once) and the [NotificationCubit]
+/// (the bell badge, plus the SSE stream and FCM registration behind it).
 class MainNavigationScreen extends StatelessWidget {
   const MainNavigationScreen({super.key, required this.navigationShell});
 
@@ -30,10 +34,14 @@ class MainNavigationScreen extends StatelessWidget {
     // Load the Home dashboard once, up here, so the Home and Explore tabs read
     // the same categories (and everything else) without a duplicate fetch.
     final homeCubit = locator<HomeCubit>()..ensureLoaded();
+    // Opens the notification session: first page + unread count, the SSE feed
+    // and the device's FCM registration. Also a no-op for guests.
+    final notificationCubit = locator<NotificationCubit>()..ensureLoaded();
     return MultiBlocProvider(
       providers: [
         BlocProvider<HomeCubit>.value(value: homeCubit),
         BlocProvider<WishlistCubit>.value(value: wishlistCubit),
+        BlocProvider<NotificationCubit>.value(value: notificationCubit),
       ],
       child: BlocListener<WishlistCubit, WishlistState>(
         listenWhen: (previous, current) =>
@@ -42,22 +50,66 @@ class MainNavigationScreen extends StatelessWidget {
           final message = state.feedback;
           if (message != null) context.showSnackBar(message, isError: true);
         },
-        child: Scaffold(
-          // Let the tab bodies extend behind the floating pill; each screen's
-          // SafeArea (via BaseScaffoldWrapper) still keeps content clear of it.
-          extendBody: true,
-          body: navigationShell,
-          bottomNavigationBar: _FloatingNavBar(
-            currentIndex: navigationShell.currentIndex,
-            onSelect: (index) => navigationShell.goBranch(
-              index,
-              initialLocation: index == navigationShell.currentIndex,
+        child: _PushTapListener(
+          cubit: notificationCubit,
+          child: Scaffold(
+            // Let the tab bodies extend behind the floating pill; each screen's
+            // SafeArea (via BaseScaffoldWrapper) still keeps content clear of it.
+            extendBody: true,
+            body: navigationShell,
+            bottomNavigationBar: _FloatingNavBar(
+              currentIndex: navigationShell.currentIndex,
+              onSelect: (index) => navigationShell.goBranch(
+                index,
+                initialLocation: index == navigationShell.currentIndex,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Opens the notifications screen when the user taps a push notification.
+///
+/// The push payload carries only a title and body, so there's nothing finer to
+/// route to — the cubit has already re-fetched the list and unread count by the
+/// time this fires, so the screen shows the up-to-date feed. Lives here, inside
+/// the shell, because it needs a [BuildContext] under the router.
+class _PushTapListener extends StatefulWidget {
+  const _PushTapListener({required this.cubit, required this.child});
+
+  final NotificationCubit cubit;
+  final Widget child;
+
+  @override
+  State<_PushTapListener> createState() => _PushTapListenerState();
+}
+
+class _PushTapListenerState extends State<_PushTapListener> {
+  StreamSubscription<void>? _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = widget.cubit.onPushOpened.listen((_) {
+      if (!mounted) return;
+      // Don't stack a second copy if the user is already looking at the list.
+      final location = GoRouterState.of(context).uri.path;
+      if (location == AppRoutes.notificationsPath) return;
+      context.pushNamed(AppRoutes.notifications);
+    });
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// iOS-style "liquid glass" floating tab bar: a frosted white stadium pill,

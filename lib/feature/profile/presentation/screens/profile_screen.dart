@@ -6,6 +6,7 @@ import 'package:course_fisher/feature/webview/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../notification/index.dart';
 import '../../../wishlist/index.dart';
 import '../../cubit/index.dart';
 import '../widgets/index.dart';
@@ -66,6 +67,10 @@ class _ProfileView extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
+    // Unregister this device's FCM token FIRST — that's a session-protected
+    // request, so it has to go out while the bearer token is still valid.
+    // Otherwise the device keeps receiving the previous account's push.
+    await locator<NotificationCubit>().reset();
     // Revoke the session server-side and wipe all local storage (token +
     // anything else persisted). The router's auth guard sees the state flip to
     // signed-out and routes to the login screen automatically.
@@ -183,7 +188,8 @@ class _ProfileView extends StatelessWidget {
               ProfileMenuTile(
                 icon: Icons.notifications_none_rounded,
                 title: 'Notifications',
-                onTap: () => _comingSoon(context, 'Notification settings'),
+                subtitle: 'Choose what gets pushed to this device',
+                onTap: () => context.pushNamed(AppRoutes.notificationSettings),
               ),
               ProfileMenuTile(
                 icon: Icons.help_outline_rounded,

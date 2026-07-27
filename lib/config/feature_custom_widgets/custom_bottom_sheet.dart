@@ -30,6 +30,12 @@ class CustomBottomSheet extends StatelessWidget {
       context: context,
       isScrollControlled: isScrollControlled,
       isDismissible: isDismissible,
+      // The drag handle is Material's, not ours. `bottomSheetThemeData` sets
+      // `showDragHandle: true`, so every sheet opened through here used to get
+      // two: the framework's themed one plus a hand-rolled copy below. The
+      // framework's is the one to keep — it's themed (size/colour) and it's
+      // draggable, where a plain Container is only decoration.
+      showDragHandle: showDragHandle,
       // Opaque so the sheet fills the entire area from its top edge down —
       // no see-through gap above the rounded corners.
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -38,7 +44,8 @@ class CustomBottomSheet extends StatelessWidget {
       ),
       builder: (context) => CustomBottomSheet(
         title: title,
-        showDragHandle: showDragHandle,
+        // Already drawn by the sheet itself, above.
+        showDragHandle: false,
         bottomNavBarPadding: bottomNavBarPadding,
         child: child,
       ),
@@ -93,7 +100,10 @@ class CustomBottomSheet extends StatelessWidget {
                 AppConstants.spacingLg,
                 0,
                 AppConstants.spacingLg,
-                0, // bottomInset + navClearance - 30,
+                // Clears the keyboard when one is open, and the home
+                // indicator / nav bar otherwise — without this the last row of
+                // content sits under the gesture bar.
+                bottomInset + navClearance,
               ),
               child: child,
             ),

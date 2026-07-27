@@ -139,11 +139,16 @@ abstract final class ApiEndpoints {
   static String wishlist(Object id) => '/wishlists/$id';
 
   // ── Notifications ────────────────────────────────────────────────────────────
+  // Two delivery channels (FCM push + the SSE stream) on top of a list that is
+  // always the source of truth — see docs/notifications_mobile.md.
   static const String notifications = '/notifications';
   static const String unreadNotifications = '/notifications/unread';
   static String notification(Object id) => '/notifications/$id';
   static String readNotification(Object id) => '/notifications/$id/read';
   static const String readAllNotifications = '/notifications/read-all';
+
+  /// Advisory chip set for the filter UI — categories + types worth offering.
+  static const String notificationFilters = '/notifications/filters';
   static const String notificationStream = '/notifications/stream';
   static const String notificationPreferences = '/notifications/preferences';
   static const String deviceTokens = '/notifications/device-tokens';

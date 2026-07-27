@@ -1,0 +1,200 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../../core/index.dart';
+import '../../../firebase_options.dart';
+
+/// A push message, stripped of Firebase types so cubits and widgets never
+/// import `firebase_messaging`.
+///
+/// The server sends an FCM `notification` block with a fixed [title]
+/// ("Linking Dreams") and the notification's `message` as [body]; anything the
+/// backend attaches for routing arrives in [data].
+class PushMessage {
+  const PushMessage({this.title, this.body, this.data = const {}});
+
+  final String? title;
+  final String? body;
+  final Map<String, dynamic> data;
+
+  /// The notification id carried in the payload, when there is one — lets a tap
+  /// open the exact notification instead of just the list.
+  int? get notificationId {
+    final raw = data['notificationId'] ?? data['id'];
+    if (raw is num) return raw.toInt();
+    return int.tryParse('$raw');
+  }
+}
+
+/// Wraps FCM: permission, the registration token, and the three ways a message
+/// reaches the app (foreground, tap-from-background, tap-from-terminated).
+///
+/// Push is only ever a *nudge* — the server persists every notification
+/// regardless, so the list endpoint stays the source of truth. Nothing here
+/// tries to build an in-memory feed out of push payloads.
+abstract interface class PushService {
+  /// Boots Firebase and asks for notification permission. Returns the FCM
+  /// registration token, or null when push is unavailable or denied.
+  Future<String?> initialize();
+
+  /// Fires whenever FCM rotates the token — the new value must be re-registered
+  /// with the server, and it can happen at any time, not just at login.
+  Stream<String> get onTokenRefresh;
+
+  /// Messages that arrive while the app is foregrounded. iOS shows nothing for
+  /// these by default, and on Android the tray notification is suppressed —
+  /// the in-app SSE feed is what the user sees instead.
+  Stream<PushMessage> get onForegroundMessage;
+
+  /// A notification the user *tapped* to open the app (from background).
+  Stream<PushMessage> get onMessageOpened;
+
+  /// The notification that launched the app from a terminated state, if any.
+  /// Returns null (and only ever fires once) otherwise.
+  Future<PushMessage?> initialMessage();
+
+  /// Drops this device's token at the FCM end. Called on sign-out alongside
+  /// `DELETE /notifications/device-tokens/:token`, so a shared device stops
+  /// receiving the previous account's push even if the API call fails.
+  Future<void> deleteToken();
+}
+
+/// Handles a push that arrives while the app is terminated or backgrounded.
+///
+/// Must be a top-level function: the Flutter engine spins up a *separate*
+/// isolate for it, with none of the app's state. There's nothing to do here —
+/// the server already persisted the notification and FCM renders the tray entry
+/// itself — but registering the handler is what lets Android deliver the
+/// message at all.
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Intentionally empty: the app reconciles against `GET /notifications` when
+  // it next opens.
+}
+
+class FirebasePushService implements PushService {
+  FirebasePushService();
+
+  final StreamController<PushMessage> _foreground =
+      StreamController<PushMessage>.broadcast();
+  final StreamController<PushMessage> _opened =
+      StreamController<PushMessage>.broadcast();
+
+  FirebaseMessaging? _messaging;
+  bool _initialized = false;
+
+  @override
+  Stream<String> get onTokenRefresh =>
+      _messaging?.onTokenRefresh ?? const Stream<String>.empty();
+
+  @override
+  Stream<PushMessage> get onForegroundMessage => _foreground.stream;
+
+  @override
+  Stream<PushMessage> get onMessageOpened => _opened.stream;
+
+  @override
+  Future<String?> initialize() async {
+    try {
+      if (!_initialized) {
+        if (Firebase.apps.isEmpty) {
+          await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+        }
+        FirebaseMessaging.onBackgroundMessage(
+          firebaseMessagingBackgroundHandler,
+        );
+        final messaging = FirebaseMessaging.instance;
+        _messaging = messaging;
+
+        FirebaseMessaging.onMessage.listen((message) {
+          if (!_foreground.isClosed) _foreground.add(_toPushMessage(message));
+        });
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          if (!_opened.isClosed) _opened.add(_toPushMessage(message));
+        });
+        _initialized = true;
+      }
+
+      final messaging = _messaging!;
+      final settings = await messaging.requestPermission();
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        AppLogger.i('Push permission denied — no token', name: 'NOTIFY');
+        return null;
+      }
+
+      // On iOS the FCM token is only minted once APNs has handed over its own,
+      // which can lag a fraction behind `requestPermission`. `getToken` waits
+      // for it, but returns null if APNs never answers (e.g. simulator).
+      final token = await messaging.getToken();
+      AppLogger.i(
+        'FCM token ${token == null ? 'unavailable' : 'acquired'}',
+        name: 'NOTIFY',
+      );
+      return token;
+    } catch (e) {
+      // A missing/misconfigured Firebase setup must not take the app down —
+      // notifications degrade to the SSE feed and the list.
+      AppLogger.e('Push init failed: $e', name: 'NOTIFY');
+      return null;
+    }
+  }
+
+  @override
+  Future<PushMessage?> initialMessage() async {
+    try {
+      final message = await _messaging?.getInitialMessage();
+      return message == null ? null : _toPushMessage(message);
+    } catch (e) {
+      AppLogger.e('Reading initial push message failed: $e', name: 'NOTIFY');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> deleteToken() async {
+    try {
+      await _messaging?.deleteToken();
+    } catch (e) {
+      AppLogger.e('Deleting FCM token failed: $e', name: 'NOTIFY');
+    }
+  }
+
+  static PushMessage _toPushMessage(RemoteMessage message) {
+    return PushMessage(
+      title: message.notification?.title,
+      body: message.notification?.body,
+      data: message.data,
+    );
+  }
+}
+
+/// A no-op [PushService] for platforms/builds without Firebase (and for tests).
+/// Everything else keeps working — the SSE feed and the list are unaffected.
+@visibleForTesting
+class NoopPushService implements PushService {
+  const NoopPushService();
+
+  @override
+  Future<String?> initialize() async => null;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream<String>.empty();
+
+  @override
+  Stream<PushMessage> get onForegroundMessage =>
+      const Stream<PushMessage>.empty();
+
+  @override
+  Stream<PushMessage> get onMessageOpened => const Stream<PushMessage>.empty();
+
+  @override
+  Future<PushMessage?> initialMessage() async => null;
+
+  @override
+  Future<void> deleteToken() async {}
+}

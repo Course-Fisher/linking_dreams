@@ -747,7 +747,7 @@ What's actually wired up in `lib/` so far, vs. still to build:
 | Enrollments, transactions, refunds | ❌ not started |
 | My Learning, Wishlist, Profile screens | ❌ placeholders only |
 | Quizzes, Q&A, attendance, certificates | ❌ not started |
-| Notifications (list, preferences, push, SSE) | ❌ not started |
+| Notifications (list, preferences, push, SSE) | ✅ `feature/notification` — list + filters + paging, unread badge, mark read/read-all, preferences, FCM device tokens and the SSE feed. See `docs/notifications_mobile.md` |
 
 Note: the doc says every endpoint below Auth requires a bearer token unless
 marked _Public_. Home currently calls `/banners`, `/categories`, `/courses`,

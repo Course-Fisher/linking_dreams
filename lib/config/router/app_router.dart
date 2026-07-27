@@ -178,6 +178,21 @@ abstract final class AppRouter {
           ),
         ),
       ),
+      // Notifications live outside the tab shell: the bell, a push tap and the
+      // Profile menu all push them on top of whatever tab is showing.
+      GoRoute(
+        path: AppRoutes.notificationsPath,
+        name: AppRoutes.notifications,
+        builder: (context, state) => BlocProvider<NotificationCubit>.value(
+          value: locator<NotificationCubit>(),
+          child: const NotificationsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.notificationSettingsPath,
+        name: AppRoutes.notificationSettings,
+        builder: (context, state) => const NotificationSettingsScreen(),
+      ),
       GoRoute(
         path: AppRoutes.webViewPath,
         name: AppRoutes.webView,
