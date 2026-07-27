@@ -128,7 +128,10 @@ class ForumPostTile extends StatelessWidget {
                       _Actions(
                         post: post,
                         callbacks: callbacks,
+                        // Replies and accepting an answer apply to top-level
+                        // posts only — nested replies just vote / overflow.
                         canReply: depth == 0,
+                        canAccept: callbacks.canAcceptAnswers && depth == 0,
                       ),
                     ],
                   ],
@@ -173,11 +176,13 @@ class _Actions extends StatelessWidget {
     required this.post,
     required this.callbacks,
     required this.canReply,
+    required this.canAccept,
   });
 
   final ForumPostModel post;
   final ForumPostCallbacks callbacks;
   final bool canReply;
+  final bool canAccept;
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +191,7 @@ class _Actions extends StatelessWidget {
     // Wrap (not Row) so the vote pill + Reply/Accept + menu reflow instead of
     // overflowing on narrow screens or when several actions are visible.
     return Wrap(
-      spacing: AppConstants.spacingSm,
+      spacing: AppConstants.spacingXs,
       runSpacing: AppConstants.spacingXs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -198,34 +203,68 @@ class _Actions extends StatelessWidget {
           onTap: () => callbacks.onVote(post),
         ),
         if (canReply)
-          TextButton.icon(
-            onPressed: () => callbacks.onReply(post),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              foregroundColor: colors.onSurfaceVariant,
-            ),
-            icon: const Icon(Icons.reply_rounded, size: 16),
-            label: const Text('Reply'),
+          _ActionButton(
+            icon: Icons.reply_rounded,
+            label: 'Reply',
+            color: colors.onSurfaceVariant,
+            onTap: () => callbacks.onReply(post),
           ),
-        if (callbacks.canAcceptAnswers)
-          TextButton.icon(
-            onPressed: () => callbacks.onToggleAnswer(post),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              foregroundColor: post.isAnswer
-                  ? AppColors.successColor(context)
-                  : colors.onSurfaceVariant,
-            ),
-            icon: Icon(
-              post.isAnswer
-                  ? Icons.check_circle_rounded
-                  : Icons.check_circle_outline_rounded,
-              size: 16,
-            ),
-            label: Text(post.isAnswer ? 'Answer' : 'Accept'),
+        if (canAccept)
+          _ActionButton(
+            icon: post.isAnswer
+                ? Icons.check_circle_rounded
+                : Icons.check_circle_outline_rounded,
+            label: post.isAnswer ? 'Answer' : 'Accept',
+            color: post.isAnswer
+                ? AppColors.successColor(context)
+                : colors.onSurfaceVariant,
+            onTap: () => callbacks.onToggleAnswer(post),
           ),
         _OverflowMenu(post: post, callbacks: callbacks, mine: mine),
       ],
+    );
+  }
+}
+
+/// A compact, low-chrome text action (icon + label) used in the post footer.
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingSm,
+          vertical: 6,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

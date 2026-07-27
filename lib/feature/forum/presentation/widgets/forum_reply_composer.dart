@@ -4,6 +4,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 
+/// A clean, borderless filled pill for composer/search inputs — overrides the
+/// theme's loud focused outline so focus reads as a subtle fill, not a ring.
+final OutlineInputBorder kPillFieldBorder = OutlineInputBorder(
+  borderRadius: BorderRadius.circular(AppConstants.radius * 4),
+  borderSide: BorderSide.none,
+);
+
 /// The pinned reply box on the thread screen. Shows a reply/edit context chip
 /// and posts through the [ForumThreadCubit].
 class ForumReplyComposer extends StatefulWidget {
@@ -95,18 +102,18 @@ class _ForumReplyComposerState extends State<ForumReplyComposer> {
                           style: context.textTheme.bodyMedium,
                           decoration: InputDecoration(
                             hintText: 'Write a reply…',
+                            hintStyle: context.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                             filled: true,
                             fillColor: colors.surfaceContainerHighest,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: AppConstants.spacingMd,
                               vertical: AppConstants.spacingSm + 2,
                             ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppConstants.radius * 4,
-                              ),
-                              borderSide: BorderSide.none,
-                            ),
+                            border: kPillFieldBorder,
+                            enabledBorder: kPillFieldBorder,
+                            focusedBorder: kPillFieldBorder,
                           ),
                         ),
                       ),

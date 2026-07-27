@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
+final OutlineInputBorder _detailsBorder = OutlineInputBorder(
+  borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+  borderSide: BorderSide.none,
+);
+
 /// A bottom sheet that collects a report reason (+ optional details) and returns
 /// the chosen [ForumReportReason], or null if dismissed.
 class ReportSheet extends StatefulWidget {
@@ -91,10 +96,9 @@ class _ReportSheetState extends State<ReportSheet> {
                 counterText: '',
                 filled: true,
                 fillColor: context.colors.surfaceContainerHighest,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-                  borderSide: BorderSide.none,
-                ),
+                border: _detailsBorder,
+                enabledBorder: _detailsBorder,
+                focusedBorder: _detailsBorder,
               ),
             ),
             const SizedBox(height: AppConstants.spacingMd),

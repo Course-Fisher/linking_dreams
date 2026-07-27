@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
+import 'forum_reply_composer.dart' show kPillFieldBorder;
 
 /// The sticky forum toolbar: a search field, horizontally-scrolling type chips
 /// (All / Questions / Discussions / Announcements) and a sort selector. Reads
@@ -72,10 +73,9 @@ class _ForumFilterBarState extends State<ForumFilterBar> {
               contentPadding: const EdgeInsets.symmetric(
                 vertical: AppConstants.spacingSm + 2,
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppConstants.radius * 3),
-                borderSide: BorderSide.none,
-              ),
+              border: kPillFieldBorder,
+              enabledBorder: kPillFieldBorder,
+              focusedBorder: kPillFieldBorder,
             ),
           ),
           const SizedBox(height: AppConstants.spacingSm),

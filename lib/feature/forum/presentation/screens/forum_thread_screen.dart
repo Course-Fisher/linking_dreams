@@ -100,6 +100,9 @@ class _Content extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
       children: [
         _ThreadHeader(thread: thread, onVote: cubit.toggleThreadVote),
+        // A soft group separator between the question and the replies — calmer
+        // than a hard rule.
+        Container(height: 8, color: context.colors.surfaceContainerHighest),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppConstants.spacingMd,
@@ -184,11 +187,12 @@ class _ThreadHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      padding: const EdgeInsets.all(AppConstants.spacingMd),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: colors.outlineVariant, width: 6),
-        ),
+      color: colors.surface,
+      padding: const EdgeInsets.fromLTRB(
+        AppConstants.spacingMd,
+        AppConstants.spacingSm,
+        AppConstants.spacingMd,
+        AppConstants.spacingLg,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

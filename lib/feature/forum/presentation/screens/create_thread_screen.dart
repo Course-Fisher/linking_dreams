@@ -6,6 +6,12 @@ import '../../cubit/index.dart';
 import '../../models/index.dart';
 import '../widgets/index.dart';
 
+/// Borderless filled field (no loud focus ring) for the compose form.
+final OutlineInputBorder _fieldBorder = OutlineInputBorder(
+  borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+  borderSide: BorderSide.none,
+);
+
 /// Compose a new thread. Presented over the forum list with the same
 /// [ForumListCubit] in scope, so a created thread is prepended instantly. Pops
 /// with the new [ForumThreadModel] so the caller can open it.
@@ -99,10 +105,9 @@ class _CreateThreadScreenState extends State<CreateThreadScreen> {
               counterText: '',
               filled: true,
               fillColor: colors.surfaceContainerHighest,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-                borderSide: BorderSide.none,
-              ),
+              border: _fieldBorder,
+              enabledBorder: _fieldBorder,
+              focusedBorder: _fieldBorder,
             ),
           ),
           const SizedBox(height: AppConstants.spacingMd),
@@ -118,10 +123,9 @@ class _CreateThreadScreenState extends State<CreateThreadScreen> {
               filled: true,
               fillColor: colors.surfaceContainerHighest,
               alignLabelWithHint: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-                borderSide: BorderSide.none,
-              ),
+              border: _fieldBorder,
+              enabledBorder: _fieldBorder,
+              focusedBorder: _fieldBorder,
             ),
           ),
         ],

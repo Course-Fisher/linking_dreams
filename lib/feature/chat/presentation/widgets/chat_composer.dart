@@ -5,6 +5,12 @@ import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 
+/// Borderless filled pill so focus reads as a subtle fill, not a loud outline.
+final OutlineInputBorder _chatPillBorder = OutlineInputBorder(
+  borderRadius: BorderRadius.circular(AppConstants.radius * 4),
+  borderSide: BorderSide.none,
+);
+
 /// The pinned bottom input: an optional reply/edit context chip, a growing text
 /// field, and a send button. Reads/writes the [ChatCubit] directly.
 class ChatComposer extends StatefulWidget {
@@ -90,18 +96,18 @@ class _ChatComposerState extends State<ChatComposer> {
                           decoration: InputDecoration(
                             counterText: '',
                             hintText: 'Message…',
+                            hintStyle: context.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                             filled: true,
                             fillColor: colors.surfaceContainerHighest,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: AppConstants.spacingMd,
                               vertical: AppConstants.spacingSm + 2,
                             ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppConstants.radius * 4,
-                              ),
-                              borderSide: BorderSide.none,
-                            ),
+                            border: _chatPillBorder,
+                            enabledBorder: _chatPillBorder,
+                            focusedBorder: _chatPillBorder,
                           ),
                         ),
                       ),
