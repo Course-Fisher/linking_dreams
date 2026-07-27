@@ -104,6 +104,16 @@ abstract final class AppRouter {
         },
       ),
       GoRoute(
+        path: AppRoutes.courseChatPath,
+        name: AppRoutes.courseChat,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          final title = state.extra is String ? state.extra as String : null;
+          return ChatScreen(courseId: courseId, courseTitle: title);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.courseSectionsPath,
         name: AppRoutes.courseSections,
         builder: (context, state) {

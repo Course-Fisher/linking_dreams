@@ -88,6 +88,30 @@ abstract final class ApiEndpoints {
   static String moduleAssignmentSubmissions(Object assignmentId) =>
       '/module-assignments/$assignmentId/submissions';
 
+  // ── Course chat (per-course discussion room) ─────────────────────────────
+  /// `GET` paginated messages / `POST` a new message.
+  static String courseChatMessages(Object courseId) =>
+      '/courses/$courseId/chat/messages';
+
+  /// `PATCH` (edit) / `DELETE` a single message.
+  static String courseChatMessage(Object courseId, Object messageId) =>
+      '/courses/$courseId/chat/messages/$messageId';
+
+  /// `POST` — advance this course's read marker (`lastReadMessageId`).
+  static String courseChatRead(Object courseId) =>
+      '/courses/$courseId/chat/read';
+
+  /// `GET` — unread count for this course's room.
+  static String courseChatUnread(Object courseId) =>
+      '/courses/$courseId/chat/unread';
+
+  /// `GET` paginated members of this course's room.
+  static String courseChatMembers(Object courseId) =>
+      '/courses/$courseId/chat/members';
+
+  /// `GET` — unread counts across every room the caller belongs to.
+  static const String chatUnread = '/chat/unread';
+
   static String course(Object id) => '/courses/$id';
 
   static String instructor(Object id) => '/instructors/$id';

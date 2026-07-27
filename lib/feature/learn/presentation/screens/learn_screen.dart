@@ -33,13 +33,16 @@ class LearnScreen extends StatelessWidget {
           create: (_) => locator<ModuleContentCubit>(),
         ),
       ],
-      child: const _LearnView(),
+      child: _LearnView(courseId: courseId, courseTitle: courseTitle),
     );
   }
 }
 
 class _LearnView extends StatelessWidget {
-  const _LearnView();
+  const _LearnView({required this.courseId, this.courseTitle});
+
+  final int courseId;
+  final String? courseTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +107,17 @@ class _LearnView extends StatelessWidget {
               ),
             ),
           ),
+        IconButton(
+          tooltip: 'Course chat',
+          icon: const Icon(Icons.forum_outlined),
+          onPressed: () => context.pushNamed(
+            AppRoutes.courseChat,
+            pathParameters: {'courseId': '$courseId'},
+            extra: state.courseTitle.isNotEmpty
+                ? state.courseTitle
+                : courseTitle,
+          ),
+        ),
         if (state.status == LearnStatus.success)
           IconButton(
             tooltip: 'Course content',

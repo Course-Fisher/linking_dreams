@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
+import 'package:course_fisher/feature/chat/index.dart';
 import 'package:course_fisher/feature/home/index.dart';
 import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
@@ -389,6 +390,93 @@ class _FakeLearnService implements LearnService {
   );
 }
 
+/// Mirrors the course-chat endpoints. Message 2 is authored by user `u1` (the
+/// signed-in fake), so it renders as "mine"; message 1 is from an instructor.
+class _FakeChatService implements ChatService {
+  final List<Map<String, dynamic>> _messages = [
+    {
+      'id': 1,
+      'body': 'Welcome everyone to the course!',
+      'sender': {'id': 'ins_1', 'name': 'Piyush Garg', 'role': 'instructor'},
+      'createdAt': '2026-07-27T09:00:00.000Z',
+    },
+    {
+      'id': 2,
+      'body': 'Thanks, excited to get started!',
+      'sender': {'id': 'u1', 'name': 'Asha Sharma'},
+      'createdAt': '2026-07-27T09:05:00.000Z',
+    },
+  ];
+
+  @override
+  Future<Result<List<ChatMessageModel>>> fetchMessages(
+    int courseId, {
+    int page = 1,
+    int limit = 30,
+  }) async => Result.success(
+    page == 1
+        ? _messages.map(ChatMessageModel.fromJson).toList()
+        : const <ChatMessageModel>[],
+  );
+
+  @override
+  Future<Result<ChatMessageModel>> sendMessage(
+    int courseId, {
+    required String body,
+    int? parentId,
+  }) async {
+    final json = {
+      'id': _messages.length + 1,
+      'body': body,
+      'parentId': parentId,
+      'sender': {'id': 'u1', 'name': 'Asha Sharma'},
+      'createdAt': '2026-07-27T09:10:00.000Z',
+    };
+    _messages.add(json);
+    return Result.success(ChatMessageModel.fromJson(json));
+  }
+
+  @override
+  Future<Result<ChatMessageModel>> updateMessage(
+    int courseId,
+    int messageId, {
+    required String body,
+  }) async => Result.success(
+    ChatMessageModel.fromJson({
+      'id': messageId,
+      'body': body,
+      'isEdited': true,
+      'sender': {'id': 'u1', 'name': 'Asha Sharma'},
+    }),
+  );
+
+  @override
+  Future<Result<bool>> deleteMessage(int courseId, int messageId) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<bool>> markRead(int courseId, int lastReadMessageId) async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<int>> unreadCount(int courseId) async =>
+      const Result.success(0);
+
+  @override
+  Future<Result<List<ChatMemberModel>>> fetchMembers(
+    int courseId, {
+    int page = 1,
+    int limit = 50,
+  }) async => Result.success([
+    ChatMemberModel.fromJson({'id': 'u1', 'name': 'Asha Sharma'}),
+    ChatMemberModel.fromJson({
+      'id': 'ins_1',
+      'name': 'Piyush Garg',
+      'role': 'instructor',
+    }),
+  ]);
+}
+
 /// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
 /// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
 /// 800×600 surface scales fonts ~2× and manufactures false overflows.
@@ -470,7 +558,9 @@ void main() {
       ..unregister<HomeService>()
       ..registerLazySingleton<HomeService>(_FakeHomeService.new)
       ..unregister<LearnService>()
-      ..registerLazySingleton<LearnService>(_FakeLearnService.new);
+      ..registerLazySingleton<LearnService>(_FakeLearnService.new)
+      ..unregister<ChatService>()
+      ..registerLazySingleton<ChatService>(_FakeChatService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1052,4 +1142,71 @@ void main() {
       await cubit.close();
     },
   );
+
+  testWidgets('Course chat renders the thread, sender badges and composer', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(const ChatScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp')),
+    );
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Course chat'), findsOneWidget);
+    expect(find.text('Welcome everyone to the course!'), findsOneWidget);
+    expect(find.text('Thanks, excited to get started!'), findsOneWidget);
+    // Instructor message shows the author + role badge; mine has no header.
+    expect(find.text('Piyush Garg'), findsOneWidget);
+    expect(find.text('Instructor'), findsOneWidget);
+    // The pinned composer is present.
+    expect(find.text('Message…'), findsOneWidget);
+    expect(find.byIcon(Icons.send_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Unmount so BlocProvider disposes the cubit and cancels its poll timer
+    // (a pending periodic Timer would otherwise fail the test at teardown).
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('ChatCubit loads, sorts by id, and appends a sent message', () async {
+    final cubit = ChatCubit(_FakeChatService());
+    await cubit.load(19, currentUserId: 'u1');
+
+    expect(cubit.state.status, ChatStatus.success);
+    expect(cubit.state.messages.map((m) => m.id), [1, 2]);
+    // The signed-in user's message is "mine"; the instructor's is not.
+    expect(cubit.state.isMine(cubit.state.messages[1]), isTrue);
+    expect(cubit.state.isMine(cubit.state.messages[0]), isFalse);
+    expect(cubit.state.messages[0].isFromStaff, isTrue);
+
+    final ok = await cubit.send('Great, see you all in class');
+    expect(ok, isTrue);
+    expect(cubit.state.messages.last.body, 'Great, see you all in class');
+    expect(cubit.state.messages.map((m) => m.id), [1, 2, 3]);
+
+    await cubit.close();
+  });
+
+  test('ChatCubit reply/edit composer modes are mutually exclusive', () async {
+    final cubit = ChatCubit(_FakeChatService());
+    await cubit.load(19, currentUserId: 'u1');
+    final first = cubit.state.messages.first;
+
+    cubit.startReply(first);
+    expect(cubit.state.replyingTo?.id, first.id);
+    expect(cubit.state.editing, isNull);
+
+    // Switching to edit clears the reply target.
+    cubit.startEdit(cubit.state.messages.last);
+    expect(cubit.state.editing, isNotNull);
+    expect(cubit.state.replyingTo, isNull);
+
+    cubit.cancelComposerAction();
+    expect(cubit.state.editing, isNull);
+    expect(cubit.state.replyingTo, isNull);
+
+    await cubit.close();
+  });
 }

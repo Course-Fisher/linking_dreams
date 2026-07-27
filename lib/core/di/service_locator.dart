@@ -5,6 +5,8 @@ import 'package:get_it/get_it.dart';
 import '../../feature/auth/cubit/index.dart';
 import '../../feature/auth/models/index.dart';
 import '../../feature/auth/services/index.dart';
+import '../../feature/chat/cubit/index.dart';
+import '../../feature/chat/services/index.dart';
 import '../../feature/course/cubit/index.dart';
 import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
@@ -157,6 +159,14 @@ Future<void> setupLocator() async {
     ..registerFactory<ModuleContentCubit>(
       () => ModuleContentCubit(locator<LearnService>()),
     );
+
+  // Course chat — the per-course discussion room (one short-lived cubit per
+  // chat screen; polls the message thread while open).
+  locator
+    ..registerLazySingleton<ChatService>(
+      () => ChatServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<ChatCubit>(() => ChatCubit(locator<ChatService>()));
 
   // Payments / checkout — intent → native eSewa sheet → status verification
   // (docs/payment_api.md). One short-lived checkout cubit per course screen.
