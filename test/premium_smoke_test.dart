@@ -18,6 +18,7 @@ import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
 import 'package:course_fisher/feature/home/index.dart';
+import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
 import 'package:course_fisher/feature/profile/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
@@ -252,6 +253,142 @@ class _FakeProfileService implements ProfileService {
       Result.success(categoryIds);
 }
 
+/// Mirrors the learn endpoints. Module 16 is unlocked but *scheduled with no
+/// recording* — so the player shows its placeholder (no platform WebView) while
+/// still loading the module's notes/assignments for the sub-tabs.
+class _FakeLearnService implements LearnService {
+  @override
+  Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async =>
+      Result.success([
+        CourseModuleModel.fromJson({
+          'id': 16,
+          'courseId': courseId,
+          'bundleId': 3,
+          'title': 'JavaScript Fundamentals & the DOM',
+          'description': 'Variables, functions, control flow.',
+          'order': 2,
+          'status': 'scheduled',
+          'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
+          'startTime': '2026-07-27T15:57:47.512Z',
+          'isUnlocked': true,
+        }),
+        CourseModuleModel.fromJson({
+          'id': 17,
+          'courseId': courseId,
+          'bundleId': 4,
+          'title': 'React.js: Components, Hooks & State',
+          'order': 7,
+          'status': 'scheduled',
+          'isUnlocked': false,
+        }),
+      ]);
+
+  @override
+  Future<Result<List<CourseSectionSummary>>> fetchCurriculum(
+    int courseId,
+  ) async => Result.success([
+    CourseSectionSummary.fromJson({
+      'id': 47,
+      'title': 'Frontend Foundations',
+      'order': 1,
+      'isUnlocked': true,
+      'lessons': [
+        {'id': 89, 'title': 'HTML & CSS Crash Course', 'videoUrl': null},
+      ],
+    }),
+  ]);
+
+  @override
+  Future<Result<CourseProgressModel>> fetchCourseProgress(int courseId) async =>
+      Result.success(
+        CourseProgressModel.fromJson({
+          'courseId': courseId,
+          'totalModules': 10,
+          'completedModules': 3,
+          'progressPercent': 30,
+        }),
+      );
+
+  @override
+  Future<Result<List<ModuleNoteModel>>> fetchModuleNotes(int moduleId) async =>
+      Result.success([
+        ModuleNoteModel.fromJson({
+          'id': 8,
+          'moduleId': moduleId,
+          'title': 'Debugging with the console',
+          'content': '<p>Use <code>console.table</code>.</p>',
+          'files': [],
+        }),
+      ]);
+
+  @override
+  Future<Result<List<ModuleResourceModel>>> fetchModuleResources(
+    int moduleId,
+  ) async => Result.success([
+    ModuleResourceModel.fromJson({
+      'id': 7,
+      'type': 'link',
+      'title': 'MDN: JavaScript Guide',
+      'url': 'https://developer.mozilla.org/',
+    }),
+  ]);
+
+  @override
+  Future<Result<List<ModuleAssignmentModel>>> fetchModuleAssignments(
+    int moduleId,
+  ) async => Result.success([
+    ModuleAssignmentModel.fromJson({
+      'id': 4,
+      'moduleId': moduleId,
+      'title': 'Build an Interactive To-Do List',
+      'description': 'Vanilla JS.',
+      'dueAt': '2026-06-25T15:57:48.942Z',
+      'maxScore': 100,
+    }),
+  ]);
+
+  @override
+  Future<Result<List<ModuleAnnouncementModel>>> fetchModuleAnnouncements(
+    int moduleId,
+  ) async => Result.success([
+    ModuleAnnouncementModel.fromJson({
+      'id': 3,
+      'title': 'Recording + starter repo posted',
+      'content': 'Clone it first.',
+      'publishedAt': '2026-07-23T15:57:49.449Z',
+    }),
+  ]);
+
+  @override
+  Future<Result<ModuleProgressModel>> fetchModuleProgress(int moduleId) async =>
+      Result.success(
+        ModuleProgressModel.fromJson({
+          'moduleId': moduleId,
+          'isCompleted': false,
+        }),
+      );
+
+  @override
+  Future<Result<List<AssignmentSubmissionModel>>> fetchMyAssignmentSubmissions(
+    int courseId,
+  ) async => const Result.success([]);
+
+  @override
+  Future<Result<AssignmentSubmissionModel>> submitAssignment(
+    int assignmentId, {
+    String notes = '',
+    List<FileRef> files = const [],
+  }) async => Result.success(
+    AssignmentSubmissionModel.fromJson({
+      'id': 2,
+      'assignmentId': assignmentId,
+      'status': 'submitted',
+      'metadata': {'notes': notes},
+      'submittedAt': '2026-07-25T15:58:28.828Z',
+    }),
+  );
+}
+
 /// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
 /// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
 /// 800×600 surface scales fonts ~2× and manufactures false overflows.
@@ -331,7 +468,9 @@ void main() {
       ..unregister<ProfileService>()
       ..registerLazySingleton<ProfileService>(_FakeProfileService.new)
       ..unregister<HomeService>()
-      ..registerLazySingleton<HomeService>(_FakeHomeService.new);
+      ..registerLazySingleton<HomeService>(_FakeHomeService.new)
+      ..unregister<LearnService>()
+      ..registerLazySingleton<LearnService>(_FakeLearnService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -864,4 +1003,53 @@ void main() {
     expect(stateFor(null).hasPurchased, isFalse);
     expect(stateFor(null).isPaymentPending, isFalse);
   });
+
+  testWidgets('Learn screen renders player, mode toggle and module sub-tabs', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump(); // kick off load()
+    await tester.pump(const Duration(milliseconds: 400)); // settle content
+
+    // Header (selected module), the mode toggle, and the sub-tab bar.
+    expect(find.text('JavaScript Fundamentals & the DOM'), findsOneWidget);
+    expect(find.text('Live Classes'), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('Assignments'), findsOneWidget);
+    // Course progress from /progress ("3/10").
+    expect(find.text('3/10'), findsOneWidget);
+    // Notes tab content loaded for the selected module.
+    expect(find.text('Debugging with the console'), findsOneWidget);
+    // A scheduled, no-recording module shows the placeholder + Join, not a
+    // WebView player.
+    expect(find.text('Join live class'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'LearnCubit selects first unlocked module and reflects a submission',
+    () async {
+      final cubit = LearnCubit(_FakeLearnService());
+      await cubit.load(19, courseTitle: 'Bootcamp');
+
+      // Auto-selects the first unlocked module (16), Live Classes mode.
+      expect(cubit.state.status, LearnStatus.success);
+      expect(cubit.state.mode, LearnMode.liveClasses);
+      expect(cubit.state.selectedModuleId, 16);
+      expect(cubit.state.submissionFor(4), isNull); // none yet
+
+      final ok = await cubit.submitAssignment(4, 'https://github.com/me/repo');
+      expect(ok, isTrue);
+      expect(cubit.state.submissionFor(4)?.status, 'submitted');
+      expect(cubit.state.submissionFor(4)?.notes, 'https://github.com/me/repo');
+
+      await cubit.close();
+    },
+  );
 }

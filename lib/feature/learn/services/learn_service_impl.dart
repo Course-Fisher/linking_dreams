@@ -1,0 +1,107 @@
+import '../../../core/index.dart';
+import '../../home/models/index.dart';
+import '../models/index.dart';
+import 'learn_service.dart';
+
+class LearnServiceImpl implements LearnService {
+  const LearnServiceImpl(this._apiClient);
+
+  final ApiClient _apiClient;
+
+  @override
+  Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) {
+    return _apiClient.get<List<CourseModuleModel>>(
+      ApiEndpoints.courseModules(courseId),
+      parser: (json) => parseJsonList(json, CourseModuleModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<CourseSectionSummary>>> fetchCurriculum(int courseId) {
+    return _apiClient.get<List<CourseSectionSummary>>(
+      ApiEndpoints.courseCurriculum(courseId),
+      parser: (json) => parseJsonList(json, CourseSectionSummary.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<CourseProgressModel>> fetchCourseProgress(int courseId) {
+    return _apiClient.get<CourseProgressModel>(
+      ApiEndpoints.courseProgress(courseId),
+      parser: (json) =>
+          CourseProgressModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<Result<List<ModuleNoteModel>>> fetchModuleNotes(int moduleId) {
+    return _apiClient.get<List<ModuleNoteModel>>(
+      ApiEndpoints.moduleNotes(moduleId),
+      parser: (json) => parseJsonList(json, ModuleNoteModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<ModuleResourceModel>>> fetchModuleResources(int moduleId) {
+    return _apiClient.get<List<ModuleResourceModel>>(
+      ApiEndpoints.moduleResources(moduleId),
+      parser: (json) => parseJsonList(json, ModuleResourceModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<ModuleAssignmentModel>>> fetchModuleAssignments(
+    int moduleId,
+  ) {
+    return _apiClient.get<List<ModuleAssignmentModel>>(
+      ApiEndpoints.moduleAssignments(moduleId),
+      parser: (json) => parseJsonList(json, ModuleAssignmentModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<List<ModuleAnnouncementModel>>> fetchModuleAnnouncements(
+    int moduleId,
+  ) {
+    return _apiClient.get<List<ModuleAnnouncementModel>>(
+      ApiEndpoints.moduleAnnouncements(moduleId),
+      parser: (json) => parseJsonList(json, ModuleAnnouncementModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<ModuleProgressModel>> fetchModuleProgress(int moduleId) {
+    return _apiClient.get<ModuleProgressModel>(
+      ApiEndpoints.moduleProgressMe(moduleId),
+      parser: (json) =>
+          ModuleProgressModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<Result<List<AssignmentSubmissionModel>>> fetchMyAssignmentSubmissions(
+    int courseId,
+  ) {
+    return _apiClient.get<List<AssignmentSubmissionModel>>(
+      ApiEndpoints.courseModuleAssignmentSubmissionsMine(courseId),
+      parser: (json) => parseJsonList(json, AssignmentSubmissionModel.fromJson),
+    );
+  }
+
+  @override
+  Future<Result<AssignmentSubmissionModel>> submitAssignment(
+    int assignmentId, {
+    String notes = '',
+    List<FileRef> files = const [],
+  }) {
+    return _apiClient.post<AssignmentSubmissionModel>(
+      ApiEndpoints.moduleAssignmentSubmissions(assignmentId),
+      data: {
+        'files': files.map((f) => f.toJson()).toList(),
+        'metadata': {'notes': notes},
+      },
+      parser: (json) =>
+          AssignmentSubmissionModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+}

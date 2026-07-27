@@ -6,6 +6,7 @@ import 'package:course_fisher/feature/auth/index.dart';
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
+import '../../models/index.dart';
 import '../widgets/index.dart';
 
 /// The My Learning tab — login-only. Guests see a sign-in gate; signed-in
@@ -46,6 +47,17 @@ class _MyLearningView extends StatelessWidget {
     context.pushNamed(
       AppRoutes.courseDetail,
       pathParameters: {'id': '$courseId'},
+    );
+  }
+
+  /// The "Continue learning" resume card drops straight into the course player.
+  void _continueLearning(BuildContext context, EnrollmentModel enrollment) {
+    final courseId = enrollment.course?.id;
+    if (courseId == null) return;
+    context.pushNamed(
+      AppRoutes.learn,
+      pathParameters: {'courseId': '$courseId'},
+      extra: enrollment.course?.title,
     );
   }
 
@@ -160,7 +172,7 @@ class _MyLearningView extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingLg),
           ContinueLearningCard(
             enrollment: resume,
-            onTap: () => _openCourse(context, resume.course?.id),
+            onTap: () => _continueLearning(context, resume),
           ),
         ],
         const SizedBox(height: AppConstants.spacingLg),

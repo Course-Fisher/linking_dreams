@@ -92,6 +92,18 @@ abstract final class AppRouter {
         },
       ),
       GoRoute(
+        path: AppRoutes.learnPath,
+        name: AppRoutes.learn,
+        builder: (context, state) {
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
+          if (courseId == null) return const _RouteErrorScreen();
+          // Optional course title passed via `extra` so the app bar reads right
+          // before any data loads.
+          final title = state.extra is String ? state.extra as String : null;
+          return LearnScreen(courseId: courseId, courseTitle: title);
+        },
+      ),
+      GoRoute(
         path: AppRoutes.courseSectionsPath,
         name: AppRoutes.courseSections,
         builder: (context, state) {

@@ -63,6 +63,31 @@ abstract final class ApiEndpoints {
   /// classes) grouped by `bundleId`, with per-module `isUnlocked`.
   static String courseModules(Object id) => '/courses/$id/modules';
 
+  // ── Learn (course player) ────────────────────────────────────────────────
+  /// Sections → lessons (videos) for the "Course Content" tab.
+  static String courseCurriculum(Object id) => '/courses/$id/curriculum';
+
+  // Course-wide completion header (totalModules / completedModules / percent)
+  // reuses the existing `courseProgress(courseId)` path below.
+
+  /// Per-module content (all lesson-scoped to a live-class module).
+  static String moduleNotes(Object moduleId) => '/modules/$moduleId/notes';
+  static String moduleResources(Object moduleId) =>
+      '/modules/$moduleId/resources';
+  static String moduleAssignments(Object moduleId) =>
+      '/modules/$moduleId/assignments';
+  static String moduleAnnouncements(Object moduleId) =>
+      '/modules/$moduleId/announcements';
+  static String moduleProgressMe(Object moduleId) =>
+      '/modules/$moduleId/progress/me';
+
+  /// Assignment submissions: the student's own (per course), and the POST to
+  /// create/overwrite one for a given assignment.
+  static String courseModuleAssignmentSubmissionsMine(Object courseId) =>
+      '/courses/$courseId/module-assignments/submissions/mine';
+  static String moduleAssignmentSubmissions(Object assignmentId) =>
+      '/module-assignments/$assignmentId/submissions';
+
   static String course(Object id) => '/courses/$id';
 
   static String instructor(Object id) => '/instructors/$id';

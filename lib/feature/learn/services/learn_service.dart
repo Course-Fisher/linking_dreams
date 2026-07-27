@@ -1,0 +1,51 @@
+import '../../../core/index.dart';
+import '../../home/models/index.dart';
+import '../models/index.dart';
+
+/// The course-player ("learn") API: the curriculum, the cohort modules and
+/// their per-module content (notes / resources / assignments / announcements /
+/// progress), plus assignment submissions.
+abstract interface class LearnService {
+  /// `GET /courses/:id/modules` — cohort modules (Live Classes).
+  Future<Result<List<CourseModuleModel>>> fetchModules(int courseId);
+
+  /// `GET /courses/:id/curriculum` — sections → lessons (Course Content).
+  Future<Result<List<CourseSectionSummary>>> fetchCurriculum(int courseId);
+
+  /// `GET /courses/:id/progress` — course completion summary.
+  Future<Result<CourseProgressModel>> fetchCourseProgress(int courseId);
+
+  /// `GET /modules/:id/notes`.
+  Future<Result<List<ModuleNoteModel>>> fetchModuleNotes(int moduleId);
+
+  /// `GET /modules/:id/resources`.
+  Future<Result<List<ModuleResourceModel>>> fetchModuleResources(int moduleId);
+
+  /// `GET /modules/:id/assignments`.
+  Future<Result<List<ModuleAssignmentModel>>> fetchModuleAssignments(
+    int moduleId,
+  );
+
+  /// `GET /modules/:id/announcements`.
+  Future<Result<List<ModuleAnnouncementModel>>> fetchModuleAnnouncements(
+    int moduleId,
+  );
+
+  /// `GET /modules/:id/progress/me`.
+  Future<Result<ModuleProgressModel>> fetchModuleProgress(int moduleId);
+
+  /// `GET /courses/:id/module-assignments/submissions/mine` — the student's own
+  /// submissions across the course (each embeds its `assignment`).
+  Future<Result<List<AssignmentSubmissionModel>>> fetchMyAssignmentSubmissions(
+    int courseId,
+  );
+
+  /// `POST /module-assignments/:assignmentId/submissions` — create or overwrite
+  /// the student's submission. [notes] goes in `metadata.notes`; [files] is
+  /// optional (no upload infra yet, so usually empty).
+  Future<Result<AssignmentSubmissionModel>> submitAssignment(
+    int assignmentId, {
+    String notes = '',
+    List<FileRef> files = const [],
+  });
+}

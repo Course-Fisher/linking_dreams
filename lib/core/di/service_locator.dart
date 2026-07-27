@@ -9,6 +9,8 @@ import '../../feature/course/cubit/index.dart';
 import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
+import '../../feature/learn/cubit/index.dart';
+import '../../feature/learn/services/index.dart';
 import '../../feature/learning/cubit/index.dart';
 import '../../feature/learning/services/index.dart';
 import '../../feature/onboarding/index.dart';
@@ -60,9 +62,7 @@ Future<void> setupLocator() async {
     ..registerFactory<LoginCubit>(
       () => LoginCubit(locator<AuthService>(), locator<AuthCubit>()),
     )
-    ..registerFactory<SignupCubit>(
-      () => SignupCubit(locator<AuthService>()),
-    )
+    ..registerFactory<SignupCubit>(() => SignupCubit(locator<AuthService>()))
     ..registerFactory<ForgotPasswordCubit>(
       () => ForgotPasswordCubit(locator<AuthService>()),
     )
@@ -146,6 +146,16 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<MyLearningCubit>(
       () => MyLearningCubit(locator<LearningService>()),
+    );
+
+  // Learn — the course player (modules + curriculum + per-module content).
+  locator
+    ..registerLazySingleton<LearnService>(
+      () => LearnServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<LearnCubit>(() => LearnCubit(locator<LearnService>()))
+    ..registerFactory<ModuleContentCubit>(
+      () => ModuleContentCubit(locator<LearnService>()),
     );
 
   // Payments / checkout — intent → native eSewa sheet → status verification

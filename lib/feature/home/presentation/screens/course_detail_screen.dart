@@ -1703,10 +1703,7 @@ class _BottomCta extends StatelessWidget {
   void _onPressed(BuildContext context) {
     final course = state.course!;
     if (state.hasPurchased) {
-      context.pushNamed(
-        AppRoutes.courseSections,
-        pathParameters: {'courseId': '${course.id}'},
-      );
+      _goToCourse(context);
       return;
     }
     // An order is already in flight — re-fetch rather than opening a second
@@ -1726,11 +1723,13 @@ class _BottomCta extends StatelessWidget {
     );
   }
 
-  /// Opens the course content — the CTA from the success celebration.
+  /// Opens the course player — used by "Go to course" and the post-checkout
+  /// success celebration.
   void _goToCourse(BuildContext context) {
     context.pushNamed(
-      AppRoutes.courseSections,
+      AppRoutes.learn,
       pathParameters: {'courseId': '${state.course!.id}'},
+      extra: state.course!.title,
     );
   }
 

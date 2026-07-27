@@ -49,6 +49,9 @@ abstract final class AppRoutes {
   static const String courseDetail = 'course-detail';
   static const String courseDetailPath = '/courses/:id';
 
+  static const String learn = 'learn';
+  static const String learnPath = '/courses/:courseId/learn';
+
   static const String courseSections = 'course-sections';
   static const String courseSectionsPath = '/courses/:courseId/sections';
 
