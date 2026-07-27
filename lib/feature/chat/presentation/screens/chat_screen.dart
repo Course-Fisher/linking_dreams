@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../auth/index.dart';
 import '../../cubit/index.dart';
@@ -29,10 +30,57 @@ class ChatScreen extends StatelessWidget {
   }
 }
 
-class _ChatView extends StatelessWidget {
+class _ChatView extends StatefulWidget {
   const _ChatView({this.courseTitle});
 
   final String? courseTitle;
+
+  @override
+  State<_ChatView> createState() => _ChatViewState();
+}
+
+/// Pauses the cubit's poll whenever the chat isn't visible — the app is
+/// backgrounded ([didChangeAppLifecycleState]) or another route is pushed over
+/// it ([didPushNext]) — and resumes (with an immediate catch-up) when it's back
+/// on screen. Keeps the 30s poll from running for nobody.
+class _ChatViewState extends State<_ChatView>
+    with WidgetsBindingObserver, RouteAware {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of<void>(context);
+    if (route != null) AppRouter.routeObserver.subscribe(this, route);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AppRouter.routeObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    final cubit = context.read<ChatCubit>();
+    if (state == AppLifecycleState.resumed) {
+      cubit.resumePolling();
+    } else {
+      cubit.pausePolling();
+    }
+  }
+
+  @override
+  void didPushNext() => context.read<ChatCubit>().pausePolling();
+
+  @override
+  void didPopNext() => context.read<ChatCubit>().resumePolling();
 
   @override
   Widget build(BuildContext context) {
@@ -83,10 +131,11 @@ class _ChatView extends StatelessWidget {
           BlocBuilder<ChatCubit, ChatState>(
             buildWhen: (p, c) =>
                 p.memberCount != c.memberCount ||
-                (courseTitle == null && p.messages.length != c.messages.length),
+                (widget.courseTitle == null &&
+                    p.messages.length != c.messages.length),
             builder: (context, state) {
-              final subtitle = courseTitle?.trim().isNotEmpty == true
-                  ? courseTitle!
+              final subtitle = widget.courseTitle?.trim().isNotEmpty == true
+                  ? widget.courseTitle!
                   : state.memberCount != null
                   ? '${state.memberCount} members'
                   : 'Discussion';

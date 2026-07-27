@@ -12,10 +12,18 @@ import 'go_router_refresh_stream.dart';
 abstract final class AppRouter {
   const AppRouter._();
 
+  /// Shared route observer so screens can react to being covered/revealed by
+  /// another route (e.g. the chat screen pauses its poll when it's not on top).
+  static final RouteObserver<ModalRoute<void>> routeObserver =
+      RouteObserver<ModalRoute<void>>();
+
   static final GoRouter router = GoRouter(
     initialLocation: AppRoutes.splashPath,
     debugLogDiagnostics: true,
-    observers: [if (DebugTools.enabled) DebugTools.routeObserver],
+    observers: [
+      routeObserver,
+      if (DebugTools.enabled) DebugTools.routeObserver,
+    ],
     // Re-run [_redirect] whenever the session state — or one of the gates —
     // changes.
     refreshListenable: Listenable.merge([

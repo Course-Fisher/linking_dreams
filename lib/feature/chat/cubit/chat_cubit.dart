@@ -9,15 +9,17 @@ part 'chat_state.dart';
 /// Drives one course's chat room. On [load] it fetches the most recent page of
 /// messages, marks them read, and starts a light poll (every [_pollInterval])
 /// that merges in anything new — the app has no SSE infra, so polling keeps the
-/// thread live cheaply. Owns sending, editing, deleting, replying and
-/// "load older" pagination.
+/// thread live cheaply. The screen [pausePolling]s whenever it isn't visible
+/// (app backgrounded or covered by another route) so we don't hit the API when
+/// nobody's looking — push notifications cover those gaps. Owns sending,
+/// editing, deleting, replying and "load older" pagination.
 class ChatCubit extends AppCubit<ChatState> {
   ChatCubit(this._service) : super(const ChatState());
 
   final ChatService _service;
 
   static const int _pageSize = 30;
-  static const Duration _pollInterval = Duration(seconds: 5);
+  static const Duration _pollInterval = Duration(seconds: 30);
 
   int _courseId = 0;
   int _latestPage = 1;
@@ -135,6 +137,21 @@ class ChatCubit extends AppCubit<ChatState> {
 
   void cancelComposerAction() =>
       safeEmit(state.copyWith(clearReplyingTo: true, clearEditing: true));
+
+  /// Stop the poll while the screen isn't visible (backgrounded or covered).
+  void pausePolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  /// Resume once the screen is visible again: catch up immediately, then keep
+  /// the 30s cadence. No-op until the first load has succeeded.
+  void resumePolling() {
+    if (isClosed || state.status != ChatStatus.success) return;
+    if (_pollTimer != null) return; // already running
+    _poll();
+    _startPolling();
+  }
 
   // ── internals ──────────────────────────────────────────────────────────
 
