@@ -1,13 +1,22 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Required for all network access (auth, course API, eSewa checkout).
          The debug/profile manifests get this automatically from the Flutter
          tool, but release builds merge only this manifest — without it, every
          network request fails silently. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application
+    <!-- Android 13+ (API 33) requires a runtime grant before any notification
+         can be posted. `PushService.requestPermission()` triggers the system
+         prompt; without this declaration the request is denied outright and FCM
+         messages arrive but are never shown. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+   <application
         android:label="course_fisher"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        tools:replace="android:allowBackup,android:fullBackupContent">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -28,6 +37,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- Lets firebase_messaging route a notification *tap* back into
+                 Dart (`onMessageOpenedApp` / `getInitialMessage`) so the app can
+                 deep-link to the notification instead of just opening Home. -->
+            <intent-filter>
+                <action android:name="FLUTTER_NOTIFICATION_CLICK"/>
+                <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

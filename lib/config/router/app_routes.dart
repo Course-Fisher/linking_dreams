@@ -100,6 +100,15 @@ abstract final class AppRoutes {
   static const String preferences = 'preferences';
   static const String preferencesPath = '/profile/preferences';
 
+  /// The notifications list (bell → here, and where a push tap lands).
+  static const String notifications = 'notifications';
+  static const String notificationsPath = '/notifications';
+
+  /// Push preference switches, reachable from Profile → Notifications and from
+  /// the tune action on the notifications list.
+  static const String notificationSettings = 'notification-settings';
+  static const String notificationSettingsPath = '/profile/notifications';
+
   /// In-app browser (e.g. the "Become an instructor" dashboard sign-up). URL +
   /// title ride in via `extra`. Reachable in any auth state.
   static const String webView = 'web-view';

@@ -17,6 +17,8 @@ import '../../feature/learn/cubit/index.dart';
 import '../../feature/learn/services/index.dart';
 import '../../feature/learning/cubit/index.dart';
 import '../../feature/learning/services/index.dart';
+import '../../feature/notification/cubit/index.dart';
+import '../../feature/notification/services/index.dart';
 import '../../feature/onboarding/index.dart';
 import '../../feature/profile/cubit/index.dart';
 import '../../feature/profile/services/index.dart';
@@ -45,6 +47,10 @@ Future<void> setupLocator() async {
     () => ApiClient(
       tokens: locator<TokenStorage>(),
       connectivity: locator<ConnectivityService>(),
+      // Resolved lazily *inside* the callback, not captured here: ApiClient →
+      // AuthCubit → AuthService → ApiClient is a cycle, and it only stays
+      // acyclic because this runs long after registration, on a real 401.
+      onUnauthorized: () => locator<AuthCubit>().onSessionExpired(),
     ),
   );
 
@@ -60,8 +66,13 @@ Future<void> setupLocator() async {
         locator<GoogleSignInService>(),
       ),
     )
+    // Encrypted cache of the last resolved profile, so a launch without a
+    // usable network still renders the signed-in UI with a real name.
+    ..registerLazySingleton<AuthUserCache>(() => SecureAuthUserCache())
     // Singleton: the app-wide session source of truth (drives the router).
-    ..registerLazySingleton<AuthCubit>(() => AuthCubit(locator<AuthService>()))
+    ..registerLazySingleton<AuthCubit>(
+      () => AuthCubit(locator<AuthService>(), locator<AuthUserCache>()),
+    )
     // Factories: one short-lived form cubit per screen.
     ..registerFactory<LoginCubit>(
       () => LoginCubit(locator<AuthService>(), locator<AuthCubit>()),
@@ -207,6 +218,32 @@ Future<void> setupLocator() async {
     )
     ..registerLazySingleton<WishlistCubit>(
       () => WishlistCubit(locator<WishlistService>(), locator<AuthCubit>()),
+    );
+
+  // Notifications — the cubit is a singleton because the bell badge (Home
+  // header) and the notifications list must never disagree: marking something
+  // read in the list has to drop the badge, and an SSE arrival has to bump it.
+  // It owns both live channels (SSE stream + FCM registration) for the same
+  // reason — one session, one stream, one device token.
+  locator
+    ..registerLazySingleton<NotificationService>(
+      () => NotificationServiceImpl(locator<ApiClient>()),
+    )
+    ..registerLazySingleton<NotificationStreamService>(
+      () => NotificationStreamServiceImpl(locator<ApiClient>()),
+    )
+    ..registerLazySingleton<PushService>(FirebasePushService.new)
+    ..registerLazySingleton<NotificationCubit>(
+      () => NotificationCubit(
+        locator<NotificationService>(),
+        locator<NotificationStreamService>(),
+        locator<PushService>(),
+        locator<AuthCubit>(),
+      ),
+    )
+    // Factory: one short-lived cubit per settings screen.
+    ..registerFactory<NotificationPreferencesCubit>(
+      () => NotificationPreferencesCubit(locator<NotificationService>()),
     );
 
   // Profile — the cubit is a singleton so the Profile tab, Edit Profile and

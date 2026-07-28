@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:course_fisher/feature/auth/index.dart';
+import 'package:course_fisher/feature/notification/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
 
 import '../../../../config/index.dart';
@@ -315,6 +316,9 @@ class _WelcomeHeader extends StatelessWidget {
                 ],
               ),
             ),
+            // Unread badge + entry point to the notifications list. Renders
+            // nothing for guests, who have no notifications.
+            const NotificationBell(),
           ],
         );
       },

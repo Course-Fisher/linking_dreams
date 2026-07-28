@@ -9,6 +9,21 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
+analyzer:
+  exclude:
+    # Generated build output — never our source, and never compiled into the
+    # app. It matters because CocoaPods/SwiftPM check plugin *sources* out
+    # under build/ios/SourcePackages/, including each plugin's own `test/`
+    # folder. Those tests import dev dependencies we don't have (e.g.
+    # `package:mockito/mockito.dart` in firebase_messaging's tests), so the
+    # analyzer reports ~90 phantom errors in files we don't own. Excluding the
+    # whole directory is the fix — deleting it just brings it back on the next
+    # `flutter build ios`/`pod install`.
+    - build/**
+    # The nested Flutter project vendored under lib/ ships its own build output
+    # and analysis options; it isn't part of this app's source tree.
+    - lib/core/nextbanker/**
+
 linter:
   # The lint rules applied to this project can be customized in the
   # section below to disable rules from the `package:flutter_lints/flutter.yaml`

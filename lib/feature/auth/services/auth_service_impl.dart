@@ -53,30 +53,68 @@ class AuthServiceImpl implements AuthService {
   /// Shared sign-in/up path: POST credentials, parse the session, and persist
   /// the body token as a belt-and-braces backup to the interceptor's header
   /// capture (some flows only return it in one place).
+  ///
+  /// The header capture must WIN over the body copy. Better Auth's bearer
+  /// plugin documents `set-auth-token` as *the* client token, and it can be a
+  /// signed variant (`token.signature`) of the raw body `token`. The
+  /// interceptor persists the header before this method resumes, so writing
+  /// the body copy unconditionally would replace the signed token with one the
+  /// server may refuse — a session that dies the moment it's minted.
   Future<Result<AuthSession>> _authenticate(
     String path,
     Map<String, dynamic> body,
   ) async {
+    final tokenBefore = await _tokens.read();
+
     final result = await _api.post<AuthSession>(
       path,
       data: body,
       parser: (json) => AuthSession.fromJson(json as Map<String, dynamic>),
     );
 
-    if (result case Success(:final data) when data.token != null) {
-      await _tokens.write(data.token!);
+    if (result case Success(:final data)) {
+      // If the stored token changed across the request, the interceptor
+      // captured a `set-auth-token` header from this very response — that copy
+      // is authoritative, so leave it alone.
+      final tokenAfter = await _tokens.read();
+      final headerCaptured = tokenAfter != tokenBefore;
+
+      if (headerCaptured) {
+        AppLogger.i(
+          'Keeping set-auth-token header token from $path '
+          '(body token ${data.token == null ? 'absent' : 'ignored'})',
+          name: 'AUTH',
+        );
+      } else if (data.token != null && data.token!.isNotEmpty) {
+        await _tokens.write(data.token!);
+        AppLogger.i('Persisted token from $path body', name: 'AUTH');
+      } else {
+        // Not necessarily a problem — sign-up legitimately returns no session,
+        // and some flows only send the token in the `set-auth-token` header
+        // (captured by ApiInterceptor). But if this logs on sign-IN, the header
+        // capture is the only thing standing between us and a lost session.
+        AppLogger.i('No token in $path body', name: 'AUTH');
+      }
     }
     return result;
   }
 
   @override
   Future<Result<AuthUser>> currentUser() {
-    // Better Auth returns `{ session, user }` (or null when signed out).
+    // Better Auth returns `{ session, user }` — or **200 with a null body**
+    // when the bearer token maps to no session. It does not 401 here, so an
+    // empty 200 is the *only* signal that a stored token is dead.
     return _api.get<AuthUser>(
       ApiEndpoints.getSession,
       parser: (json) {
         if (json is! Map<String, dynamic> || json['user'] == null) {
-          throw const PreconditionException('No active session.');
+          // Deliberately an UnauthorizedFailure, not a PreconditionException:
+          // the latter maps to `Failure.unknown`, which AuthCubit treats as a
+          // flaky-network blip and stays signed in — leaving the user in a
+          // signed-in shell backed by a token the server has already forgotten,
+          // permanently. Thrown Failures pass through `mapErrorToFailure`
+          // untouched, so this reaches AuthCubit as the 401-equivalent it is.
+          throw const Failure.unauthorized('No active session.');
         }
         return AuthUser.fromJson(json['user'] as Map<String, dynamic>);
       },
@@ -96,6 +134,15 @@ class AuthServiceImpl implements AuthService {
     await _google.signOut();
     await _tokens.clearAll();
     return result;
+  }
+
+  @override
+  Future<void> clearSession() async {
+    // No server call: the token is already rejected, so POSTing sign-out with
+    // it just fails. Drop the native Google session too, otherwise the next
+    // sign-in silently reuses the account whose session just died.
+    await _google.signOut();
+    await _tokens.clear();
   }
 
   @override

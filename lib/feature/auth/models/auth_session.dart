@@ -1,4 +1,4 @@
-import '../../../core/error/index.dart';
+import '../../../core/index.dart';
 import 'auth_user.dart';
 
 /// A resolved authentication session: the bearer [token] plus the [user] it
@@ -30,7 +30,8 @@ class AuthSession {
 
     final userJson =
         (json['user'] as Map<String, dynamic>?) ??
-        (json['data'] as Map<String, dynamic>?)?['user'] as Map<String, dynamic>?;
+        (json['data'] as Map<String, dynamic>?)?['user']
+            as Map<String, dynamic>?;
 
     // `AuthUser.fromJson` defaults missing fields to empty strings, so it never
     // throws on an unexpected body — an empty id is the tell that this response

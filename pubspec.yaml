@@ -19,12 +19,17 @@ dependencies:
   pretty_dio_logger: ^1.4.0
   flutter_screenutil: ^5.9.3
   intl: ^0.20.3
-  debug_deck: ^0.5.1
+  debug_deck: ^0.6.1
   flutter_svg: ^2.0.10+1
   flutter_secure_storage: ^9.2.2
   cached_network_image: ^3.4.1
   google_sign_in: ^7.1.0
   url_launcher: ^6.3.0
+  # Push notifications. The Firebase project (course-fisher-2f8f2) is already
+  # wired natively — google-services.json / GoogleService-Info.plist and the
+  # FlutterFire Gradle plugin are committed; these packages are the Dart half.
+  firebase_core: ^4.1.1
+  firebase_messaging: ^16.0.2
   webview_flutter: ^4.10.0
   # In-app YouTube playback for course preview lectures (the raw webview embed
   # is blocked by YouTube; this uses the IFrame Player API properly).

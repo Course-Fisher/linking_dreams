@@ -1,58 +1,164 @@
+import 'dart:async';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 
 part 'auth_state.dart';
 
-/// The single source of truth for *who is signed in*.
-///
-/// Registered as a singleton and consumed by the router's redirect guard: when
-/// [status] flips, the router re-runs and moves the user between the auth
-/// screens and the app. Form cubits ([LoginCubit], [SignupCubit]) don't route
-/// themselves — they hand a resolved session to [onAuthenticated] and let this
-/// cubit + the router do the navigation.
 class AuthCubit extends AppCubit<AuthState> {
-  AuthCubit(this._service) : super(const AuthState());
+  AuthCubit(this._service, this._userCache) : super(const AuthState());
 
   final AuthService _service;
+  final AuthUserCache _userCache;
+  Future<void>? _refreshInFlight;
+  int _sessionGeneration = 0;
 
-  /// Resolve the launch state: if a token is stored, validate it and load the
-  /// user; otherwise we're signed out. Called once at startup.
   Future<void> bootstrap() async {
+    try {
+      await _bootstrap();
+    } catch (e) {
+      AppLogger.e(
+        'Bootstrap failed, resolving as signed out: $e',
+        name: 'AUTH',
+      );
+      safeEmit(const AuthState(status: AuthStatus.unauthenticated));
+    }
+  }
+
+  Future<void> _bootstrap() async {
     final token = await _service.readToken();
+    AppLogger.i(
+      'Launch: stored token = ${token == null ? 'NULL' : '${token.length} chars'}',
+      name: 'AUTH',
+    );
     if (token == null || token.isEmpty) {
+      AppLogger.i('Launch: no token, skipping get-session', name: 'AUTH');
+      await _userCache.clear();
       safeEmit(const AuthState(status: AuthStatus.unauthenticated));
       return;
     }
 
-    final result = await _service.currentUser();
+    final cachedUser = await _userCache.read();
     safeEmit(
-      result.when(
-        success: (user) =>
-            AuthState(status: AuthStatus.authenticated, user: user),
-        failure: (failure) {
-          // Stale/invalid token → drop it so the next sign-in starts clean.
-          if (failure is UnauthorizedFailure) _service.signOut();
-          return const AuthState(status: AuthStatus.unauthenticated);
-        },
+      AuthState(
+        status: AuthStatus.authenticated,
+        user: cachedUser,
+        sync: SessionSync.refreshing,
       ),
+    );
+
+    await refreshSession();
+  }
+
+  Future<void> refreshSession() {
+    return _refreshInFlight ??= _refreshSession().whenComplete(
+      () => _refreshInFlight = null,
     );
   }
 
-  /// Promote to the signed-in state. Called by the form cubits on success.
-  void onAuthenticated(AuthUser user) {
-    safeEmit(AuthState(status: AuthStatus.authenticated, user: user));
+  Future<void> _refreshSession() async {
+    final token = await _service.readToken();
+    if (token == null || token.isEmpty) {
+      AppLogger.i('No stored token — skipping get-session', name: 'AUTH');
+      if (state.status != AuthStatus.guest) {
+        _sessionGeneration++;
+        safeEmit(
+          const AuthState(
+            status: AuthStatus.unauthenticated,
+            sync: SessionSync.idle,
+          ),
+        );
+        await _userCache.clear();
+      }
+      return;
+    }
+
+    if (state.sync != SessionSync.refreshing) {
+      safeEmit(state.copyWith(sync: SessionSync.refreshing));
+    }
+
+    final generation = _sessionGeneration;
+
+    AppLogger.i(
+      'Calling get-session with Bearer token (${token.length} chars)...',
+      name: 'AUTH',
+    );
+    final result = await _service.currentUser();
+    AppLogger.i(
+      'get-session -> ${result is Success ? 'SUCCESS' : 'FAILURE '
+                '${(result as ResultFailure).failure.runtimeType}'}',
+      name: 'AUTH',
+    );
+
+    if (generation != _sessionGeneration) {
+      AppLogger.i('Discarding get-session: session changed', name: 'AUTH');
+      return;
+    }
+
+    switch (result) {
+      case Success(:final data):
+        await _userCache.write(data);
+        safeEmit(
+          AuthState(
+            status: AuthStatus.authenticated,
+            user: data,
+            sync: SessionSync.fresh,
+          ),
+        );
+
+      case ResultFailure(failure: UnauthorizedFailure()):
+        await onSessionExpired();
+
+      case ResultFailure(:final failure):
+        AppLogger.i(
+          'Session refresh failed, keeping current status: '
+          '${failure.runtimeType}',
+          name: 'AUTH',
+        );
+        safeEmit(state.copyWith(sync: SessionSync.stale));
+    }
   }
 
-  /// Enter the app without signing in ("Skip"). Ephemeral — a relaunch
-  /// resolves back to signed-out until the user actually logs in.
+  Future<void> onAuthenticated(AuthUser user) async {
+    await _userCache.write(user);
+    safeEmit(
+      AuthState(
+        status: AuthStatus.authenticated,
+        user: user,
+        sync: SessionSync.refreshing,
+      ),
+    );
+    await refreshSession();
+  }
+
+  Future<void> onSessionExpired() async {
+    if (state.status == AuthStatus.unauthenticated) return;
+    _sessionGeneration++;
+    safeEmit(
+      const AuthState(
+        status: AuthStatus.unauthenticated,
+        sync: SessionSync.idle,
+      ),
+    );
+    await _userCache.clear();
+    await _service.clearSession();
+  }
+
   void continueAsGuest() {
-    safeEmit(const AuthState(status: AuthStatus.guest));
+    _sessionGeneration++;
+    safeEmit(const AuthState(status: AuthStatus.guest, sync: SessionSync.idle));
   }
 
-  /// Revoke the session and return to the signed-out state.
   Future<void> signOut() async {
+    _sessionGeneration++;
     await _service.signOut();
-    safeEmit(const AuthState(status: AuthStatus.unauthenticated));
+    await _userCache.clear();
+    safeEmit(
+      const AuthState(
+        status: AuthStatus.unauthenticated,
+        sync: SessionSync.idle,
+      ),
+    );
   }
 }

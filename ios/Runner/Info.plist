@@ -70,5 +70,12 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- Push notifications (FCM). `remote-notification` lets iOS wake the app
+	     for a silent/content-available payload; the visible alert itself needs
+	     the "Push Notifications" capability + an APNs key, added in Xcode. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>
