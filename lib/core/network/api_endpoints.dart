@@ -182,11 +182,6 @@ abstract final class ApiEndpoints {
   static String enrollmentDetail(int id) => '/enrollments/$id';
   static String enrollment(Object id) => '/enrollments/$id';
 
-  static String enrollmentByCourse(int courseId) =>
-      '/enrollments/course/$courseId';
-  static String enrollmentForCourse(Object courseId) =>
-      '/enrollments/course/$courseId';
-
   // Payment legs of checkout (docs/payment_mobile.md). On mobile `provider` is
   // always `esewa_sdk`. `intent` starts checkout; `initiate` opens a NEW
   // attempt on an existing order (retries only); the status poll is the

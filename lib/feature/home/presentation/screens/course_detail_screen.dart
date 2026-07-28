@@ -1735,11 +1735,21 @@ class _BottomCta extends StatelessWidget {
   final CourseDetailState state;
 
   /// `myEnrollmentStatus` decides "Enroll" vs "Go to course" vs "Check payment
-  /// status"; guests are prompted to log in before checkout can start.
+  /// status" vs "Payment under review"; guests are prompted to log in before
+  /// checkout can start.
   void _onPressed(BuildContext context) {
     final course = state.course!;
     if (state.hasPurchased) {
       _goToCourse(context);
+      return;
+    }
+    // A manual/QR payment proof is with an admin — there's no gateway to poll,
+    // so re-fetching wouldn't tell us anything new; just remind the student.
+    if (state.isPendingVerification) {
+      context.showSnackBar(
+        'Your payment is still under review. '
+        "We'll notify you once it's verified.",
+      );
       return;
     }
     // An order is already in flight — re-fetch rather than opening a second
@@ -1919,7 +1929,9 @@ class _BottomCta extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      state.hasPurchased || state.isPaymentPending
+                      state.hasPurchased ||
+                              state.isPaymentPending ||
+                              state.isPendingVerification
                           ? 'Status'
                           : course.isFree
                           ? 'Price'
@@ -1933,6 +1945,14 @@ class _BottomCta extends StatelessWidget {
                         'Enrolled',
                         style: context.textTheme.titleMedium?.copyWith(
                           color: AppColors.successColor(context),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (state.isPendingVerification)
+                      Text(
+                        'Under review',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.ratingStar,
                           fontWeight: FontWeight.w800,
                         ),
                       )
@@ -2026,6 +2046,8 @@ class _BottomCta extends StatelessWidget {
                             : Text(
                                 state.hasPurchased
                                     ? 'Go to course'
+                                    : state.isPendingVerification
+                                    ? 'Payment under review'
                                     : state.isPaymentPending
                                     ? 'Check payment status'
                                     : course.isFree

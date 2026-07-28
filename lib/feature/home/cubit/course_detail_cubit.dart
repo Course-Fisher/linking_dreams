@@ -1,26 +1,22 @@
 import '../../../core/index.dart';
 import '../../auth/cubit/index.dart';
-import '../../learning/models/index.dart';
-import '../../learning/services/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 
 part 'course_detail_state.dart';
 
-/// Drives the course detail screen: `GET /courses/:id/preview` (which now
-/// carries the curriculum and the caller's `myEnrollmentStatus`) alongside
+/// Drives the course detail screen: `GET /courses/:id/preview` (which carries
+/// the curriculum and the caller's `myEnrollmentStatus`) alongside
 /// `GET /courses/:id/related` for "Students also bought".
 ///
-/// Purchase state comes from `myEnrollmentStatus` — it works for guests too and
-/// distinguishes a pending payment. The legacy enrollment lookup is still made
-/// for signed-in users as a fallback (and for progress data), but the preview's
-/// answer wins when it says `active`.
+/// Purchase state comes entirely from `myEnrollmentStatus` — it works for
+/// guests too and distinguishes a gateway-pending payment from one awaiting
+/// manual review, so no separate enrollment lookup is needed.
 class CourseDetailCubit extends AppCubit<CourseDetailState> {
-  CourseDetailCubit(this._service, this._learningService, this._authCubit)
+  CourseDetailCubit(this._service, this._authCubit)
     : super(const CourseDetailState());
 
   final HomeService _service;
-  final LearningService _learningService;
   final AuthCubit _authCubit;
   int? _courseId;
 
@@ -49,22 +45,11 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
       return;
     }
 
-    // Only signed-in users have an enrollment to look up.
-    EnrollmentModel? enrollment;
-    if (loggedIn) {
-      final enrollResult = await _learningService.fetchCourseEnrollment(
-        courseId,
-      );
-      if (isClosed) return;
-      enrollment = enrollResult.dataOrNull;
-    }
-
     safeEmit(
       CourseDetailState(
         status: CourseDetailStatus.success,
         course: result.dataOrNull,
         isLoggedIn: loggedIn,
-        enrollment: enrollment,
         relatedCourses: relatedResult.dataOrNull ?? const [],
         modules: modulesResult.dataOrNull ?? const [],
       ),

@@ -52,7 +52,9 @@ class _FakeHomeService implements HomeService {
     json['whatYouWillLearn'] =
         '<ul><li>Build widgets</li><li>Ship apps</li></ul>';
     json['requirements'] = '<ul><li>A laptop</li></ul>';
-    json['myEnrollmentStatus'] = null;
+    // Course 2 is reserved for exercising the "payment under review" CTA
+    // (a manual/QR proof awaiting admin verification).
+    json['myEnrollmentStatus'] = id == 2 ? 'pending_verification' : null;
     json['sections'] = [
       {
         'id': 3,
@@ -166,10 +168,6 @@ class _FakeHomeService implements HomeService {
 }
 
 class _FakeLearningService implements LearningService {
-  @override
-  Future<Result<EnrollmentModel?>> fetchCourseEnrollment(int courseId) async =>
-      const Result<EnrollmentModel?>.success(null);
-
   @override
   Future<Result<List<EnrollmentModel>>> fetchMyLearning({
     int page = 1,
@@ -869,6 +867,32 @@ void main() {
   });
 
   testWidgets(
+    'Course detail: pending_verification shows "Payment under review" and '
+    'tapping it surfaces a snackbar instead of reopening checkout',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 2)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Under review'), findsOneWidget);
+      expect(find.text('Payment under review'), findsOneWidget);
+      // Still locked — a manual proof under review isn't "purchased" yet.
+      expect(find.text('Ratings & reviews'), findsNothing);
+
+      await tester.tap(find.text('Payment under review'));
+      await tester.pump();
+
+      expect(
+        find.textContaining('Your payment is still under review'),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Course detail: "Enroll now" on a paid course opens the payment method '
     'picker (eSewa + manual/QR)',
     (tester) async {
@@ -958,24 +982,11 @@ void main() {
     final purchased = CourseDetailState(
       status: CourseDetailStatus.success,
       isLoggedIn: true,
-      enrollment: EnrollmentModel.fromJson({
-        'id': 1,
-        'accessType': 'full',
-        'status': 'active',
-      }),
+      course: CourseModel.fromJson(
+        _courseJson(1, 'Bootcamp')..['myEnrollmentStatus'] = 'active',
+      ),
     );
     expect(purchased.hasPurchased, isTrue);
-
-    final freeTier = CourseDetailState(
-      status: CourseDetailStatus.success,
-      isLoggedIn: true,
-      enrollment: EnrollmentModel.fromJson({
-        'id': 2,
-        'accessType': 'free',
-        'status': 'active',
-      }),
-    );
-    expect(freeTier.hasPurchased, isFalse);
   });
 
   testWidgets('showSnackBarThen shows the message, then runs action', (
@@ -1272,12 +1283,21 @@ void main() {
     // active → owned; payment_pending → not owned, but flagged; null → neither.
     expect(stateFor('active').hasPurchased, isTrue);
     expect(stateFor('active').isPaymentPending, isFalse);
+    expect(stateFor('active').isPendingVerification, isFalse);
 
     expect(stateFor('payment_pending').hasPurchased, isFalse);
     expect(stateFor('payment_pending').isPaymentPending, isTrue);
+    expect(stateFor('payment_pending').isPendingVerification, isFalse);
+
+    // pending_verification (manual/QR proof awaiting admin review) → not
+    // owned, distinct from a gateway-pending payment.
+    expect(stateFor('pending_verification').hasPurchased, isFalse);
+    expect(stateFor('pending_verification').isPaymentPending, isFalse);
+    expect(stateFor('pending_verification').isPendingVerification, isTrue);
 
     expect(stateFor(null).hasPurchased, isFalse);
     expect(stateFor(null).isPaymentPending, isFalse);
+    expect(stateFor(null).isPendingVerification, isFalse);
   });
 
   testWidgets('Learn screen renders player, mode toggle and module sub-tabs', (

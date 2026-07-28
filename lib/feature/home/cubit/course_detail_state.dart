@@ -8,7 +8,6 @@ class CourseDetailState {
     this.course,
     this.failure,
     this.isLoggedIn = false,
-    this.enrollment,
     this.relatedCourses = const [],
     this.modules = const [],
   });
@@ -19,9 +18,6 @@ class CourseDetailState {
 
   /// Whether a real account is signed in (guests are not).
   final bool isLoggedIn;
-
-  /// The caller's enrollment for this course, when signed in and enrolled.
-  final EnrollmentModel? enrollment;
 
   /// "Students also bought", from `GET /courses/:id/related`.
   final List<CourseModel> relatedCourses;
@@ -56,19 +52,18 @@ class CourseDetailState {
 
   /// The "Explore" extras unlock once the student owns the course.
   ///
-  /// The preview endpoint's `myEnrollmentStatus` is authoritative; the legacy
-  /// enrollment lookup is kept as a fallback for responses that omit it.
-  bool get hasPurchased {
-    if (course?.myEnrollmentStatus.isActive ?? false) return true;
-    final e = enrollment;
-    if (e == null) return false;
-    final paid =
-        e.accessType == AccessType.full || e.accessType == AccessType.partial;
-    return paid && (e.isActive || e.isCompleted);
-  }
+  /// The preview endpoint's `myEnrollmentStatus` is the sole source of truth.
+  bool get hasPurchased => course?.myEnrollmentStatus.isActive ?? false;
 
   /// An order exists but the gateway hasn't confirmed it yet — the CTA shows
   /// "Payment processing" instead of offering to enroll again.
   bool get isPaymentPending =>
       !hasPurchased && (course?.myEnrollmentStatus.isPaymentPending ?? false);
+
+  /// A manual/QR payment proof was submitted and is awaiting admin review —
+  /// the CTA shows "Payment under review" and can't be re-triggered (there's
+  /// no gateway to poll; only an admin resolves it).
+  bool get isPendingVerification =>
+      !hasPurchased &&
+      (course?.myEnrollmentStatus.isPendingVerification ?? false);
 }
