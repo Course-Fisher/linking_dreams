@@ -62,6 +62,18 @@ class _LearnView extends StatelessWidget {
           return Scaffold(
             backgroundColor: context.colors.surface,
             appBar: _buildAppBar(context, state),
+            floatingActionButton: state.status == LearnStatus.success
+                ? FloatingActionButton.extended(
+                    onPressed: () => ModuleListSheet.show(
+                      context,
+                      context.read<LearnCubit>(),
+                    ),
+                    backgroundColor: context.colors.primary,
+                    foregroundColor: context.colors.onPrimary,
+                    icon: const Icon(Icons.playlist_play_rounded),
+                    label: const Text('Course content'),
+                  )
+                : null,
             body: AnimatedContentSwitcher(
               expand: true,
               child: switch (state.status) {
@@ -128,14 +140,16 @@ class _LearnView extends StatelessWidget {
                 : courseTitle,
           ),
         ),
-        if (state.status == LearnStatus.success)
-          IconButton(
-            tooltip: 'Course content',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.playlist_play_rounded),
-            onPressed: () =>
-                ModuleListSheet.show(context, context.read<LearnCubit>()),
-          ),
+        // Moved to a FloatingActionButton for higher-priority, easier access —
+        // see `floatingActionButton` in `_LearnView.build`.
+        // if (state.status == LearnStatus.success)
+        //   IconButton(
+        //     tooltip: 'Course content',
+        //     visualDensity: VisualDensity.compact,
+        //     icon: const Icon(Icons.playlist_play_rounded),
+        //     onPressed: () =>
+        //         ModuleListSheet.show(context, context.read<LearnCubit>()),
+        //   ),
         const SizedBox(width: AppConstants.spacingXs),
       ],
       bottom: (progress != null && progress.totalModules > 0)

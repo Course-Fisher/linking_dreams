@@ -65,9 +65,12 @@ class LearnCubit extends AppCubit<LearnState> {
           for (final s in submissionsResult.dataOrNull ?? const [])
             s.assignmentId: s,
         },
-        mode: modules.isNotEmpty
-            ? LearnMode.liveClasses
-            : LearnMode.courseContent,
+        // Course Content mode is disabled for now — Live Classes only.
+        // Restore this when Course Content is needed again:
+        // mode: modules.isNotEmpty
+        //     ? LearnMode.liveClasses
+        //     : LearnMode.courseContent,
+        mode: LearnMode.liveClasses,
         selectedModuleId: firstModule?.id,
         selectedSectionId: firstSectionId,
         selectedLessonId: firstLessonId,

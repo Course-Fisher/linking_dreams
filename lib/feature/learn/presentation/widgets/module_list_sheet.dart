@@ -126,55 +126,120 @@ class _ModuleList extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView.builder(
       controller: controller,
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      padding: const EdgeInsets.fromLTRB(
+        0,
+        AppConstants.spacingXs,
+        0,
+        AppConstants.spacingXl,
+      ),
       itemCount: modules.length,
       itemBuilder: (context, index) {
         final module = modules[index];
+        final selected = module.id == selectedId;
         return _ItemRow(
-          selected: module.id == selectedId,
+          selected: selected,
           locked: module.isLocked,
-          leading: _moduleIcon(context, module),
+          leading: _StatusDot(module: module, selected: selected),
           title: module.title,
-          subtitle: _moduleSubtitle(module),
+          subtitle: module.startTime != null
+              ? DateFormat.yMMMd().add_jm().format(module.startTime!.toLocal())
+              : null,
+          trailing: _statusBadge(context, module),
           onTap: () => onSelect(module.id),
         );
       },
     );
   }
 
-  Widget _moduleIcon(BuildContext context, CourseModuleModel m) {
+  /// Colored pill mirroring `_ModuleMeta`'s header badge, so the picker and
+  /// the player header read as the same status language.
+  Widget? _statusBadge(BuildContext context, CourseModuleModel m) {
     final colors = context.colors;
-    if (m.isLocked) {
-      return Icon(
-        Icons.lock_outline_rounded,
-        size: 20,
-        color: colors.onSurfaceVariant,
-      );
-    }
-    if (m.isCompleted) {
-      return Icon(
-        Icons.check_circle_rounded,
-        size: 20,
-        color: AppColors.successColor(context),
-      );
-    }
-    if (m.isLive) {
-      return Icon(Icons.sensors_rounded, size: 20, color: colors.error);
-    }
-    return Icon(
-      Icons.play_circle_outline_rounded,
-      size: 20,
-      color: colors.primary,
+    final (String, Color)? status = m.isLocked
+        ? ('Locked', colors.onSurfaceVariant)
+        : m.isLive
+        ? ('Live now', colors.error)
+        : m.isCompleted
+        ? ('Completed', AppColors.successColor(context))
+        : m.isScheduled
+        ? ('Scheduled', colors.onSurfaceVariant)
+        : null;
+    if (status == null) return null;
+    final (label, color) = status;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+      ),
+      child: Text(
+        label,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
+}
 
-  String _moduleSubtitle(CourseModuleModel m) {
-    final parts = <String>[
-      if (m.startTime != null)
-        DateFormat.yMMMd().add_jm().format(m.startTime!.toLocal()),
-      if (m.isScheduled) 'Scheduled' else if (m.isLive) 'Live now',
-    ];
-    return parts.join(' · ');
+/// A small ringed status dot: filled + play glyph when selected, a check when
+/// completed, a lock when locked, a live pulse when live, and a plain ring
+/// otherwise — the module-list equivalent of a radio indicator.
+class _StatusDot extends StatelessWidget {
+  const _StatusDot({required this.module, required this.selected});
+
+  final CourseModuleModel module;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final (IconData? icon, Color bg, Color border, Color fg) = selected
+        ? (
+            Icons.play_arrow_rounded,
+            colors.primary,
+            colors.primary,
+            colors.onPrimary,
+          )
+        : module.isLocked
+        ? (
+            Icons.lock_outline_rounded,
+            Colors.transparent,
+            colors.outlineVariant,
+            colors.onSurfaceVariant,
+          )
+        : module.isCompleted
+        ? (
+            Icons.check_rounded,
+            AppColors.successColor(context).withValues(alpha: 0.14),
+            AppColors.successColor(context).withValues(alpha: 0.5),
+            AppColors.successColor(context),
+          )
+        : module.isLive
+        ? (
+            Icons.sensors_rounded,
+            colors.error.withValues(alpha: 0.14),
+            colors.error.withValues(alpha: 0.5),
+            colors.error,
+          )
+        : (
+            null,
+            Colors.transparent,
+            colors.outlineVariant,
+            colors.onSurfaceVariant,
+          );
+    return Container(
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        border: Border.all(color: border, width: 1.5),
+      ),
+      child: icon != null ? Icon(icon, size: 14, color: fg) : null,
+    );
   }
 }
 
@@ -245,6 +310,7 @@ class _ItemRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.subtitle,
+    this.trailing,
   });
 
   final bool selected;
@@ -252,62 +318,80 @@ class _ItemRow extends StatelessWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
+  final Widget? trailing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: selected
-              ? colors.primary.withValues(alpha: 0.08)
-              : Colors.transparent,
-          border: Border(
-            left: BorderSide(
-              color: selected ? colors.primary : Colors.transparent,
-              width: 3,
+    final radius = BorderRadius.circular(AppConstants.radius + 4);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppConstants.spacingSm,
+        3,
+        AppConstants.spacingSm,
+        3,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: Container(
+            decoration: BoxDecoration(
+              color: selected
+                  ? colors.primary.withValues(alpha: 0.08)
+                  : Colors.transparent,
+              borderRadius: radius,
+              border: selected
+                  ? Border.all(color: colors.primary, width: 1.5)
+                  : null,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingSm + 2,
+            ),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodyMedium?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: locked
+                              ? colors.onSurfaceVariant
+                              : colors.onSurface,
+                        ),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: AppConstants.spacingSm),
+                  trailing!,
+                ],
+              ],
             ),
           ),
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingLg,
-          vertical: AppConstants.spacingSm + 2,
-        ),
-        child: Row(
-          children: [
-            leading,
-            const SizedBox(width: AppConstants.spacingMd),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.bodyMedium?.copyWith(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: locked
-                          ? colors.onSurfaceVariant
-                          : colors.onSurface,
-                    ),
-                  ),
-                  if (subtitle != null && subtitle!.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

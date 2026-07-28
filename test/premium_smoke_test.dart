@@ -1337,7 +1337,7 @@ void main() {
     expect(stateFor(null).isPendingVerification, isFalse);
   });
 
-  testWidgets('Learn screen renders player, mode toggle and module sub-tabs', (
+  testWidgets('Learn screen renders player and module sub-tabs', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -1350,9 +1350,10 @@ void main() {
     await tester.pump(); // kick off load()
     await tester.pump(const Duration(milliseconds: 400)); // settle content
 
-    // Header (selected module), the mode toggle, and the sub-tab bar.
+    // Header (selected module) and the sub-tab bar. The Live Classes/Course
+    // Content mode toggle is disabled for now (Live Classes only).
     expect(find.text('JavaScript Fundamentals & the DOM'), findsOneWidget);
-    expect(find.text('Live Classes'), findsOneWidget);
+    expect(find.text('Live Classes'), findsNothing);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Assignments'), findsOneWidget);
     // Course progress from /progress ("3/10").

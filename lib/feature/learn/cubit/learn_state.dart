@@ -40,8 +40,9 @@ class LearnState {
   bool get hasModules => modules.isNotEmpty;
   bool get hasCurriculum => sections.isNotEmpty;
 
-  /// Both modes exist → show the mode toggle.
-  bool get showModeToggle => hasModules && hasCurriculum;
+  /// Course Content mode is disabled for now — Live Classes only. Restore
+  /// this (`hasModules && hasCurriculum`) when Course Content is needed again.
+  bool get showModeToggle => false;
 
   CourseModuleModel? get selectedModule {
     for (final m in modules) {
