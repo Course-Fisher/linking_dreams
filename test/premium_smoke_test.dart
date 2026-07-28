@@ -1117,7 +1117,10 @@ void main() {
     expect(find.text('Edit occupation and interests'), findsOneWidget);
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
-    expect(find.text('Recommended for you'), findsOneWidget);
+    // The fake service returns an empty recommended list — the section
+    // (including its header) should hide itself entirely rather than show
+    // a header with nothing underneath.
+    expect(find.text('Recommended for you'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

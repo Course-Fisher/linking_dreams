@@ -109,35 +109,45 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             onRetry: cubit.retryCategories,
           ),
         },
-        const SizedBox(height: AppConstants.spacingLg),
-        SectionHeader(
-          title: 'Recommended for you',
-          actionLabel: 'See all',
-          onAction: () => context.pushNamed(AppRoutes.search),
-        ),
-        const SizedBox(height: AppConstants.spacingMd),
+        // Recommended rail — hides itself entirely (header included) when
+        // there's nothing to recommend.
         switch (data.recommended) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
-          Success(:final data) => SizedBox(
-            height: 288,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: data.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(width: AppConstants.spacingMd),
-              itemBuilder: (context, index) {
-                final course = data[index];
-                return CourseCard(
-                  course: course,
-                  onTap: () => _openCourseDetail(course.id),
-                  overlay: WishlistHeartButton(course: course, size: 18),
-                );
-              },
-            ),
+          Success(:final data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppConstants.spacingLg),
+              SectionHeader(
+                title: 'Recommended for you',
+                actionLabel: 'See all',
+                onAction: () => context.pushNamed(AppRoutes.search),
+              ),
+              const SizedBox(height: AppConstants.spacingMd),
+              SizedBox(
+                height: 288,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: data.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppConstants.spacingMd),
+                  itemBuilder: (context, index) {
+                    final course = data[index];
+                    return CourseCard(
+                      course: course,
+                      onTap: () => _openCourseDetail(course.id),
+                      overlay: WishlistHeartButton(course: course, size: 18),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          ResultFailure(:final failure) => SectionErrorView(
-            failure: failure,
-            onRetry: cubit.retryRecommended,
+          ResultFailure(:final failure) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: SectionErrorView(
+              failure: failure,
+              onRetry: cubit.retryRecommended,
+            ),
           ),
         },
         // Featured courses — large-photo rail of `isFeatured` courses. Hides
