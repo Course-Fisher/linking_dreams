@@ -32,6 +32,7 @@ dependencies:
   # Vendored eSewa mobile SDK (native payment sheet) — see /esewa_flutter_sdk.
   esewa_flutter_sdk:
     path: ./esewa_flutter_sdk
+  image_picker: ^1.2.3
 
 dev_dependencies:
   flutter_test:

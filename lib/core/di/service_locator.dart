@@ -192,6 +192,15 @@ Future<void> setupLocator() async {
     )
     ..registerFactory<CheckoutCubit>(
       () => CheckoutCubit(locator<PaymentService>(), locator<EsewaService>()),
+    )
+    ..registerLazySingleton<ManualPaymentService>(
+      () => ManualPaymentServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<ManualCheckoutCubit>(
+      () => ManualCheckoutCubit(
+        locator<PaymentService>(),
+        locator<ManualPaymentService>(),
+      ),
     );
 
   // Wishlist — the cubit is a singleton so its state is shared app-wide

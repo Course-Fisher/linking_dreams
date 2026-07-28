@@ -10,6 +10,8 @@ class PaymentTransactionModel {
     this.originalAmount,
     this.discountAmount,
     this.createdAt,
+    this.paymentProofUrl,
+    this.adminRemarks,
   });
 
   final int id;
@@ -24,6 +26,23 @@ class PaymentTransactionModel {
   final String? discountAmount;
   final DateTime? createdAt;
 
+  /// Manual (QR) checkout only — set once `POST /transactions/:id/payment-proof`
+  /// has been called. A **signed, time-limited** URL: re-fetch the transaction
+  /// rather than caching it.
+  final String? paymentProofUrl;
+
+  /// Manual (QR) checkout only — the admin's reason when [status] is `failed`
+  /// (rejected). Not terminal: a fresh `intent` call starts a new attempt.
+  final String? adminRemarks;
+
+  bool get isPending => status == 'pending';
+  bool get isCompleted => status == 'completed';
+  bool get isFailed => status == 'failed';
+
+  /// Manual (QR) checkout only — proof was submitted and is awaiting admin
+  /// review (still `pending`, but no longer just "waiting for the student").
+  bool get isAwaitingReview => isPending && paymentProofUrl != null;
+
   factory PaymentTransactionModel.fromJson(Map<String, dynamic> json) {
     return PaymentTransactionModel(
       id: json['id'] as int? ?? 0,
@@ -33,6 +52,8 @@ class PaymentTransactionModel {
       originalAmount: json['originalAmount'] as String?,
       discountAmount: json['discountAmount'] as String?,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+      paymentProofUrl: json['paymentProofUrl'] as String?,
+      adminRemarks: json['adminRemarks'] as String?,
     );
   }
 }

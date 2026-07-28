@@ -39,11 +39,18 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   /// changes on every retry.
   String? _providerRef;
 
-  Future<void> startCheckout(int courseId, {String? productName}) async {
+  Future<void> startCheckout(
+    int courseId, {
+    String? productName,
+    String? couponCode,
+  }) async {
     if (state.isBusy) return;
     safeEmit(const CheckoutState(status: CheckoutStatus.processing));
 
-    final result = await _service.createEnrollmentIntent(courseId: courseId);
+    final result = await _service.createEnrollmentIntent(
+      courseId: courseId,
+      couponCode: couponCode,
+    );
     if (isClosed) return;
     await result.when(
       success: (intent) async => _handleIntentSuccess(intent),

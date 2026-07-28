@@ -30,6 +30,13 @@ class CourseDetailScreen extends StatelessWidget {
         // Short-lived checkout flow for this course (intent → gateway →
         // verify), driven from the bottom CTA.
         BlocProvider<CheckoutCubit>(create: (_) => locator<CheckoutCubit>()),
+        // Second checkout path: manual/QR (intent → show QR → upload proof).
+        // The course's own `myEnrollmentStatus: payment_pending` (same as
+        // eSewa) is what surfaces admin approval — this cubit only drives the
+        // QR + upload sheet.
+        BlocProvider<ManualCheckoutCubit>(
+          create: (_) => locator<ManualCheckoutCubit>(),
+        ),
       ],
       child: const _CourseDetailView(),
     );
@@ -44,19 +51,26 @@ class _CourseDetailView extends StatelessWidget {
     final cubit = context.read<CourseDetailCubit>();
     return BlocBuilder<CourseDetailCubit, CourseDetailState>(
       builder: (context, state) {
-        switch (state.status) {
-          case CourseDetailStatus.loading:
-            return const _ShellScaffold(child: _DetailSkeleton());
-          case CourseDetailStatus.failure:
-            return _ShellScaffold(
+        return AnimatedContentSwitcher(
+          expand: true,
+          child: switch (state.status) {
+            CourseDetailStatus.loading => const _ShellScaffold(
+              key: ValueKey('loading'),
+              child: _DetailSkeleton(),
+            ),
+            CourseDetailStatus.failure => _ShellScaffold(
+              key: const ValueKey('failure'),
               child: AppErrorView(
                 failure: state.failure!,
                 onRetry: cubit.retry,
               ),
-            );
-          case CourseDetailStatus.success:
-            return _CourseDetailContent(state: state);
-        }
+            ),
+            CourseDetailStatus.success => _CourseDetailContent(
+              key: const ValueKey('success'),
+              state: state,
+            ),
+          },
+        );
       },
     );
   }
@@ -65,7 +79,7 @@ class _CourseDetailView extends StatelessWidget {
 // ─── Success layout ─────────────────────────────────────────────────────────
 
 class _CourseDetailContent extends StatelessWidget {
-  const _CourseDetailContent({required this.state});
+  const _CourseDetailContent({super.key, required this.state});
 
   final CourseDetailState state;
 
@@ -101,8 +115,15 @@ class _CourseDetailContent extends StatelessWidget {
       ),
       body: CustomScrollView(
         slivers: [
-          SliverToBoxAdapter(child: _Hero(course: course)),
-          SliverToBoxAdapter(child: _Sheet(state: state)),
+          SliverToBoxAdapter(
+            child: FadeSlideIn(child: _Hero(course: course)),
+          ),
+          SliverToBoxAdapter(
+            child: FadeSlideIn(
+              delay: const Duration(milliseconds: 70),
+              child: _Sheet(state: state),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: _BottomCta(state: state),
@@ -123,6 +144,19 @@ class _Hero extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           CourseThumbnail(url: course.thumbnail),
+          // Anchors the hero into the sheet below regardless of how bright
+          // the thumbnail is, without relying on the theme's surface colour
+          // (this sits on an arbitrary photo, not a themed surface).
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Color(0x66000000)],
+                stops: [0.6, 1.0],
+              ),
+            ),
+          ),
           // Udemy always surfaces a preview affordance over the thumbnail.
           Center(
             child: Column(
@@ -263,7 +297,7 @@ class _Sheet extends StatelessWidget {
             const SizedBox(height: AppConstants.spacingSm),
             _NavCard(
               icon: Icons.folder_rounded,
-              color: Colors.blueGrey,
+              color: colors.onSurfaceVariant,
               label: 'Resources',
               subtitle: 'Downloads & materials',
               onTap: () => context.pushNamed(
@@ -748,79 +782,86 @@ class _InstructorCard extends StatelessWidget {
       if (i.coursesCount != null)
         (icon: Icons.play_lesson_outlined, label: '${i.coursesCount} courses'),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            _InstructorAvatar(instructor: i),
-            const SizedBox(width: AppConstants.spacingMd),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    i.name,
-                    style: context.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (i.headline != null && i.headline!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      i.headline!.trim(),
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (stats.isNotEmpty) ...[
-          const SizedBox(height: AppConstants.spacingSm),
-          Wrap(
-            spacing: AppConstants.spacingMd,
-            runSpacing: 4,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        border: Border.all(color: AppColors.courseBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              for (final s in stats)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+              _InstructorAvatar(instructor: i),
+              const SizedBox(width: AppConstants.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(s.icon, size: 14, color: colors.onSurfaceVariant),
-                    const SizedBox(width: 4),
                     Text(
-                      s.label,
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      i.name,
+                      style: context.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if (i.headline != null &&
+                        i.headline!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        i.headline!.trim(),
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
+              ),
             ],
           ),
-        ],
-        if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
-          const SizedBox(height: AppConstants.spacingSm),
-          _ExpandableText(text: i.bio!.trim()),
-        ],
-        if (i.hasProfile) ...[
-          const SizedBox(height: AppConstants.spacingMd),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
+          if (stats.isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Wrap(
+              spacing: AppConstants.spacingMd,
+              runSpacing: 4,
+              children: [
+                for (final s in stats)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(s.icon, size: 14, color: colors.onSurfaceVariant),
+                      const SizedBox(width: 4),
+                      Text(
+                        s.label,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+          if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            _ExpandableText(text: i.bio!.trim()),
+          ],
+          if (i.hasProfile) ...[
+            const SizedBox(height: AppConstants.spacingMd),
+            CustomButton.outlined(
+              text: 'View profile',
               onPressed: () => context.pushNamed(
                 AppRoutes.instructor,
                 pathParameters: {'id': i.id.isEmpty ? '0' : i.id},
                 extra: i,
               ),
-              child: const Text('View profile'),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -1529,21 +1570,16 @@ class _ModuleTrailing extends StatelessWidget {
 
 // ─── Shared building blocks ─────────────────────────────────────────────────
 
+/// Thin wrapper over the shared [SectionHeader] so every in-page subsection
+/// ("Description", "Requirements", "Instructor", …) reads with the same bold
+/// title style as Home's rail headers, instead of a one-off local style.
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: context.textTheme.titleMedium?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.2,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SectionHeader(title: text);
 }
 
 class _NavCard extends StatelessWidget {
@@ -1717,9 +1753,23 @@ class _BottomCta extends StatelessWidget {
       promptLogin(context, message: 'Log in to enroll in this course');
       return;
     }
-    context.read<CheckoutCubit>().startCheckout(
-      course.id,
-      productName: course.title,
+    // Free courses have nothing to pick a payment method for — go straight
+    // through eSewa's (payment-free) intent call, same as before.
+    if (course.isFree) {
+      context.read<CheckoutCubit>().startCheckout(
+        course.id,
+        productName: course.title,
+      );
+      return;
+    }
+    PaymentMethodSheet.show(
+      context,
+      courseId: course.id,
+      courseTitle: course.title,
+      displayPrice: course.displayPrice ?? 0,
+      originalPrice: course.originalPrice,
+      hasDiscount: course.hasDiscount,
+      discountPercent: course.discountPercent,
     );
   }
 
@@ -1784,151 +1834,210 @@ class _BottomCta extends StatelessWidget {
     }
   }
 
+  /// Reacts to manual/QR checkout transitions: `awaitingProof` opens the
+  /// QR/upload sheet (it also covers resuming an order whose proof was
+  /// already submitted — the sheet itself picks the right view); `submitted`
+  /// refreshes the course so the CTA picks up `payment_pending`, exactly like
+  /// eSewa's pending path — no separate poll needed here. The sheet stays
+  /// open across `awaitingProof` → `submitted` (same route), so this must NOT
+  /// also open it for `submitted` or a second sheet would stack on top.
+  void _onManualCheckoutChanged(
+    BuildContext context,
+    ManualCheckoutState checkout,
+  ) {
+    switch (checkout.status) {
+      case ManualCheckoutStatus.awaitingProof:
+        ManualPaymentSheet.show(context, context.read<ManualCheckoutCubit>());
+      case ManualCheckoutStatus.submitted:
+        context.read<CourseDetailCubit>().retry();
+        context.showSnackBar(
+          'Payment proof submitted! An admin will review it shortly.',
+        );
+      case ManualCheckoutStatus.enrolled:
+        context.read<CourseDetailCubit>().retry();
+        showSuccessCelebration(
+          context,
+          title: "You're enrolled! 🎉",
+          message: 'You now have full access to this course.',
+          onCta: () => _goToCourse(context),
+        );
+      case ManualCheckoutStatus.failure:
+        context.showSnackBar(
+          checkout.failure?.displayMessage ?? 'Something went wrong',
+          isError: true,
+        );
+      case ManualCheckoutStatus.idle:
+      case ManualCheckoutStatus.processing:
+      case ManualCheckoutStatus.submittingProof:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final course = state.course!;
     final display = course.displayPrice;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(
-          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6)),
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<CheckoutCubit, CheckoutState>(
+          listener: _onCheckoutChanged,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, -4),
+        BlocListener<ManualCheckoutCubit, ManualCheckoutState>(
+          listener: _onManualCheckoutChanged,
+        ),
+      ],
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          border: Border(
+            top: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.6),
+            ),
           ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppConstants.spacingLg,
-            AppConstants.spacingMd,
-            AppConstants.spacingLg,
-            AppConstants.spacingMd,
-          ),
-          child: Row(
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    state.hasPurchased || state.isPaymentPending
-                        ? 'Status'
-                        : course.isFree
-                        ? 'Price'
-                        : 'Total',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+          boxShadow: [
+            BoxShadow(
+              color: colors.shadow.withValues(alpha: 0.06),
+              blurRadius: 16,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingLg,
+              AppConstants.spacingMd,
+              AppConstants.spacingLg,
+              AppConstants.spacingMd,
+            ),
+            child: Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.hasPurchased || state.isPaymentPending
+                          ? 'Status'
+                          : course.isFree
+                          ? 'Price'
+                          : 'Total',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  if (state.hasPurchased)
-                    Text(
-                      'Enrolled',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        color: AppColors.successColor(context),
-                        fontWeight: FontWeight.w800,
-                      ),
-                    )
-                  else if (state.isPaymentPending)
-                    Text(
-                      'Payment pending',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        color: AppColors.ratingStar,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    )
-                  else if (course.isFree || display == null)
-                    Text(
-                      'Free',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        color: AppColors.successColor(context),
-                        fontWeight: FontWeight.w800,
-                      ),
-                    )
-                  else
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'Rs. ${display.toStringAsFixed(0)}',
-                          style: context.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                    if (state.hasPurchased)
+                      Text(
+                        'Enrolled',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.successColor(context),
+                          fontWeight: FontWeight.w800,
                         ),
-                        if (course.hasDiscount &&
-                            course.originalPrice != null) ...[
-                          const SizedBox(width: 6),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
-                              style: context.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                decoration: TextDecoration.lineThrough,
-                              ),
+                      )
+                    else if (state.isPaymentPending)
+                      Text(
+                        'Payment pending',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.ratingStar,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (course.isFree || display == null)
+                      Text(
+                        'Free',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.successColor(context),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'Rs. ${display.toStringAsFixed(0)}',
+                            style: context.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
+                          if (course.hasDiscount &&
+                              course.originalPrice != null) ...[
+                            const SizedBox(width: 6),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Text(
+                                'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                ],
-              ),
-              const SizedBox(width: AppConstants.spacingMd),
-              if (kDebugMode)
-                IconButton(
-                  tooltip: 'Debug: open eSewa sheet directly',
-                  icon: const Icon(Icons.bug_report_outlined),
-                  onPressed: () => context
-                      .read<CheckoutCubit>()
-                      .debugOpenEsewaBypassIntent(),
+                      ),
+                  ],
                 ),
-              Expanded(
-                child: BlocConsumer<CheckoutCubit, CheckoutState>(
-                  listener: _onCheckoutChanged,
-                  builder: (context, checkout) {
-                    return FilledButton(
-                      onPressed: checkout.isBusy
-                          ? null
-                          : () => _onPressed(context),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppConstants.spacingMd,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            AppConstants.radius,
+                const SizedBox(width: AppConstants.spacingMd),
+                if (kDebugMode)
+                  IconButton(
+                    tooltip: 'Debug: open eSewa sheet directly',
+                    icon: const Icon(Icons.bug_report_outlined),
+                    onPressed: () => context
+                        .read<CheckoutCubit>()
+                        .debugOpenEsewaBypassIntent(),
+                  ),
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      // Two independent short-lived cubits can each be "busy"
+                      // (creating the order, opening a sheet) before the user
+                      // even picks a method — the CTA spinner covers both.
+                      final esewaBusy = context
+                          .watch<CheckoutCubit>()
+                          .state
+                          .isBusy;
+                      final manualBusy =
+                          context.watch<ManualCheckoutCubit>().state.status ==
+                          ManualCheckoutStatus.processing;
+                      final busy = esewaBusy || manualBusy;
+                      return FilledButton(
+                        onPressed: busy ? null : () => _onPressed(context),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppConstants.spacingMd,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppConstants.radius,
+                            ),
                           ),
                         ),
-                      ),
-                      child: checkout.isBusy
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
+                        child: busy
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : Text(
+                                state.hasPurchased
+                                    ? 'Go to course'
+                                    : state.isPaymentPending
+                                    ? 'Check payment status'
+                                    : course.isFree
+                                    ? 'Enroll for free'
+                                    : 'Enroll now',
                               ),
-                            )
-                          : Text(
-                              state.hasPurchased
-                                  ? 'Go to course'
-                                  : state.isPaymentPending
-                                  ? 'Check payment status'
-                                  : course.isFree
-                                  ? 'Enroll for free'
-                                  : 'Enroll now',
-                            ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1939,7 +2048,7 @@ class _BottomCta extends StatelessWidget {
 // ─── Loading / error shell ──────────────────────────────────────────────────
 
 class _ShellScaffold extends StatelessWidget {
-  const _ShellScaffold({required this.child});
+  const _ShellScaffold({super.key, required this.child});
 
   final Widget child;
 
@@ -1958,28 +2067,50 @@ class _ShellScaffold extends StatelessWidget {
   }
 }
 
+/// Mirrors the real layout — 16:9 hero, title block, rating row, "What
+/// you'll learn" panel, curriculum rows — so the swap to real content doesn't
+/// jump.
 class _DetailSkeleton extends StatelessWidget {
   const _DetailSkeleton();
 
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(AppConstants.spacingLg),
+      padding: EdgeInsets.zero,
       children: [
-        const ShimmerBox(height: 200),
-        const SizedBox(height: AppConstants.spacingLg),
-        const ShimmerBox(width: 120, height: 14),
-        const SizedBox(height: AppConstants.spacingSm),
-        const ShimmerBox(height: 26),
-        const SizedBox(height: AppConstants.spacingSm),
-        const ShimmerBox(width: 220, height: 26),
-        const SizedBox(height: AppConstants.spacingLg),
-        const ShimmerBox(height: 80),
-        const SizedBox(height: AppConstants.spacingLg),
-        for (var i = 0; i < 3; i++) ...[
-          const ShimmerBox(height: 64),
-          const SizedBox(height: AppConstants.spacingSm),
-        ],
+        const AspectRatio(
+          aspectRatio: 16 / 9,
+          child: ShimmerBox(borderRadius: BorderRadius.zero),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(AppConstants.spacingLg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const ShimmerBox(width: 100, height: 12),
+              const SizedBox(height: AppConstants.spacingSm),
+              const ShimmerBox(height: 24),
+              const SizedBox(height: AppConstants.spacingXs),
+              const ShimmerBox(width: 220, height: 24),
+              const SizedBox(height: AppConstants.spacingMd),
+              const ShimmerBox(width: 180, height: 16),
+              const SizedBox(height: AppConstants.spacingLg),
+              const ShimmerBox(width: 160, height: 20),
+              const SizedBox(height: AppConstants.spacingSm),
+              ShimmerBox(
+                height: 130,
+                borderRadius: BorderRadius.circular(AppConstants.radius),
+              ),
+              const SizedBox(height: AppConstants.spacingLg),
+              const ShimmerBox(width: 180, height: 20),
+              const SizedBox(height: AppConstants.spacingSm),
+              ShimmerBox(
+                height: 220,
+                borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

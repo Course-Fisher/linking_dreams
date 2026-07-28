@@ -868,6 +868,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Course detail: "Enroll now" on a paid course opens the payment method '
+    'picker (eSewa + manual/QR)',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.text('Enroll now'));
+      await tester.pump(); // open the bottom sheet
+      await tester.pump(const Duration(milliseconds: 300)); // sheet animation
+
+      expect(find.text('Checkout'), findsOneWidget);
+      expect(find.text('Coupon code (optional)'), findsOneWidget);
+      expect(find.text('Pay with eSewa'), findsOneWidget);
+      expect(find.text('Manual transaction (pay via QR)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('CourseModuleModel parses status, lock and action affordances', () {
     final recorded = CourseModuleModel.fromJson({
       'id': 14,

@@ -201,7 +201,12 @@ abstract final class ApiEndpoints {
   static String transaction(Object id) => '/transactions/$id';
   static String transactionInvoice(Object id) => '/transactions/$id/invoice';
   static String transactionReceipt(Object id) => '/transactions/$id/receipt';
+  static String transactionPaymentProof(Object id) =>
+      '/transactions/$id/payment-proof';
   static const String refunds = '/refunds';
+
+  // Manual (QR) checkout — one platform-wide QR image (docs/enrollment.md).
+  static const String paymentQr = '/settings/payment-qr';
 
   // ── Learning ─────────────────────────────────────────────────────────────────
   static String lessonProgress(Object lessonId) =>
