@@ -1587,4 +1587,94 @@ void main() {
     // Falls back to "tour not seen": re-showing onboarding beats not launching.
     expect(gate.completed, isFalse);
   });
+
+  // ── Router redirect matrix ──────────────────────────────────────────────
+  // The launch decision, exercised directly. Two regressions lived here.
+  group('AppRouter.resolveRedirect', () {
+    String? at(
+      String location, {
+      bool onboardingLoaded = true,
+      bool onboardingCompleted = true,
+      bool isGuest = false,
+      bool hasToken = false,
+      bool preferencesPending = false,
+    }) => AppRouter.resolveRedirect(
+      location: location,
+      onboardingLoaded: onboardingLoaded,
+      onboardingCompleted: onboardingCompleted,
+      isGuest: isGuest,
+      hasToken: hasToken,
+      preferencesPending: preferencesPending,
+    );
+
+    test('holds on splash until the onboarding flag is read', () {
+      expect(at(AppRoutes.splashPath, onboardingLoaded: false), isNull);
+      expect(
+        at(AppRoutes.homePath, onboardingLoaded: false),
+        AppRoutes.splashPath,
+      );
+    });
+
+    test('first run sends a signed-out user to the tour', () {
+      expect(
+        at(AppRoutes.splashPath, onboardingCompleted: false),
+        AppRoutes.onboardingPath,
+      );
+      expect(at(AppRoutes.onboardingPath, onboardingCompleted: false), isNull);
+    });
+
+    // Regression: this returned null, leaving a returning signed-out user
+    // parked on the splash screen with nothing to move them along.
+    test('returning signed-out user leaves splash for login', () {
+      expect(at(AppRoutes.splashPath), AppRoutes.loginPath);
+      expect(at(AppRoutes.onboardingPath), AppRoutes.loginPath);
+    });
+
+    // Regression: every auth-flow route bounced straight back to login, so
+    // Sign up / Forgot password / OTP / Reset password were unreachable.
+    test('signed-out user may move freely inside the auth flow', () {
+      expect(at(AppRoutes.loginPath), isNull);
+      expect(at(AppRoutes.signupPath), isNull);
+      expect(at(AppRoutes.forgotPasswordPath), isNull);
+      expect(at(AppRoutes.otpVerificationPath), isNull);
+      expect(at(AppRoutes.resetPasswordPath), isNull);
+    });
+
+    test('a live session skips splash, tour and the whole auth flow', () {
+      for (final path in [
+        AppRoutes.splashPath,
+        AppRoutes.onboardingPath,
+        ...AppRoutes.authFlowPaths,
+      ]) {
+        expect(at(path, hasToken: true), AppRoutes.homePath, reason: path);
+      }
+      expect(at(AppRoutes.wishlistPath, hasToken: true), isNull);
+    });
+
+    test('a fresh sign-up is routed through preferences once', () {
+      expect(
+        at(AppRoutes.homePath, hasToken: true, preferencesPending: true),
+        '${AppRoutes.preferencesPath}?onboarding=true',
+      );
+      // Already there — don't redirect onto itself and trip a loop.
+      expect(
+        at(AppRoutes.preferencesPath, hasToken: true, preferencesPending: true),
+        isNull,
+      );
+    });
+
+    test('guests browse everything but splash and the tour', () {
+      expect(at(AppRoutes.splashPath, isGuest: true), AppRoutes.homePath);
+      expect(at(AppRoutes.onboardingPath, isGuest: true), AppRoutes.homePath);
+      expect(at(AppRoutes.homePath, isGuest: true), isNull);
+      expect(at(AppRoutes.loginPath, isGuest: true), isNull);
+    });
+
+    test('the browser and video player are reachable in every auth state', () {
+      for (final guest in [true, false]) {
+        expect(at(AppRoutes.webViewPath, isGuest: guest), isNull);
+        expect(at(AppRoutes.videoPlayerPath, isGuest: guest), isNull);
+      }
+    });
+  });
 }

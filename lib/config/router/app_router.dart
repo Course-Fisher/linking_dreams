@@ -325,14 +325,56 @@ abstract final class AppRouter {
     BuildContext context,
     GoRouterState state,
   ) async {
-    final auth = locator<AuthCubit>().state;
     final onboarding = locator<OnboardingGate>();
-    final location = state.matchedLocation;
+
+    // Everything the decision needs, gathered here so the decision itself can
+    // stay a pure function (and be unit-tested without a router or a locator).
+    //
+    // The token read is the only `await` on the path off the splash screen. If
+    // it ever threw, the redirect future would complete with an error and the
+    // router would sit on splash with nothing rendered to explain it — so treat
+    // any failure as "no token" and let the user sign in again. (The storage
+    // layer also caps this read with its own timeout.)
+    String? token;
+    try {
+      token = await locator<AuthService>().readToken();
+    } catch (e) {
+      AppLogger.e('Redirect token read FAILED: $e', name: 'AUTH');
+      token = null;
+    }
+
+    return resolveRedirect(
+      location: state.matchedLocation,
+      onboardingLoaded: onboarding.loaded,
+      onboardingCompleted: onboarding.completed,
+      isGuest: locator<AuthCubit>().state.isGuest,
+      hasToken: token != null && token.isNotEmpty,
+      preferencesPending: locator<PreferencesPromptGate>().pending,
+    );
+  }
+
+  /// The routing decision behind [_redirect], as a pure function of the session
+  /// and gate state. Returns the path to redirect to, or `null` to stay put.
+  ///
+  /// Extracted so the launch matrix (splash / onboarding / auth flow × guest /
+  /// signed-in / signed-out) is testable directly — two regressions hid in here
+  /// precisely because it could only be exercised by running the whole app.
+  @visibleForTesting
+  static String? resolveRedirect({
+    required String location,
+    required bool onboardingLoaded,
+    required bool onboardingCompleted,
+    required bool isGuest,
+    required bool hasToken,
+    required bool preferencesPending,
+  }) {
     final onSplash = location == AppRoutes.splashPath;
     final onOnboarding = location == AppRoutes.onboardingPath;
     final onAuthFlow = AppRoutes.authFlowPaths.contains(location);
 
-    if (!onboarding.loaded) {
+    // Hold on splash until the persisted onboarding flag is known, so a
+    // returning user never sees a flash of the tour they already finished.
+    if (!onboardingLoaded) {
       return onSplash ? null : AppRoutes.splashPath;
     }
 
@@ -345,27 +387,12 @@ abstract final class AppRouter {
       return null;
     }
 
-    if (auth.isGuest) {
+    if (isGuest) {
       return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
     }
 
-    // This is the only `await` on the path off the splash screen. If it ever
-    // threw, the redirect future would complete with an error and the router
-    // would sit on splash with nothing rendered to explain it — so treat any
-    // failure as "no token" and let the user sign in again. (The storage layer
-    // also caps this read with its own timeout.)
-    String? token;
-    try {
-      token = await locator<AuthService>().readToken();
-    } catch (e) {
-      AppLogger.e('Redirect token read FAILED: $e', name: 'AUTH');
-      token = null;
-    }
-    final hasToken = token != null && token.isNotEmpty;
-
     if (hasToken) {
-      if (locator<PreferencesPromptGate>().pending &&
-          location != AppRoutes.preferencesPath) {
+      if (preferencesPending && location != AppRoutes.preferencesPath) {
         return '${AppRoutes.preferencesPath}?onboarding=true';
       }
       return (onSplash || onOnboarding || onAuthFlow)
@@ -373,14 +400,19 @@ abstract final class AppRouter {
           : null;
     }
 
-    if (!onboarding.completed) {
+    // ── Signed out, and not browsing as a guest ──────────────────────────
+    if (!onboardingCompleted) {
       return onOnboarding ? null : AppRoutes.onboardingPath;
     }
-    if (!hasToken) {
-      // (These used to build an unawaited `Future.delayed` and drop it on the
-      // floor — a no-op that read like an intentional pause. Removed.)
-      if (onOnboarding || onAuthFlow) return AppRoutes.loginPath;
-    }
+
+    // Onboarding is done and there's no session: land them on Login — from the
+    // splash screen especially, which otherwise has nothing to move it along.
+    //
+    // Only from splash/onboarding, though. `onAuthFlow` used to be in this
+    // condition, which meant Sign up, Forgot password, OTP and Reset password
+    // each bounced straight back to Login the moment they were pushed. A
+    // signed-out user *belongs* in the auth flow — let them move around it.
+    if (onSplash || onOnboarding) return AppRoutes.loginPath;
     return null;
   }
 }
