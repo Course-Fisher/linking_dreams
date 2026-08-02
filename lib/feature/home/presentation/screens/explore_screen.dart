@@ -44,7 +44,11 @@ class ExploreScreen extends StatelessWidget {
     return BaseScaffoldWrapper(
       isScreenScrollable: true,
       extendBehindNavBar: true,
+      // Browse-categories reads the shared HomeCubit, so refreshing here
+      // reloads the same dashboard data Home pulls — one fetch, both tabs.
+      onPullToRefresh: () => context.read<HomeCubit>().loadDashboard(),
       body: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(
           bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
         ),

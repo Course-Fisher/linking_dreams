@@ -24,7 +24,8 @@ class SignUpRequest {
     'password': password,
     // The mobile app always registers plain students.
     'accountType': 'student',
-    if (phoneNumber != null && phoneNumber!.isNotEmpty) 'phoneNumber': phoneNumber,
+    if (phoneNumber != null && phoneNumber!.isNotEmpty)
+      'phoneNumber': phoneNumber,
     if (bio != null && bio!.isNotEmpty) 'bio': bio,
   };
 }

@@ -14,6 +14,7 @@ export 'fade_slide_in.dart';
 export 'gradient_progress_bar.dart';
 export 'login_required.dart';
 export 'premium_empty_view.dart';
+export 'scrollable_state_body.dart';
 export 'section_error_view.dart';
 export 'section_header.dart';
 export 'shimmer_box.dart';

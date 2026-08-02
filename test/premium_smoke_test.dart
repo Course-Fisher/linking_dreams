@@ -194,17 +194,23 @@ class _FakeLearningService implements LearningService {
 }
 
 class _FakeWishlistService implements WishlistService {
+  /// Counts fetches so a test can prove a pull actually refetched.
+  int fetchCount = 0;
+
   @override
   Future<Result<List<WishlistItemModel>>> fetchWishlist({
     int page = 1,
     int limit = 20,
-  }) async => Result.success([
-    WishlistItemModel.fromJson({'id': 10, 'course': _courseJson(3, 'UI/UX')}),
-    WishlistItemModel.fromJson({
-      'id': 11,
-      'course': _courseJson(4, 'Firebase'),
-    }),
-  ]);
+  }) async {
+    fetchCount++;
+    return Result.success([
+      WishlistItemModel.fromJson({'id': 10, 'course': _courseJson(3, 'UI/UX')}),
+      WishlistItemModel.fromJson({
+        'id': 11,
+        'course': _courseJson(4, 'Firebase'),
+      }),
+    ]);
+  }
 
   @override
   Future<Result<WishlistItemModel>> addToWishlist(int courseId) async =>
@@ -808,6 +814,42 @@ void main() {
     expect(find.text('Wishlist'), findsOneWidget);
     expect(find.text('UI/UX'), findsOneWidget);
     expect(find.text('2 saved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Regression: the grid holds only two cards, so it doesn't overflow a phone
+  // viewport. Without AlwaysScrollableScrollPhysics there is nothing to
+  // overscroll and the RefreshIndicator never fires — pull-to-refresh looks
+  // wired up but silently does nothing on exactly the short lists users have.
+  testWidgets('Wishlist pull-to-refresh refetches on a short grid', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    final service = locator<WishlistService>() as _FakeWishlistService;
+    final cubit = locator<WishlistCubit>();
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<WishlistCubit>.value(
+          value: cubit..ensureLoaded(),
+          child: const WishlistScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final before = service.fetchCount;
+    await tester.fling(find.byType(GridView), const Offset(0, 320), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(
+      service.fetchCount,
+      greaterThan(before),
+      reason: 'the pull did not reach the RefreshIndicator',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1586,6 +1628,84 @@ void main() {
     );
     // Falls back to "tour not seen": re-showing onboarding beats not launching.
     expect(gate.completed, isFalse);
+  });
+
+  // ── Empty/error states stay pullable ────────────────────────────────────
+  // A short, centred empty state is not scrollable, so it swallows the drag and
+  // the surrounding RefreshIndicator never fires. ScrollableStateBody exists to
+  // keep the gesture alive; this proves it does, and that a plain Center does
+  // not (the behaviour every empty/error view had before).
+  group('ScrollableStateBody', () {
+    Widget host(Widget child, {required VoidCallback onRefresh}) => MaterialApp(
+      home: Scaffold(
+        body: RefreshIndicator(
+          onRefresh: () async => onRefresh(),
+          child: child,
+        ),
+      ),
+    );
+
+    testWidgets('keeps a tiny child pullable', (tester) async {
+      _usePhoneViewport(tester);
+      var refreshed = 0;
+      await tester.pumpWidget(
+        host(
+          const ScrollableStateBody(child: Text('Nothing here')),
+          onRefresh: () => refreshed++,
+        ),
+      );
+      await tester.pump();
+
+      await tester.fling(find.text('Nothing here'), const Offset(0, 320), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(refreshed, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a bare Center swallows the same pull', (tester) async {
+      _usePhoneViewport(tester);
+      var refreshed = 0;
+      await tester.pumpWidget(
+        host(
+          const Center(child: Text('Nothing here')),
+          onRefresh: () => refreshed++,
+        ),
+      );
+      await tester.pump();
+
+      await tester.fling(find.text('Nothing here'), const Offset(0, 320), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(refreshed, 0, reason: 'baseline: this is what was broken');
+    });
+
+    testWidgets('falls back to Center when height is unbounded', (
+      tester,
+    ) async {
+      _usePhoneViewport(tester);
+      // Nested in a scrollable — no viewport to fill, and an infinite
+      // constraint would throw if it tried to build its own.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: const [
+                ScrollableStateBody(child: Text('Nested empty')),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Nested empty'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   // ── Router redirect matrix ──────────────────────────────────────────────

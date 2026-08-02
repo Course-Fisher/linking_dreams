@@ -28,7 +28,9 @@ class EnrollmentCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
           boxShadow: [
             BoxShadow(
               color: colors.shadow.withValues(alpha: 0.05),

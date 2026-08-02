@@ -124,8 +124,7 @@ class _SignupViewState extends State<_SignupView> {
                         keyboardType: TextInputType.name,
                         textInputAction: TextInputAction.next,
                         prefixIcon: const Icon(Icons.person_outline_rounded),
-                        validator: (value) =>
-                            (value?.trim().isEmpty ?? true)
+                        validator: (value) => (value?.trim().isEmpty ?? true)
                             ? 'Enter your name'
                             : null,
                       ),
@@ -167,8 +166,8 @@ class _SignupViewState extends State<_SignupView> {
                         isPassword: true,
                         textInputAction: TextInputAction.done,
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        validator: (value) => (value ?? '') !=
-                                _passwordController.text
+                        validator: (value) =>
+                            (value ?? '') != _passwordController.text
                             ? 'Passwords do not match'
                             : null,
                         onFieldSubmitted: (_) => _submit(),

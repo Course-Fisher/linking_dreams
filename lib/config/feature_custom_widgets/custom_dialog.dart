@@ -75,7 +75,9 @@ class CustomDialog extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppConstants.spacingMd),
                 decoration: BoxDecoration(
-                  color: (iconColor ?? theme.colorScheme.primary).withValues(alpha: 0.1),
+                  color: (iconColor ?? theme.colorScheme.primary).withValues(
+                    alpha: 0.1,
+                  ),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -113,7 +115,9 @@ class CustomDialog extends StatelessWidget {
                   Expanded(
                     child: CustomButton.outlined(
                       text: secondaryButtonText!,
-                      onPressed: onSecondaryPressed ?? () => Navigator.of(context).pop(),
+                      onPressed:
+                          onSecondaryPressed ??
+                          () => Navigator.of(context).pop(),
                     ),
                   ),
                   const SizedBox(width: AppConstants.spacingMd),

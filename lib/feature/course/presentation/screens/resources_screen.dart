@@ -27,6 +27,7 @@ class _ResourcesView extends StatelessWidget {
     return BaseScaffoldWrapper(
       appBar: AppBar(title: const Text('Resources')),
       isScreenScrollable: true,
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<ResourcesCubit, ResourcesState>(
         builder: (context, state) {
           switch (state.status) {
@@ -39,7 +40,7 @@ class _ResourcesView extends StatelessWidget {
               );
             case ResourcesStatus.success:
               if (state.resources.isEmpty) {
-                return Center(
+                return ScrollableStateBody(
                   child: Text(
                     'No resources yet.',
                     style: context.textTheme.bodyMedium?.copyWith(
@@ -49,6 +50,7 @@ class _ResourcesView extends StatelessWidget {
                 );
               }
               return ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: state.resources.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) =>

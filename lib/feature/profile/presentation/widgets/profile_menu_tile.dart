@@ -72,10 +72,7 @@ class ProfileMenuTile extends StatelessWidget {
               ),
             ),
             if (showChevron)
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colors.onSurfaceVariant,
-              ),
+              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
           ],
         ),
       ),
@@ -85,7 +82,11 @@ class ProfileMenuTile extends StatelessWidget {
 
 /// A titled card grouping several [ProfileMenuTile]s with dividers between them.
 class ProfileMenuSection extends StatelessWidget {
-  const ProfileMenuSection({super.key, required this.title, required this.tiles});
+  const ProfileMenuSection({
+    super.key,
+    required this.title,
+    required this.tiles,
+  });
 
   final String title;
   final List<Widget> tiles;

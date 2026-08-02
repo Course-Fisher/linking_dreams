@@ -22,10 +22,8 @@ class ResourcesCubit extends AppCubit<ResourcesState> {
           status: ResourcesStatus.success,
           resources: resources,
         ),
-        failure: (failure) => ResourcesState(
-          status: ResourcesStatus.failure,
-          failure: failure,
-        ),
+        failure: (failure) =>
+            ResourcesState(status: ResourcesStatus.failure, failure: failure),
       ),
     );
   }

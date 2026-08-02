@@ -7,11 +7,7 @@ import '../../models/index.dart';
 /// The hero "pick up where you left off" card at the top of My Learning — a
 /// gradient panel over the course thumbnail with a resume CTA.
 class ContinueLearningCard extends StatelessWidget {
-  const ContinueLearningCard({
-    super.key,
-    required this.enrollment,
-    this.onTap,
-  });
+  const ContinueLearningCard({super.key, required this.enrollment, this.onTap});
 
   final EnrollmentModel enrollment;
   final VoidCallback? onTap;
@@ -94,7 +90,10 @@ class ContinueLearningCard extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: GradientProgressBar(value: progress, height: 7),
+                            child: GradientProgressBar(
+                              value: progress,
+                              height: 7,
+                            ),
                           ),
                           const SizedBox(width: AppConstants.spacingSm),
                           Text(

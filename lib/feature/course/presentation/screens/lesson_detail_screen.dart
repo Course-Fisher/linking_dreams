@@ -32,6 +32,7 @@ class _LessonDetailView extends StatelessWidget {
     return BaseScaffoldWrapper(
       appBar: AppBar(),
       isScreenScrollable: true,
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<LessonDetailCubit, LessonDetailState>(
         builder: (context, state) {
           switch (state.status) {
@@ -45,6 +46,7 @@ class _LessonDetailView extends StatelessWidget {
             case LessonDetailStatus.success:
               final lesson = state.lesson!;
               return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
                 children: [
                   Text(

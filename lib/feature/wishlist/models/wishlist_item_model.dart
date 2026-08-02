@@ -3,10 +3,7 @@ import '../../home/models/index.dart';
 /// A saved course from `GET /wishlists`. [id] is the wishlist *entry* id used
 /// for `DELETE /wishlists/:id`, distinct from the course id.
 class WishlistItemModel {
-  const WishlistItemModel({
-    required this.id,
-    required this.course,
-  });
+  const WishlistItemModel({required this.id, required this.course});
 
   final int id;
   final CourseModel course;

@@ -36,10 +36,8 @@ class ProfileCubit extends AppCubit<ProfileState> {
           // Preferences failing shouldn't fail the whole profile.
           preferences: preferencesResult.dataOrNull ?? const [],
         ),
-        failure: (failure) => state.copyWith(
-          status: ProfileStatus.failure,
-          failure: failure,
-        ),
+        failure: (failure) =>
+            state.copyWith(status: ProfileStatus.failure, failure: failure),
       ),
     );
   }

@@ -27,6 +27,9 @@ class _ReviewsView extends StatelessWidget {
     return BaseScaffoldWrapper(
       appBar: AppBar(title: const Text('Reviews')),
       isScreenScrollable: true,
+      // `retry()` re-fetches under the active star filter, so pulling to
+      // refresh a "4★ only" view doesn't quietly reset it to All.
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<ReviewsCubit, ReviewsState>(
         builder: (context, state) {
           return Column(
@@ -80,7 +83,7 @@ class _ReviewsBody extends StatelessWidget {
         return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
       case ReviewsStatus.success:
         if (state.reviews.isEmpty) {
-          return Center(
+          return ScrollableStateBody(
             child: Text(
               'No reviews yet.',
               style: context.textTheme.bodyMedium?.copyWith(
@@ -90,6 +93,7 @@ class _ReviewsBody extends StatelessWidget {
           );
         }
         return ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           itemCount: state.reviews.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) =>

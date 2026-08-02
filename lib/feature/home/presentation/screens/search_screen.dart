@@ -67,6 +67,9 @@ class _SearchViewState extends State<_SearchView> {
           ),
         ),
       ),
+      // Re-runs the current query rather than clearing it, so results can be
+      // refreshed without retyping.
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<SearchCubit, SearchState>(
         builder: (context, state) {
           switch (state.status) {
@@ -89,6 +92,7 @@ class _SearchViewState extends State<_SearchView> {
                 );
               }
               return ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: state.results.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
@@ -116,7 +120,7 @@ class _Message extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return ScrollableStateBody(
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingLg),
         child: Text(

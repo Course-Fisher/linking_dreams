@@ -20,9 +20,7 @@ class ResourceTile extends StatelessWidget {
       ),
       title: Text(resource.title),
       subtitle: locked ? const Text('Purchase the course to unlock') : null,
-      onTap: locked
-          ? null
-          : () => context.showSnackBar('Download coming soon'),
+      onTap: locked ? null : () => context.showSnackBar('Download coming soon'),
     );
   }
 }

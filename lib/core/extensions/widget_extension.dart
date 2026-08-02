@@ -6,30 +6,32 @@ extension WidgetX on Widget {
       Padding(padding: EdgeInsets.all(value), child: this);
 
   Widget paddingSymmetric({double h = 0, double v = 0}) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: h, vertical: v),
-        child: this,
-      );
+    padding: EdgeInsets.symmetric(horizontal: h, vertical: v),
+    child: this,
+  );
 
   Widget paddingOnly({
     double left = 0,
     double top = 0,
     double right = 0,
     double bottom = 0,
-  }) =>
-      Padding(
-        padding: EdgeInsets.only(
-          left: left,
-          top: top,
-          right: right,
-          bottom: bottom,
-        ),
-        child: this,
-      );
+  }) => Padding(
+    padding: EdgeInsets.only(
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+    ),
+    child: this,
+  );
 
   Widget get expanded => Expanded(child: this);
 
   Widget center() => Center(child: this);
 
-  Widget onTap(VoidCallback onTap) =>
-      GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: this);
+  Widget onTap(VoidCallback onTap) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: this,
+  );
 }

@@ -233,7 +233,8 @@ class _CareSheet extends StatelessWidget {
             // Bottom clearance: system safe-area + floating nav pill height so
             // the last tile never sits flush against the navigation bar.
             SizedBox(
-              height: bottomInset +
+              height:
+                  bottomInset +
                   MediaQuery.of(context).padding.bottom +
                   bottomNavBarPadding,
             ),

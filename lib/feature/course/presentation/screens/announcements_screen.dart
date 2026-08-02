@@ -27,16 +27,24 @@ class _AnnouncementsView extends StatelessWidget {
     return BaseScaffoldWrapper(
       appBar: AppBar(title: const Text('Announcements')),
       isScreenScrollable: true,
+      // `retry()` re-fetches with the course id the cubit already holds, which
+      // is exactly what a refresh needs.
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<AnnouncementsCubit, AnnouncementsState>(
         builder: (context, state) {
           switch (state.status) {
             case AnnouncementsStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case AnnouncementsStatus.failure:
-              return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
+              return AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              );
             case AnnouncementsStatus.success:
               if (state.announcements.isEmpty) {
-                return Center(
+                // Scrollable so the pull-to-refresh above still answers a drag
+                // on an empty board — the state a student most wants to retry.
+                return ScrollableStateBody(
                   child: Text(
                     'No announcements yet.',
                     style: context.textTheme.bodyMedium?.copyWith(
@@ -46,6 +54,7 @@ class _AnnouncementsView extends StatelessWidget {
                 );
               }
               return ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: state.announcements.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: AppConstants.spacingMd),

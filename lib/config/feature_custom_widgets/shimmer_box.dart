@@ -7,12 +7,7 @@ import '../../core/extensions/index.dart';
 /// highlight sweep across a rounded rectangle — drop several of these into the
 /// shape of the content that's loading for a premium "content coming" feel.
 class ShimmerBox extends StatefulWidget {
-  const ShimmerBox({
-    super.key,
-    this.width,
-    this.height,
-    this.borderRadius,
-  });
+  const ShimmerBox({super.key, this.width, this.height, this.borderRadius});
 
   final double? width;
   final double? height;

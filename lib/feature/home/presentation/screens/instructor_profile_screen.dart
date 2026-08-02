@@ -53,6 +53,7 @@ class _InstructorProfileView extends StatelessWidget {
         ],
       ),
       isScreenScrollable: true,
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<InstructorCubit, InstructorState>(
         builder: (context, state) {
           switch (state.status) {
@@ -94,6 +95,7 @@ class _ProfileContent extends StatelessWidget {
     ];
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingLg),
       children: [
         Row(

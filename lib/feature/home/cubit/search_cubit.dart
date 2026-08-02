@@ -43,7 +43,9 @@ class SearchCubit extends AppCubit<SearchState> {
     _debounce = Timer(_debounceDuration, () => _search(query.trim()));
   }
 
-  void retry() => _search(state.query.trim());
+  /// Re-runs the current query. Returns the in-flight future so a
+  /// [RefreshIndicator] can hold its spinner until the results land.
+  Future<void> retry() => _search(state.query.trim());
 
   Future<void> _search(String query) async {
     final result = await _service.searchCourses(

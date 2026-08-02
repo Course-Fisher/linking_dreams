@@ -58,15 +58,24 @@ class _ThreadDetailView extends StatelessWidget {
           if (state.status == ForumThreadStatus.loading) {
             return const Center(child: CircularProgressIndicator());
           }
+          final retry = context.read<ForumThreadCubit>().retry;
           if (state.status == ForumThreadStatus.failure) {
-            return AppErrorView(
-              failure: state.failure!,
-              onRetry: context.read<ForumThreadCubit>().retry,
+            return RefreshIndicator(
+              onRefresh: retry,
+              child: AppErrorView(failure: state.failure!, onRetry: retry),
             );
           }
           return Column(
             children: [
-              Expanded(child: _Content(state: state)),
+              // The indicator wraps the thread only, not the composer — a
+              // drag while typing a reply shouldn't reload the thread out
+              // from under the draft.
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: retry,
+                  child: _Content(state: state),
+                ),
+              ),
               const ForumReplyComposer(),
             ],
           );
@@ -97,6 +106,7 @@ class _Content extends StatelessWidget {
     );
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
       children: [
         _ThreadHeader(thread: thread, onVote: cubit.toggleThreadVote),

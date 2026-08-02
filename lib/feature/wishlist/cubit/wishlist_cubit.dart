@@ -38,14 +38,10 @@ class WishlistCubit extends AppCubit<WishlistState> {
     final result = await _service.fetchWishlist();
     safeEmit(
       result.when(
-        success: (items) => state.copyWith(
-          status: WishlistStatus.success,
-          items: items,
-        ),
-        failure: (failure) => state.copyWith(
-          status: WishlistStatus.failure,
-          failure: failure,
-        ),
+        success: (items) =>
+            state.copyWith(status: WishlistStatus.success, items: items),
+        failure: (failure) =>
+            state.copyWith(status: WishlistStatus.failure, failure: failure),
       ),
     );
   }

@@ -87,8 +87,7 @@ class ApiInterceptor extends Interceptor {
 
     // Only a token we actually sent can be rejected: an anonymous request that
     // 401s says nothing about the stored session.
-    final sentToken =
-        err.requestOptions.headers.containsKey('Authorization');
+    final sentToken = err.requestOptions.headers.containsKey('Authorization');
 
     // 401 only — deliberately *not* 403. A 401 means the token itself was
     // rejected ("we don't know who you are"), which is a dead session. A 403

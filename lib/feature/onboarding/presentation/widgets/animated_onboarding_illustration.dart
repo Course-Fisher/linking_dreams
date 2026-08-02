@@ -297,15 +297,18 @@ class _AnimatedOnboardingIllustrationState
     if (p.grow) {
       // Rise out of the baseline (chart bars springing up from zero height).
       final baseline = p.baselineY ?? _kCanvas.height;
-      final gy =
-          (popT * (1 + p.pulseAmp * math.sin(tau) * settle)).clamp(0.0, 1.4);
+      final gy = (popT * (1 + p.pulseAmp * math.sin(tau) * settle)).clamp(
+        0.0,
+        1.4,
+      );
       m
         ..translateByDouble(0.0, baseline, 0.0, 1.0)
         ..scaleByDouble(1.0, gy, 1.0, 1.0)
         ..translateByDouble(0.0, -baseline, 0.0, 1.0);
     } else {
       final sway = p.swayDeg * math.pi / 180 * wave * settle;
-      final scale = (p.pop ? 0.5 + 0.5 * popT : 1.0) *
+      final scale =
+          (p.pop ? 0.5 + 0.5 * popT : 1.0) *
           (1 + p.pulseAmp * math.sin(tau * 1.5) * settle);
       m
         ..translateByDouble(p.pivot.dx, p.pivot.dy, 0.0, 1.0)
@@ -340,7 +343,8 @@ const Size _kCanvas = Size(400, 340);
 
 /// Maps a 0..1 [v] onto the sub-window `[a, b]`, clamped — used to stagger each
 /// part's entrance within the shared reveal.
-double _seg(double v, double a, double b) => ((v - a) / (b - a)).clamp(0.0, 1.0);
+double _seg(double v, double a, double b) =>
+    ((v - a) / (b - a)).clamp(0.0, 1.0);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Per-scene component layers
@@ -415,7 +419,11 @@ class _SceneLayers {
 
   static const _dir = 'assets/onboarding';
 
-  static final List<_SceneLayers> _all = [_languages(), _mentors(), _progress()];
+  static final List<_SceneLayers> _all = [
+    _languages(),
+    _mentors(),
+    _progress(),
+  ];
 
   static _SceneLayers forIndex(int index) =>
       _all[index.clamp(0, _all.length - 1)];
@@ -714,14 +722,15 @@ class _AmbientBackdropPainter extends CustomPainter {
     final haloScale = 1 + 0.07 * math.sin(tau);
     final haloRadius = 150.0 * haloScale;
     final haloPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          fx.haloColor.withValues(alpha: 0.22 * reveal),
-          fx.haloColor.withValues(alpha: 0.0),
-        ],
-      ).createShader(
-        Rect.fromCircle(center: fx.haloCenter, radius: haloRadius),
-      );
+      ..shader =
+          RadialGradient(
+            colors: [
+              fx.haloColor.withValues(alpha: 0.22 * reveal),
+              fx.haloColor.withValues(alpha: 0.0),
+            ],
+          ).createShader(
+            Rect.fromCircle(center: fx.haloCenter, radius: haloRadius),
+          );
     canvas.drawCircle(fx.haloCenter, haloRadius, haloPaint);
 
     // ── Drifting bokeh particles.
@@ -813,7 +822,12 @@ class _AmbientForegroundPainter extends CustomPainter {
       final tw = 0.5 + 0.5 * math.sin(tau * 1.3 + s.phase * 2 * math.pi);
       final scale = 0.45 + 0.55 * tw;
       final alpha = (0.35 + 0.65 * tw) * reveal * fade;
-      _drawSparkle(canvas, s.pos, s.size * scale, s.color.withValues(alpha: alpha));
+      _drawSparkle(
+        canvas,
+        s.pos,
+        s.size * scale,
+        s.color.withValues(alpha: alpha),
+      );
     }
   }
 

@@ -4,9 +4,11 @@ import 'package:intl/intl.dart';
 extension StringExtension on String {
   String toTitleCase() {
     return split(' ')
-        .map((word) => word.isNotEmpty
-            ? word[0].toUpperCase() + word.substring(1).toLowerCase()
-            : '')
+        .map(
+          (word) => word.isNotEmpty
+              ? word[0].toUpperCase() + word.substring(1).toLowerCase()
+              : '',
+        )
         .join(' ');
   }
 
@@ -84,20 +86,23 @@ extension StringExtension on String {
     } catch (_) {}
 
     try {
-      final String cleanedDateString =
-          normalizedString.replaceAll(RegExp(r'\s*\([^)]+\)$'), '').trim();
+      final String cleanedDateString = normalizedString
+          .replaceAll(RegExp(r'\s*\([^)]+\)$'), '')
+          .trim();
       if (cleanedDateString.isEmpty) return null;
       if (cleanedDateString.contains('GMT')) {
-        return DateFormat("EEE MMM dd yyyy HH:mm:ss 'GMT'Z")
-            .parse(cleanedDateString);
+        return DateFormat(
+          "EEE MMM dd yyyy HH:mm:ss 'GMT'Z",
+        ).parse(cleanedDateString);
       } else {
         return DateFormat('EEE MMM dd yyyy HH:mm:ss').parse(cleanedDateString);
       }
     } catch (_) {}
 
     try {
-      final String strippedGmt =
-          normalizedString.replaceAll(RegExp(r'\s*GMT.*'), '').trim();
+      final String strippedGmt = normalizedString
+          .replaceAll(RegExp(r'\s*GMT.*'), '')
+          .trim();
       return DateFormat('EEE MMM dd yyyy HH:mm:ss').parse(strippedGmt);
     } catch (_) {}
 

@@ -20,8 +20,7 @@ class MyLearningState {
   /// Enrollments matching the active filter tab.
   List<EnrollmentModel> get visible => switch (filter) {
     LearningFilter.all => enrollments,
-    LearningFilter.inProgress =>
-      enrollments.where((e) => e.isActive).toList(),
+    LearningFilter.inProgress => enrollments.where((e) => e.isActive).toList(),
     LearningFilter.completed =>
       enrollments.where((e) => e.isCompleted).toList(),
   };

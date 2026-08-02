@@ -50,7 +50,10 @@ class SplashScreen extends StatelessWidget {
             SizedBox(
               height: 24.w,
               width: 24.w,
-              child: CircularProgressIndicator(strokeWidth: 2.4, color: colors.primary),
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: colors.primary,
+              ),
             ),
           ],
         ),

@@ -20,10 +20,8 @@ class MyLearningCubit extends AppCubit<MyLearningState> {
           status: MyLearningStatus.success,
           enrollments: enrollments,
         ),
-        failure: (failure) => state.copyWith(
-          status: MyLearningStatus.failure,
-          failure: failure,
-        ),
+        failure: (failure) =>
+            state.copyWith(status: MyLearningStatus.failure, failure: failure),
       ),
     );
   }

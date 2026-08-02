@@ -46,14 +46,10 @@ class SectionsCubit extends AppCubit<SectionsState> {
 
     safeEmit(
       result.when(
-        success: (sections) => state.copyWith(
-          status: SectionsStatus.success,
-          sections: sections,
-        ),
-        failure: (failure) => state.copyWith(
-          status: SectionsStatus.failure,
-          failure: failure,
-        ),
+        success: (sections) =>
+            state.copyWith(status: SectionsStatus.success, sections: sections),
+        failure: (failure) =>
+            state.copyWith(status: SectionsStatus.failure, failure: failure),
       ),
     );
   }

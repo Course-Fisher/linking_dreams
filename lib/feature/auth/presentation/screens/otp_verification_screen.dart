@@ -78,7 +78,8 @@ class _OtpViewState extends State<_OtpView> {
         final failure = state.failure;
         if (failure != null) {
           // Friendly copy for the documented OTP codes; fall back otherwise.
-          final message = otpRejectionMessage(failure) ?? failure.displayMessage;
+          final message =
+              otpRejectionMessage(failure) ?? failure.displayMessage;
           context.showSnackBar(message, isError: true);
           // A failed *verify* wipes the code for a clean retry; a failed *send*
           // leaves whatever the user has already typed untouched.

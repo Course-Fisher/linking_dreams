@@ -7,7 +7,9 @@ List<T> parseJsonList<T>(
 ) {
   final list = json is List
       ? json
-      : (json is Map<String, dynamic> ? json['data'] as List<dynamic>? : null) ??
+      : (json is Map<String, dynamic>
+                ? json['data'] as List<dynamic>?
+                : null) ??
             const [];
   return list.map((e) => fromJson(e as Map<String, dynamic>)).toList();
 }

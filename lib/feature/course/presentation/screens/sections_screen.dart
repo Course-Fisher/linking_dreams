@@ -44,6 +44,9 @@ class _SectionsViewState extends State<_SectionsView> {
     return BaseScaffoldWrapper(
       appBar: AppBar(title: const Text('Course content')),
       isScreenScrollable: true,
+      // Re-fetches with the active search term (`retry` reuses `state.query`),
+      // so a refresh never silently drops the user's filter.
+      onPullToRefresh: cubit.retry,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -73,7 +76,7 @@ class _SectionsViewState extends State<_SectionsView> {
                     );
                   case SectionsStatus.success:
                     if (state.sections.isEmpty) {
-                      return Center(
+                      return ScrollableStateBody(
                         child: Text(
                           'No sections found.',
                           style: context.textTheme.bodyMedium?.copyWith(
@@ -83,6 +86,7 @@ class _SectionsViewState extends State<_SectionsView> {
                       );
                     }
                     return ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       itemCount: state.sections.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
@@ -91,7 +95,8 @@ class _SectionsViewState extends State<_SectionsView> {
                           contentPadding: EdgeInsets.zero,
                           leading: CircleAvatar(
                             radius: 16,
-                            backgroundColor: context.colors.surfaceContainerHigh,
+                            backgroundColor:
+                                context.colors.surfaceContainerHigh,
                             child: Text('${index + 1}'),
                           ),
                           title: Text(section.title),

@@ -88,7 +88,10 @@ class _OtpInputFieldState extends State<OtpInputField>
       // field. Both share the same top-left origin, so the field's tap target
       // covers the whole row of boxes.
       child: Stack(
-        children: [_HiddenOtpField(state: this), IgnorePointer(child: _boxes())],
+        children: [
+          _HiddenOtpField(state: this),
+          IgnorePointer(child: _boxes()),
+        ],
       ),
     );
   }

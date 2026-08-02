@@ -3,11 +3,16 @@ import 'package:flutter/material.dart';
 import '../../core/constants/index.dart';
 import '../../core/error/index.dart';
 import '../../core/extensions/index.dart';
+import 'scrollable_state_body.dart';
 
 /// A reusable full-screen error state driven by a [Failure]. Shows the failure
 /// icon, title and message, and a Retry button when the failure is retryable
 /// (or whenever [onRetry] is supplied). Use this everywhere instead of building
 /// ad-hoc error columns so error states look and behave consistently.
+///
+/// Scrolls to fill its viewport (see [ScrollableStateBody]) so a screen's
+/// pull-to-refresh still answers a drag while the error is showing — which is
+/// precisely when a user reaches for it.
 class AppErrorView extends StatelessWidget {
   const AppErrorView({super.key, required this.failure, this.onRetry});
 
@@ -16,7 +21,7 @@ class AppErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return ScrollableStateBody(
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingLg),
         child: Column(
@@ -32,8 +37,9 @@ class AppErrorView extends StatelessWidget {
             const SizedBox(height: AppConstants.spacingSm),
             Text(
               failure.displayMessage,
-              style: context.textTheme.bodyMedium
-                  ?.copyWith(color: context.colors.onSurfaceVariant),
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             if (onRetry != null) ...[

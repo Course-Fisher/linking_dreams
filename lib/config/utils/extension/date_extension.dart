@@ -27,8 +27,7 @@ extension DateTimeExtensions on DateTime {
   String get mmmmyyyy => DateFormat('MMMM, yyyy').format(this);
 
   /// Apr 03, 2022, 12:00 AM
-  String get mmmddyyyyhhmma =>
-      DateFormat('MMM dd, yyyy, hh:mm a').format(this);
+  String get mmmddyyyyhhmma => DateFormat('MMM dd, yyyy, hh:mm a').format(this);
 
   /// April
   String get mmmm => DateFormat('MMMM').format(this);

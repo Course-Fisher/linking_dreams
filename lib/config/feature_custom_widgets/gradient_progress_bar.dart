@@ -5,11 +5,7 @@ import '../../core/extensions/index.dart';
 /// A rounded, gradient-filled progress bar (0–1). Used for course completion
 /// on My Learning cards.
 class GradientProgressBar extends StatelessWidget {
-  const GradientProgressBar({
-    super.key,
-    required this.value,
-    this.height = 6,
-  });
+  const GradientProgressBar({super.key, required this.value, this.height = 6});
 
   /// Completion fraction, clamped to 0–1.
   final double value;
@@ -35,7 +31,10 @@ class GradientProgressBar extends StatelessWidget {
                 width: constraints.maxWidth * clamped,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [colors.primary, colors.primary.withValues(alpha: 0.6)],
+                    colors: [
+                      colors.primary,
+                      colors.primary.withValues(alpha: 0.6),
+                    ],
                   ),
                 ),
               ),

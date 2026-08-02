@@ -72,7 +72,7 @@ class CustomButton extends StatelessWidget {
     );
 
     final style = _getButtonStyle(theme);
-    
+
     Widget button;
     switch (variant) {
       case CustomButtonVariant.filled:
@@ -99,17 +99,10 @@ class CustomButton extends StatelessWidget {
     }
 
     if (isFullWidth) {
-      return SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: button,
-      );
+      return SizedBox(width: double.infinity, height: 52, child: button);
     }
 
-    return SizedBox(
-      height: 52,
-      child: button,
-    );
+    return SizedBox(height: 52, child: button);
   }
 
   ButtonStyle _getButtonStyle(ThemeData theme) {
@@ -140,7 +133,9 @@ class CustomButton extends StatelessWidget {
         return baseStyle.copyWith(
           side: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
-              return BorderSide(color: theme.colorScheme.primary.withValues(alpha: 0.5));
+              return BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: 0.5),
+              );
             }
             return BorderSide(color: theme.colorScheme.primary);
           }),

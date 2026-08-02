@@ -22,10 +22,7 @@ class CourseServiceImpl implements CourseService {
   }
 
   @override
-  Future<Result<SectionModel>> fetchSectionDetail(
-    int courseId,
-    int sectionId,
-  ) {
+  Future<Result<SectionModel>> fetchSectionDetail(int courseId, int sectionId) {
     return _apiClient.get<SectionModel>(
       ApiEndpoints.courseSectionDetail(courseId, sectionId),
       parser: (json) => SectionModel.fromJson(json as Map<String, dynamic>),

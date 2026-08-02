@@ -60,6 +60,9 @@ class _CourseDetailView extends StatelessWidget {
             ),
             CourseDetailStatus.failure => _ShellScaffold(
               key: const ValueKey('failure'),
+              // AppErrorView scrolls to fill, so the pull works here too —
+              // a failed load is retryable by gesture, not just by button.
+              onRefresh: cubit.retry,
               child: AppErrorView(
                 failure: state.failure!,
                 onRetry: cubit.retry,
@@ -113,18 +116,26 @@ class _CourseDetailContent extends StatelessWidget {
           ),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: FadeSlideIn(child: _Hero(course: course)),
-          ),
-          SliverToBoxAdapter(
-            child: FadeSlideIn(
-              delay: const Duration(milliseconds: 70),
-              child: _Sheet(state: state),
+      // This screen builds its own Scaffold rather than BaseScaffoldWrapper
+      // (custom glass app bar + pinned CTA), so the refresh wrapper is wired
+      // by hand here. Refresh matters most on this screen: price, enrollment
+      // status and reviews all change server-side while it's open.
+      body: RefreshIndicator(
+        onRefresh: context.read<CourseDetailCubit>().retry,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: FadeSlideIn(child: _Hero(course: course)),
             ),
-          ),
-        ],
+            SliverToBoxAdapter(
+              child: FadeSlideIn(
+                delay: const Duration(milliseconds: 70),
+                child: _Sheet(state: state),
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: _BottomCta(state: state),
     );
@@ -2070,9 +2081,14 @@ class _BottomCta extends StatelessWidget {
 // ─── Loading / error shell ──────────────────────────────────────────────────
 
 class _ShellScaffold extends StatelessWidget {
-  const _ShellScaffold({super.key, required this.child});
+  const _ShellScaffold({super.key, required this.child, this.onRefresh});
 
   final Widget child;
+
+  /// Optional pull-to-refresh. Supplied for the failure state (where retrying
+  /// is the whole point) and omitted for the skeleton, which has nothing to
+  /// refresh and is about to be replaced by real content anyway.
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -2084,7 +2100,9 @@ class _ShellScaffold extends StatelessWidget {
           onPressed: () => context.pop(),
         ),
       ),
-      body: child,
+      body: onRefresh == null
+          ? child
+          : RefreshIndicator(onRefresh: onRefresh!, child: child),
     );
   }
 }

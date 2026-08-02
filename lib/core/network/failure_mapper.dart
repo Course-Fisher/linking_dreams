@@ -66,7 +66,11 @@ Failure _fromResponse(Response<dynamic>? response) {
         message: message,
       );
     default:
-      return Failure.server(statusCode: statusCode, message: message, code: code);
+      return Failure.server(
+        statusCode: statusCode,
+        message: message,
+        code: code,
+      );
   }
 }
 

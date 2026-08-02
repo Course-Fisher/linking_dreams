@@ -86,9 +86,12 @@ class _ForumView extends StatelessWidget {
               builder: (context, state) {
                 return switch (state.status) {
                   ForumListStatus.loading => const _ForumSkeleton(),
-                  ForumListStatus.failure => AppErrorView(
-                    failure: state.failure!,
-                    onRetry: context.read<ForumListCubit>().retry,
+                  ForumListStatus.failure => RefreshIndicator(
+                    onRefresh: context.read<ForumListCubit>().refresh,
+                    child: AppErrorView(
+                      failure: state.failure!,
+                      onRetry: context.read<ForumListCubit>().retry,
+                    ),
                   ),
                   ForumListStatus.success => _ThreadList(state: state),
                 };
@@ -132,6 +135,7 @@ class _ThreadList extends StatelessWidget {
       return RefreshIndicator(
         onRefresh: cubit.refresh,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
             SizedBox(height: MediaQuery.of(context).size.height * 0.12),
             PremiumEmptyView(
@@ -160,6 +164,7 @@ class _ThreadList extends StatelessWidget {
               return false;
             },
             child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 96),
               itemCount: state.threads.length + (state.hasMore ? 1 : 0),
               itemBuilder: (context, index) {

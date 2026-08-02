@@ -48,39 +48,36 @@ sealed class Failure with _$Failure {
 
   /// A human-readable message safe to surface in the UI.
   String get displayMessage => switch (this) {
-        NetworkFailure(:final message) =>
-          message ?? 'No internet connection. Please check your network.',
-        TimeoutFailure(:final message) =>
-          message ?? 'The request timed out. Please try again.',
-        ServerFailure(:final message) => message,
-        ValidationFailure(:final message) =>
-          message ?? 'Please correct the highlighted fields.',
-        UnauthorizedFailure(:final message) =>
-          message ?? 'Your session has expired. Please sign in again.',
-        NotFoundFailure(:final message) =>
-          message ?? 'We couldn\'t find what you were looking for.',
-        CancelledFailure(:final message) => message ?? 'Request cancelled.',
-        CacheFailure(:final message) =>
-          message ?? 'Couldn\'t read locally stored data.',
-        UnknownFailure(:final message) =>
-          message ?? 'Something went wrong. Please try again.',
-      };
+    NetworkFailure(:final message) =>
+      message ?? 'No internet connection. Please check your network.',
+    TimeoutFailure(:final message) =>
+      message ?? 'The request timed out. Please try again.',
+    ServerFailure(:final message) => message,
+    ValidationFailure(:final message) =>
+      message ?? 'Please correct the highlighted fields.',
+    UnauthorizedFailure(:final message) =>
+      message ?? 'Your session has expired. Please sign in again.',
+    NotFoundFailure(:final message) =>
+      message ?? 'We couldn\'t find what you were looking for.',
+    CancelledFailure(:final message) => message ?? 'Request cancelled.',
+    CacheFailure(:final message) =>
+      message ?? 'Couldn\'t read locally stored data.',
+    UnknownFailure(:final message) =>
+      message ?? 'Something went wrong. Please try again.',
+  };
 
   /// The first validation error for [field], or null. Handy for form fields:
   /// `decoration: InputDecoration(errorText: failure?.errorFor('email'))`.
   String? errorFor(String field) => switch (this) {
-        ValidationFailure(:final errors) =>
-          (errors[field]?.isNotEmpty ?? false) ? errors[field]!.first : null,
-        _ => null,
-      };
+    ValidationFailure(:final errors) =>
+      (errors[field]?.isNotEmpty ?? false) ? errors[field]!.first : null,
+    _ => null,
+  };
 
   /// Whether retrying the same action might succeed (network/timeout/server).
   bool get isRetryable => switch (this) {
-        NetworkFailure() ||
-        TimeoutFailure() ||
-        UnknownFailure() =>
-          true,
-        ServerFailure(:final statusCode) => statusCode >= 500,
-        _ => false,
-      };
+    NetworkFailure() || TimeoutFailure() || UnknownFailure() => true,
+    ServerFailure(:final statusCode) => statusCode >= 500,
+    _ => false,
+  };
 }

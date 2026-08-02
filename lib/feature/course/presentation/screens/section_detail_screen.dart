@@ -19,8 +19,7 @@ class SectionDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<SectionDetailCubit>(
-      create: (_) =>
-          locator<SectionDetailCubit>()..load(courseId, sectionId),
+      create: (_) => locator<SectionDetailCubit>()..load(courseId, sectionId),
       child: _SectionDetailView(sectionId: sectionId),
     );
   }
@@ -37,16 +36,21 @@ class _SectionDetailView extends StatelessWidget {
     return BaseScaffoldWrapper(
       appBar: AppBar(),
       isScreenScrollable: true,
+      onPullToRefresh: cubit.retry,
       body: BlocBuilder<SectionDetailCubit, SectionDetailState>(
         builder: (context, state) {
           switch (state.status) {
             case SectionDetailStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case SectionDetailStatus.failure:
-              return AppErrorView(failure: state.failure!, onRetry: cubit.retry);
+              return AppErrorView(
+                failure: state.failure!,
+                onRetry: cubit.retry,
+              );
             case SectionDetailStatus.success:
               final section = state.section!;
               return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
                 children: [
                   Text(

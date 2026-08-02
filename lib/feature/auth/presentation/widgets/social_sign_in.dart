@@ -42,7 +42,7 @@ class SocialSignInRow extends StatelessWidget {
   });
 
   final ValueChanged<SocialProvider> onSelected;
- final SocialProvider? loadingProvider;
+  final SocialProvider? loadingProvider;
 
   /// Providers to show. Defaults to a platform-aware set: Google everywhere,
   /// Apple only on Apple platforms (iOS/macOS), where its guidelines require it.

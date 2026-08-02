@@ -49,6 +49,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               .toList();
 
     return ListView(
+      // Keep the drag available even when the dashboard is short enough not to
+      // overflow (a sparse catalogue, a failed section), or the screen's
+      // pull-to-refresh silently stops responding.
+      physics: const AlwaysScrollableScrollPhysics(),
       // Content flows behind the floating nav pill; the MediaQuery bottom
       // padding (= pill height + safe area) lets the last item scroll clear.
       padding: EdgeInsets.only(

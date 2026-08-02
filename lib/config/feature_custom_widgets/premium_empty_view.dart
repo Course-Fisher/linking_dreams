@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/index.dart';
 import '../../core/extensions/index.dart';
+import 'scrollable_state_body.dart';
 
 /// A polished empty-state: a tinted icon medallion, a headline, a supporting
 /// line and an optional call-to-action button. Use instead of bare "Nothing
@@ -25,7 +26,7 @@ class PremiumEmptyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Center(
+    return ScrollableStateBody(
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingXl),
         child: Column(
@@ -67,10 +68,7 @@ class PremiumEmptyView extends StatelessWidget {
             ],
             if (onAction != null && actionLabel != null) ...[
               const SizedBox(height: AppConstants.spacingLg),
-              FilledButton(
-                onPressed: onAction,
-                child: Text(actionLabel!),
-              ),
+              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],
         ),

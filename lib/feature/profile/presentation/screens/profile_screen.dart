@@ -88,6 +88,7 @@ class _ProfileView extends StatelessWidget {
       onPullToRefresh: cubit.load,
       extendBehindNavBar: true,
       body: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(
           top: AppConstants.spacingMd,
           bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,

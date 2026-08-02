@@ -48,8 +48,6 @@ class AuthServiceImpl implements AuthService {
     }
   }
 
-
-
   /// Shared sign-in/up path: POST credentials, parse the session, and persist
   /// the body token as a belt-and-braces backup to the interceptor's header
   /// capture (some flows only return it in one place).
@@ -125,10 +123,7 @@ class AuthServiceImpl implements AuthService {
   Future<Result<void>> signOut() async {
     // Best-effort server revoke; all local storage is wiped regardless so the
     // user is fully signed out even if the network call fails.
-    final result = await _api.post<void>(
-      ApiEndpoints.signOut,
-      parser: (_) {},
-    );
+    final result = await _api.post<void>(ApiEndpoints.signOut, parser: (_) {});
     // Drop the native Google session too, or the next tap silently re-uses the
     // same account instead of showing the picker.
     await _google.signOut();

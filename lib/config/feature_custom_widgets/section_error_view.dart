@@ -7,7 +7,11 @@ import '../../core/index.dart';
 /// without taking over the whole page, so the rest of the screen keeps
 /// working when only one request failed.
 class SectionErrorView extends StatelessWidget {
-  const SectionErrorView({super.key, required this.failure, required this.onRetry});
+  const SectionErrorView({
+    super.key,
+    required this.failure,
+    required this.onRetry,
+  });
 
   final Failure failure;
   final VoidCallback onRetry;

@@ -41,10 +41,7 @@ class AnimatedContentSwitcher extends StatelessWidget {
       layoutBuilder: (currentChild, previousChildren) => Stack(
         alignment: Alignment.topCenter,
         fit: expand ? StackFit.expand : StackFit.loose,
-        children: [
-          ...previousChildren,
-          ?currentChild,
-        ],
+        children: [...previousChildren, ?currentChild],
       ),
       child: child,
     );

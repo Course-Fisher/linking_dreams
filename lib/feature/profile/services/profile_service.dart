@@ -6,7 +6,10 @@ abstract interface class ProfileService {
   Future<Result<StudentModel>> fetchProfile();
 
   /// `PATCH /students/me` — update phone number and/or bio.
-  Future<Result<StudentModel>> updateProfile({String? phoneNumber, String? bio});
+  Future<Result<StudentModel>> updateProfile({
+    String? phoneNumber,
+    String? bio,
+  });
 
   /// `GET /students/me/preferences` — preferred category ids.
   Future<Result<List<int>>> fetchPreferences();

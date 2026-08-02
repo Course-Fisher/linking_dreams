@@ -5,9 +5,7 @@ extension StringX on String {
 
   String get titleCase => split(' ').map((w) => w.capitalized).join(' ');
 
-  bool get isValidEmail => RegExp(
-        r'^[\w.+-]+@[\w-]+\.[\w.-]+$',
-      ).hasMatch(this);
+  bool get isValidEmail => RegExp(r'^[\w.+-]+@[\w-]+\.[\w.-]+$').hasMatch(this);
 
   /// Null/empty-safe truncation with an ellipsis.
   String truncate(int max) =>

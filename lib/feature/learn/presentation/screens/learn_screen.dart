@@ -80,10 +80,18 @@ class _LearnView extends StatelessWidget {
                 LearnStatus.loading => const LearnSkeleton(
                   key: ValueKey('loading'),
                 ),
-                LearnStatus.failure => AppErrorView(
+                // Refresh is offered on the failure state only. The success
+                // state is a video player above a TabBarView, and a
+                // screen-wide vertical drag there would compete with both the
+                // player and the tabs' own scrollables — the "Course content"
+                // sheet is the way back to a fresh module list.
+                LearnStatus.failure => RefreshIndicator(
                   key: const ValueKey('failure'),
-                  failure: state.failure!,
-                  onRetry: cubit.retry,
+                  onRefresh: cubit.retry,
+                  child: AppErrorView(
+                    failure: state.failure!,
+                    onRetry: cubit.retry,
+                  ),
                 ),
                 LearnStatus.success => _LearnContent(
                   key: const ValueKey('success'),

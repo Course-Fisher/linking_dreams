@@ -22,10 +22,8 @@ class PreferencesCubit extends AppCubit<PreferencesState> {
           categories: categories,
           selected: initialSelection.toSet(),
         ),
-        failure: (failure) => state.copyWith(
-          status: PreferencesStatus.failure,
-          failure: failure,
-        ),
+        failure: (failure) =>
+            state.copyWith(status: PreferencesStatus.failure, failure: failure),
       ),
     );
   }

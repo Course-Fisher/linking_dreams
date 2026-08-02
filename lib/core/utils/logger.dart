@@ -25,9 +25,11 @@ abstract final class AppLogger {
     debugPrint('[$name] $message');
   }
 
-  static void d(Object? message, {String name = 'DEBUG'}) => _emit(message, name);
+  static void d(Object? message, {String name = 'DEBUG'}) =>
+      _emit(message, name);
 
-  static void i(Object? message, {String name = 'INFO'}) => _emit(message, name);
+  static void i(Object? message, {String name = 'INFO'}) =>
+      _emit(message, name);
 
   static void e(
     Object? message, {

@@ -22,7 +22,9 @@ class ReviewTile extends StatelessWidget {
                 children: List.generate(
                   5,
                   (index) => Icon(
-                    index < review.rating ? Icons.star_rounded : Icons.star_border_rounded,
+                    index < review.rating
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
                     size: 16,
                     color: Colors.amber.shade700,
                   ),
