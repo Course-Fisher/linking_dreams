@@ -15,7 +15,7 @@ class ContinueLearningCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final course = enrollment.course;
-    final progress = enrollment.progress ?? 0;
+    final progress = enrollment.progressFraction;
     final percent = (progress * 100).round();
 
     return InkWell(

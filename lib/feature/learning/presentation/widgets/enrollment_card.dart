@@ -17,7 +17,7 @@ class EnrollmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final course = enrollment.course;
-    final progress = enrollment.progress ?? 0;
+    final progress = enrollment.progressFraction;
     final percent = (progress * 100).round();
 
     return InkWell(

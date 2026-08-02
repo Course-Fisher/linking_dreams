@@ -171,6 +171,8 @@ class _FakeHomeService implements HomeService {
 }
 
 class _FakeLearningService implements LearningService {
+  /// Mirrors the current `GET /enrollments/history`: `progress` is an object of
+  /// module counts, and the embedded course is a trimmed summary.
   @override
   Future<Result<List<EnrollmentModel>>> fetchMyLearning({
     int page = 1,
@@ -178,17 +180,34 @@ class _FakeLearningService implements LearningService {
   }) async => Result.success([
     EnrollmentModel.fromJson({
       'id': 1,
-      'accessType': 'full',
       'status': 'active',
-      'progress': 0.45,
+      'accessType': 'full',
+      'pricePaid': '249.99',
+      'enrolledAt': '2026-08-02T14:24:55.527Z',
+      'completedAt': null,
+      'courseId': 1,
       'course': _courseJson(1, 'Flutter From Scratch'),
+      'progress': {
+        'totalModules': 11,
+        'completedModules': 5,
+        'progressPercent': 45,
+        'unlockedModules': 11,
+        'hasLockedModules': false,
+      },
     }),
     EnrollmentModel.fromJson({
       'id': 2,
-      'accessType': 'free',
       'status': 'completed',
-      'progress': 1.0,
+      'accessType': 'free',
+      'courseId': 2,
       'course': _courseJson(2, 'Advanced Dart'),
+      'progress': {
+        'totalModules': 8,
+        'completedModules': 8,
+        'progressPercent': 100,
+        'unlockedModules': 8,
+        'hasLockedModules': false,
+      },
     }),
   ]);
 }
@@ -1628,6 +1647,119 @@ void main() {
     );
     // Falls back to "tour not seen": re-showing onboarding beats not launching.
     expect(gate.completed, isFalse);
+  });
+
+  // ── Enrollment history payload ──────────────────────────────────────────
+  group('EnrollmentModel.fromJson', () {
+    // The exact body `GET /enrollments/history` returns today.
+    final historyItem = <String, dynamic>{
+      'id': 51,
+      'status': 'active',
+      'accessType': 'full',
+      'pricePaid': '249.99',
+      'enrolledAt': '2026-08-02T14:24:55.527Z',
+      'completedAt': null,
+      'courseId': 19,
+      'course': {
+        'id': 19,
+        'title': 'The Complete Full-Stack Web Development Bootcamp',
+        'slug': 'complete-full-stack-web-development-bootcamp',
+        'thumbnail': 'https://example.com/thumb.jpg',
+        'teacher': {'id': 'jR4JL9s0', 'name': 'Nabin Dhami '},
+      },
+      'progress': {
+        'totalModules': 11,
+        'completedModules': 0,
+        'progressPercent': 0,
+        'unlockedModules': 11,
+        'hasLockedModules': false,
+      },
+    };
+
+    test('parses the object-shaped progress and new date keys', () {
+      final e = EnrollmentModel.fromJson(historyItem);
+
+      expect(e.id, 51);
+      expect(e.courseId, 19);
+      expect(e.pricePaid, '249.99');
+      expect(e.status, EnrollmentStatus.active);
+      expect(e.accessType, AccessType.full);
+      // `enrolledAt` replaced `createdAt` — the old parser read the wrong key
+      // and silently produced null here.
+      expect(e.enrolledAt, DateTime.parse('2026-08-02T14:24:55.527Z'));
+      expect(e.completedAt, isNull);
+
+      expect(e.progress!.totalModules, 11);
+      expect(e.progress!.completedModules, 0);
+      expect(e.progress!.unlockedModules, 11);
+      expect(e.progress!.hasLockedModules, isFalse);
+      expect(e.progressFraction, 0);
+      expect(e.isActive, isTrue);
+      expect(e.isCompleted, isFalse);
+    });
+
+    test('keeps the trimmed course summary', () {
+      final course = EnrollmentModel.fromJson(historyItem).course!;
+      expect(course.id, 19);
+      expect(course.title, startsWith('The Complete Full-Stack'));
+      // The API sends a trailing space; TeacherModel trims it.
+      expect(course.teacher?.name, 'Nabin Dhami');
+      // Fields the summary omits fall back rather than throwing.
+      expect(course.description, isEmpty);
+      expect(course.avgRating, isNull);
+    });
+
+    test('progressPercent drives the 0–1 fraction the bars use', () {
+      final e = EnrollmentModel.fromJson({
+        ...historyItem,
+        'progress': {...historyItem['progress']! as Map, 'progressPercent': 45},
+      });
+      expect(e.progressFraction, closeTo(0.45, 1e-9));
+    });
+
+    test('completed enrollments read as completed', () {
+      final e = EnrollmentModel.fromJson({
+        ...historyItem,
+        'status': 'completed',
+        'completedAt': '2026-08-03T10:00:00.000Z',
+        'progress': {
+          ...historyItem['progress']! as Map,
+          'completedModules': 11,
+          'progressPercent': 100,
+        },
+      });
+      expect(e.isCompleted, isTrue);
+      expect(e.isActive, isFalse);
+      expect(e.progressFraction, 1.0);
+      expect(e.completedAt, isNotNull);
+    });
+
+    // `GET /enrollments/:id` may still send a bare number.
+    test('still accepts a scalar progress', () {
+      expect(
+        EnrollmentModel.fromJson({
+          ...historyItem,
+          'progress': 0.6,
+        }).progressFraction,
+        closeTo(0.6, 1e-9),
+      );
+      expect(
+        EnrollmentModel.fromJson({
+          ...historyItem,
+          'progress': 60,
+        }).progressFraction,
+        closeTo(0.6, 1e-9),
+      );
+    });
+
+    test('survives a missing progress object and course', () {
+      final e = EnrollmentModel.fromJson({'id': 7, 'courseId': 3});
+      expect(e.progress, isNull);
+      expect(e.progressFraction, 0);
+      expect(e.course, isNull);
+      expect(e.courseId, 3);
+      expect(e.status, EnrollmentStatus.unknown);
+    });
   });
 
   // ── Empty/error states stay pullable ────────────────────────────────────

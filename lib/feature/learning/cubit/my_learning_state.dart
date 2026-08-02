@@ -32,7 +32,7 @@ class MyLearningState {
   /// progress (so "Continue learning" points somewhere meaningful).
   EnrollmentModel? get continueLearning {
     final active = enrollments.where((e) => e.isActive).toList()
-      ..sort((a, b) => (b.progress ?? 0).compareTo(a.progress ?? 0));
+      ..sort((a, b) => b.progressFraction.compareTo(a.progressFraction));
     return active.isEmpty ? null : active.first;
   }
 
