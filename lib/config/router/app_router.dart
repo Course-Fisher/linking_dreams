@@ -349,7 +349,18 @@ abstract final class AppRouter {
       return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
     }
 
-    final token = await locator<AuthService>().readToken();
+    // This is the only `await` on the path off the splash screen. If it ever
+    // threw, the redirect future would complete with an error and the router
+    // would sit on splash with nothing rendered to explain it — so treat any
+    // failure as "no token" and let the user sign in again. (The storage layer
+    // also caps this read with its own timeout.)
+    String? token;
+    try {
+      token = await locator<AuthService>().readToken();
+    } catch (e) {
+      AppLogger.e('Redirect token read FAILED: $e', name: 'AUTH');
+      token = null;
+    }
     final hasToken = token != null && token.isNotEmpty;
 
     if (hasToken) {
@@ -366,14 +377,9 @@ abstract final class AppRouter {
       return onOnboarding ? null : AppRoutes.onboardingPath;
     }
     if (!hasToken) {
-      if (onOnboarding) {
-        Future.delayed(Duration(seconds: 1));
-        return AppRoutes.loginPath;
-      }
-      if (onAuthFlow) {
-        Future.delayed(Duration(seconds: 1));
-        return AppRoutes.loginPath;
-      }
+      // (These used to build an unawaited `Future.delayed` and drop it on the
+      // floor — a no-op that read like an intentional pause. Removed.)
+      if (onOnboarding || onAuthFlow) return AppRoutes.loginPath;
     }
     return null;
   }

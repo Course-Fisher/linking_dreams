@@ -50,22 +50,29 @@ class SecureOnboardingStore implements OnboardingStore {
 
   static const String _completedKey = 'onboarding_completed';
 
+  /// Upper bound on the platform read. `OnboardingGate.load()` awaits this to
+  /// unblock the splash screen, and the Android Keystore/EncryptedSharedPrefs
+  /// channel can *block* (not throw) when its keyset is unreadable — a
+  /// try/catch can't rescue that, only a deadline can.
+  static const Duration _readTimeout = Duration(seconds: 3);
+
   final FlutterSecureStorage _storage;
   bool? _cached;
 
   @override
   Future<bool> hasCompleted() async {
     if (_cached != null) return _cached!;
-    // A storage read failure (e.g. an undecryptable Keystore entry) must not
-    // propagate: `OnboardingGate.load()` awaits this to unblock the splash
-    // screen, so an uncaught error here leaves the router stuck on splash
-    // forever. Default to "not completed" — worst case a returning user sees
-    // the tour again, instead of the app never launching.
+    // Neither a failure nor a hang may propagate: an uncaught error — or a read
+    // that never returns — leaves the router stuck on splash forever. Default
+    // to "not completed" on either; worst case a returning user sees the tour
+    // again, instead of the app never launching.
     try {
-      _cached = (await _storage.read(key: _completedKey)) == 'true';
+      _cached =
+          (await _storage.read(key: _completedKey).timeout(_readTimeout)) ==
+          'true';
     } catch (e) {
       AppLogger.e(
-        'Onboarding flag read FAILED (storage error): $e',
+        'Onboarding flag read FAILED (storage error/timeout): $e',
         name: 'ONBOARDING',
       );
       _cached = false;

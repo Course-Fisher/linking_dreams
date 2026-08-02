@@ -25,15 +25,23 @@ class OnboardingGate extends ChangeNotifier {
   /// Whether the user has finished (or skipped) the onboarding tour.
   bool get completed => _completed;
 
+  /// Hard deadline on the whole load. Deliberately longer than the store's own
+  /// read timeout so this only fires if the store itself misbehaves.
+  static const Duration _loadTimeout = Duration(seconds: 5);
+
   /// Read the persisted flag once at startup.
   ///
   /// The router holds on the splash screen until [loaded] flips true, so this
-  /// must never leave it false: even if [OnboardingStore.hasCompleted] throws
-  /// (defense in depth — it's expected to swallow its own storage errors),
-  /// fall back to "not completed" rather than stranding the app on splash.
+  /// must never leave it false. Two things could strand it, and both are
+  /// handled here (defense in depth — the store is expected to swallow its own
+  /// storage errors and enforce its own deadline):
+  ///  - [OnboardingStore.hasCompleted] *throws* → fall back to "not completed";
+  ///  - it never *returns* (a wedged platform channel is a real failure mode on
+  ///    Android's Keystore) → the timeout resolves it the same way.
+  /// Either way the app launches; the worst case is re-showing the tour.
   Future<void> load() async {
     try {
-      _completed = await _store.hasCompleted();
+      _completed = await _store.hasCompleted().timeout(_loadTimeout);
     } catch (e) {
       AppLogger.e('OnboardingGate.load FAILED: $e', name: 'ONBOARDING');
       _completed = false;

@@ -58,8 +58,12 @@ class AppConfig {
   static void init() {
     _instance = const AppConfig._(
       baseUrl: 'https://linking-dreams-backend.onrender.com',
-      connectTimeout: Duration(seconds: 60),
-      receiveTimeout: Duration(seconds: 60),
+      // Minutes, not the usual 30s: the backend runs on a Render instance
+      // that sleeps when idle, and a cold start can take well over a minute
+      // before it answers the first request. A shorter deadline just turns
+      // every first-launch-of-the-day into a wall of timeout errors.
+      connectTimeout: Duration(minutes: 3),
+      receiveTimeout: Duration(minutes: 3),
       enableLogging: kDebugMode,
       // The `coursefisher` web client, whose redirect URIs point at `baseUrl` —
       // i.e. the client the backend's Better Auth Google provider is configured

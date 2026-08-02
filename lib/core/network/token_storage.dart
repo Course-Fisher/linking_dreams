@@ -41,6 +41,13 @@ class SecureTokenStorage implements TokenStorage {
 
   static const String _tokenKey = 'session_token';
 
+  /// Upper bound on the platform read. The router's redirect awaits this on
+  /// every navigation *including the first one off the splash screen*, so a
+  /// wedged Keystore channel here would hang the launch outright. A missed
+  /// deadline reads as "no token" (the user signs in again) — recoverable, in a
+  /// way that never leaving splash is not.
+  static const Duration _readTimeout = Duration(seconds: 3);
+
   final FlutterSecureStorage _storage;
   String? _cached;
   bool _loaded = false;
@@ -49,11 +56,14 @@ class SecureTokenStorage implements TokenStorage {
   Future<String?> read() async {
     if (_loaded) return _cached;
     try {
-      _cached = await _storage.read(key: _tokenKey);
+      _cached = await _storage.read(key: _tokenKey).timeout(_readTimeout);
       if (_cached != null && _cached!.isEmpty) _cached = null;
       _loaded = true;
     } catch (e) {
-      AppLogger.e('Token read FAILED (storage error): $e', name: 'AUTH');
+      AppLogger.e(
+        'Token read FAILED (storage error/timeout): $e',
+        name: 'AUTH',
+      );
       return null;
     }
     return _cached;

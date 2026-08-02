@@ -8,6 +8,8 @@
 // The screens rely on BaseScaffoldWrapper, which needs both a ScreenUtilInit
 // ancestor (for `.w`/`.sp`) and a GoRouter (for `context.canPop()`), so the
 // host wires up a minimal version of each.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -22,6 +24,7 @@ import 'package:course_fisher/feature/forum/index.dart';
 import 'package:course_fisher/feature/home/index.dart';
 import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
+import 'package:course_fisher/feature/onboarding/index.dart';
 import 'package:course_fisher/feature/profile/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
 
@@ -723,6 +726,17 @@ void _signIn() => locator<AuthCubit>().onAuthenticated(
 /// Drop to a guest session — "not authenticated", without hitting the network
 /// that a real signOut() would.
 void _asGuest() => locator<AuthCubit>().continueAsGuest();
+
+/// A store whose read never completes — stands in for a wedged Android
+/// Keystore/EncryptedSharedPreferences channel, which *blocks* rather than
+/// throwing (so a try/catch around it is no defence at all).
+class _HangingOnboardingStore implements OnboardingStore {
+  @override
+  Future<bool> hasCompleted() => Completer<bool>().future;
+
+  @override
+  Future<void> markCompleted() async {}
+}
 
 void main() {
   setUpAll(() async {
@@ -1548,5 +1562,29 @@ void main() {
     expect(cubit.state.posts.any((p) => p.id == 50), isTrue);
 
     await cubit.close();
+  });
+
+  // ── Splash gate ─────────────────────────────────────────────────────────
+  // Regression: the router parks on the splash screen until OnboardingGate
+  // reports `loaded`, so the gate must resolve itself even when the store
+  // never answers. A hang (not a throw) is the failure mode that stranded the
+  // app before — so pump well past the deadline and assert it recovered.
+  testWidgets('OnboardingGate unblocks the splash when storage hangs', (
+    tester,
+  ) async {
+    final gate = OnboardingGate(_HangingOnboardingStore());
+    expect(gate.loaded, isFalse);
+
+    final loading = gate.load();
+    await tester.pump(const Duration(seconds: 30));
+    await loading;
+
+    expect(
+      gate.loaded,
+      isTrue,
+      reason: 'gate never loaded — the router would sit on splash forever',
+    );
+    // Falls back to "tour not seen": re-showing onboarding beats not launching.
+    expect(gate.completed, isFalse);
   });
 }
