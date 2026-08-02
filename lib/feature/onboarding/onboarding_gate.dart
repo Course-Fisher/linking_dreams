@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/utils/logger.dart';
 import 'data/onboarding_store.dart';
 
 /// The single source of truth for *whether onboarding is done*.
@@ -25,8 +26,18 @@ class OnboardingGate extends ChangeNotifier {
   bool get completed => _completed;
 
   /// Read the persisted flag once at startup.
+  ///
+  /// The router holds on the splash screen until [loaded] flips true, so this
+  /// must never leave it false: even if [OnboardingStore.hasCompleted] throws
+  /// (defense in depth — it's expected to swallow its own storage errors),
+  /// fall back to "not completed" rather than stranding the app on splash.
   Future<void> load() async {
-    _completed = await _store.hasCompleted();
+    try {
+      _completed = await _store.hasCompleted();
+    } catch (e) {
+      AppLogger.e('OnboardingGate.load FAILED: $e', name: 'ONBOARDING');
+      _completed = false;
+    }
     _loaded = true;
     notifyListeners();
   }

@@ -1,5 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../core/utils/logger.dart';
+
 /// Persists whether the user has already been through the onboarding tour, so
 /// the beautiful welcome flow is shown once (on first launch) and never again.
 ///
@@ -54,7 +56,20 @@ class SecureOnboardingStore implements OnboardingStore {
   @override
   Future<bool> hasCompleted() async {
     if (_cached != null) return _cached!;
-    _cached = (await _storage.read(key: _completedKey)) == 'true';
+    // A storage read failure (e.g. an undecryptable Keystore entry) must not
+    // propagate: `OnboardingGate.load()` awaits this to unblock the splash
+    // screen, so an uncaught error here leaves the router stuck on splash
+    // forever. Default to "not completed" — worst case a returning user sees
+    // the tour again, instead of the app never launching.
+    try {
+      _cached = (await _storage.read(key: _completedKey)) == 'true';
+    } catch (e) {
+      AppLogger.e(
+        'Onboarding flag read FAILED (storage error): $e',
+        name: 'ONBOARDING',
+      );
+      _cached = false;
+    }
     return _cached!;
   }
 
