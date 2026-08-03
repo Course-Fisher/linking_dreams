@@ -28,18 +28,23 @@ class AuthServiceImpl implements AuthService {
   Future<Result<AuthSession>> signInWithGoogle() async {
     try {
       // Step 1 — the native picker mints an ID token for the backend's audience.
-      final idToken = await _google.signIn();
-      if (idToken == null) {
+      final credentials = await _google.signIn();
+      if (credentials == null) {
         return const Result.failure(
           CancelledFailure('Google sign-in was cancelled.'),
         );
       }
 
       // Step 2 — exchange it for a real session. `SocialSignInRequest` nests the
-      // token the way Better Auth wants: `idToken: { token: ... }`.
+      // credentials the way Better Auth wants:
+      // `idToken: { token, accessToken? }`.
       return _authenticate(
         ApiEndpoints.signInSocial,
-        SocialSignInRequest(provider: 'google', idToken: idToken).toJson(),
+        SocialSignInRequest(
+          provider: 'google',
+          idToken: credentials.idToken,
+          accessToken: credentials.accessToken,
+        ).toJson(),
       );
     } catch (e) {
       // The SDK throws for cancel-adjacent and misconfiguration cases; the

@@ -65,11 +65,18 @@ class AppConfig {
       connectTimeout: Duration(minutes: 3),
       receiveTimeout: Duration(minutes: 3),
       enableLogging: kDebugMode,
-      // The `coursefisher` web client, whose redirect URIs point at `baseUrl` —
-      // i.e. the client the backend's Better Auth Google provider is configured
-      // with. Sign-in only works while this matches the server's client id.
+      // The "My Backend Server" **Web** OAuth client of the `course-fisher-2f8f2`
+      // project — i.e. the client the backend's Better Auth Google provider is
+      // configured with. Two constraints, and sign-in breaks if either slips:
+      //  - it must match the server's client id, or Better Auth rejects the token;
+      //  - its project number (the part before the `-`) must match the app's own
+      //    project (see google-services.json / GoogleService-Info.plist), or
+      //    Google never mints an ID token in the first place.
+      // `GoogleSignInServiceImpl._assertSameGoogleProject` checks the second in
+      // debug builds. A previous value here pointed at project 135537113025,
+      // which is why Google sign-in failed before it ever reached the backend.
       googleServerClientId:
-          '135537113025-4vvob7h3388qrebeg0bnsresidqu7hat.apps.googleusercontent.com',
+          '881310562687-siba9pf8gv23msm1ob5hmmhkl8026aka.apps.googleusercontent.com',
       googleIosClientId: null,
       isProduction: kReleaseMode,
       esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',

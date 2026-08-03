@@ -16,6 +16,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
@@ -751,6 +752,35 @@ void _signIn() => locator<AuthCubit>().onAuthenticated(
 /// Drop to a guest session — "not authenticated", without hitting the network
 /// that a real signOut() would.
 void _asGuest() => locator<AuthCubit>().continueAsGuest();
+
+/// A [GoogleSignIn] whose `authenticate()` always fails with [exception], so
+/// the service's handling of each SDK outcome can be exercised headlessly.
+/// Everything else routes to [noSuchMethod] — the service touches only these
+/// three members.
+class _FakeGoogleSignIn implements GoogleSignIn {
+  _FakeGoogleSignIn({required this.exception});
+
+  final GoogleSignInException exception;
+
+  @override
+  Future<void> initialize({
+    String? clientId,
+    String? serverClientId,
+    String? nonce,
+    String? hostedDomain,
+  }) async {}
+
+  @override
+  bool supportsAuthenticate() => true;
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const <String>[],
+  }) async => throw exception;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// A store whose read never completes — stands in for a wedged Android
 /// Keystore/EncryptedSharedPreferences channel, which *blocks* rather than
@@ -1647,6 +1677,110 @@ void main() {
     );
     // Falls back to "tour not seen": re-showing onboarding beats not launching.
     expect(gate.completed, isFalse);
+  });
+
+  // ── Social sign-in request shape ────────────────────────────────────────
+  // The backend takes the credential *nested*, mirroring what the Better Auth
+  // JS SDK sends: `idToken: { token, accessToken? }`. A bare string fails
+  // verification, so this pins the shape against a well-meaning "simplification".
+  group('SocialSignInRequest.toJson', () {
+    test('nests the credential under idToken', () {
+      final json = const SocialSignInRequest(
+        provider: 'google',
+        idToken: 'eyJhbGci.payload.sig',
+        accessToken: 'ya29.access',
+      ).toJson();
+
+      expect(json, {
+        'provider': 'google',
+        'idToken': {
+          'token': 'eyJhbGci.payload.sig',
+          'accessToken': 'ya29.access',
+        },
+      });
+      expect(json['idToken'], isA<Map<String, dynamic>>());
+    });
+
+    test('omits accessToken when the SDK could not supply one', () {
+      // google_sign_in 7.x sources the access token from the authorization
+      // client, which may silently decline — the ID token alone must still go.
+      expect(
+        const SocialSignInRequest(
+          provider: 'google',
+          idToken: 'id-token',
+        ).toJson(),
+        {
+          'provider': 'google',
+          'idToken': {'token': 'id-token'},
+        },
+      );
+    });
+
+    test('drops idToken entirely for the callbackURL flow', () {
+      expect(
+        const SocialSignInRequest(
+          provider: 'google',
+          callbackURL: 'https://example.com/cb',
+        ).toJson(),
+        {'provider': 'google', 'callbackURL': 'https://example.com/cb'},
+      );
+    });
+  });
+
+  // ── Google sign-in cancellation vs. misconfiguration ────────────────────
+  // Android's Credential Manager reports a broken OAuth setup with the same
+  // `canceled` code as a dismissed sheet. Treating both as "user tapped away"
+  // meant a misconfigured build failed completely silently — no error, no log,
+  // no request. Only a genuine dismissal may be swallowed.
+  group('GoogleSignInServiceImpl cancellation handling', () {
+    Future<Object?> signInError(GoogleSignInException exception) async {
+      final service = GoogleSignInServiceImpl(
+        signIn: _FakeGoogleSignIn(exception: exception),
+      );
+      try {
+        return await service.signIn();
+      } catch (e) {
+        return e;
+      }
+    }
+
+    test('a real dismissal stays silent', () async {
+      // No detail at all, and the worded form both mean the user tapped away.
+      for (final description in [null, 'Activity is cancelled by the user.']) {
+        expect(
+          await signInError(
+            GoogleSignInException(
+              code: GoogleSignInExceptionCode.canceled,
+              description: description,
+            ),
+          ),
+          isNull,
+          reason: 'a dismissed picker must not raise an error',
+        );
+      }
+    });
+
+    test('a Play-services status code surfaces as a failure', () async {
+      // The exact payload observed on a build with no Android OAuth client.
+      final result = await signInError(
+        GoogleSignInException(
+          code: GoogleSignInExceptionCode.canceled,
+          description: '[16] Account reauth failed.',
+        ),
+      );
+      expect(result, isA<PreconditionException>());
+      expect((result! as PreconditionException).message, contains('[16]'));
+    });
+
+    test('non-cancel codes always surface', () async {
+      final result = await signInError(
+        const GoogleSignInException(
+          code: GoogleSignInExceptionCode.clientConfigurationError,
+          description: 'serverClientId must be provided on Android',
+        ),
+      );
+      expect(result, isA<PreconditionException>());
+    });
   });
 
   // ── Enrollment history payload ──────────────────────────────────────────
