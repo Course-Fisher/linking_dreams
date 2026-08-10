@@ -278,46 +278,46 @@ class _Sheet extends StatelessWidget {
           _InstructorsSection(course: course),
           _StudentFeedback(state: state),
           const SizedBox(height: AppConstants.spacingLg),
-          _SectionLabel('Explore'),
-          const SizedBox(height: AppConstants.spacingSm),
-          // Reviews / announcements / resources unlock only after purchase.
-          if (state.hasPurchased) ...[
-            _NavCard(
-              icon: Icons.star_rounded,
-              color: AppColors.ratingStar,
-              label: 'Ratings & reviews',
-              subtitle: course.avgRating != null
-                  ? '${course.avgRating!.toStringAsFixed(1)} average rating'
-                  : 'Read what students say',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseReviews,
-                pathParameters: {'courseId': '${course.id}'},
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            _NavCard(
-              icon: Icons.campaign_rounded,
-              color: colors.primary,
-              label: 'Announcements',
-              subtitle: 'Updates from the instructor',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseAnnouncements,
-                pathParameters: {'courseId': '${course.id}'},
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            _NavCard(
-              icon: Icons.folder_rounded,
-              color: colors.onSurfaceVariant,
-              label: 'Resources',
-              subtitle: 'Downloads & materials',
-              onTap: () => context.pushNamed(
-                AppRoutes.courseResources,
-                pathParameters: {'courseId': '${course.id}'},
-              ),
-            ),
-          ] else
-            const _LockedExplore(),
+          // _SectionLabel('Explore'),
+          // const SizedBox(height: AppConstants.spacingSm),
+          // // Reviews / announcements / resources unlock only after purchase.
+          // if (state.hasPurchased) ...[
+          //   _NavCard(
+          //     icon: Icons.star_rounded,
+          //     color: AppColors.ratingStar,
+          //     label: 'Ratings & reviews',
+          //     subtitle: course.avgRating != null
+          //         ? '${course.avgRating!.toStringAsFixed(1)} average rating'
+          //         : 'Read what students say',
+          //     onTap: () => context.pushNamed(
+          //       AppRoutes.courseReviews,
+          //       pathParameters: {'courseId': '${course.id}'},
+          //     ),
+          //   ),
+          //   const SizedBox(height: AppConstants.spacingSm),
+          //   _NavCard(
+          //     icon: Icons.campaign_rounded,
+          //     color: colors.primary,
+          //     label: 'Announcements',
+          //     subtitle: 'Updates from the instructor',
+          //     onTap: () => context.pushNamed(
+          //       AppRoutes.courseAnnouncements,
+          //       pathParameters: {'courseId': '${course.id}'},
+          //     ),
+          //   ),
+          //   const SizedBox(height: AppConstants.spacingSm),
+          //   _NavCard(
+          //     icon: Icons.folder_rounded,
+          //     color: colors.onSurfaceVariant,
+          //     label: 'Resources',
+          //     subtitle: 'Downloads & materials',
+          //     onTap: () => context.pushNamed(
+          //       AppRoutes.courseResources,
+          //       pathParameters: {'courseId': '${course.id}'},
+          //     ),
+          //   ),
+          // ] else
+          //   const _LockedExplore(),
         ],
       ),
     );
