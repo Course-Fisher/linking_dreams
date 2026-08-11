@@ -1031,23 +1031,37 @@ void main() {
     // "Unlocks after enrollment" panel that used to sit here isn't asserted —
     // the whole Explore block is currently commented out in `_Sheet`.)
     expect(find.text('Ratings & reviews'), findsNothing);
-    // The promo "offer" card renders as an ad banner, not a day tab: labelled
-    // OFFER, with a CTA whose text comes from `offerData.layout` ("info").
+    // Curriculum tabs follow the /modules order, so the promo card is tab 1
+    // ("Offer") and the classes are numbered around it.
+    expect(find.text('Offer'), findsOneWidget);
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Day 3'), findsNothing);
+
+    // The Offer tab is open first, showing the ad rather than a class.
     expect(
       find.text('You will get first 2 live classes for free'),
       findsOneWidget,
     );
     expect(find.text('OFFER'), findsOneWidget);
-    expect(find.text('Info'), findsOneWidget);
-    // Curriculum is driven by /modules: one day-tab per non-offer module.
-    // Day 1 is selected by default.
-    expect(find.text('Day 1'), findsOneWidget);
-    expect(find.text('Day 2'), findsOneWidget);
-    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget); // CTA from offerData.layout
+    expect(find.text('HTML5 & Semantic Markup'), findsNothing);
+
+    await tester.ensureVisible(find.text('Day 1'));
+    await tester.pump();
+    await tester.tap(find.text('Day 1'));
+    await tester.pump();
+    // Two settles: the tab animation has to finish before the content load
+    // fires, then the fetched notes/resources replace the skeleton.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
     // Day 1 is unlocked and has a recording, so its actions are offered.
+    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
     expect(find.text('Watch recording'), findsOneWidget);
     expect(find.text('Your notes or query'), findsOneWidget);
     expect(find.text('MongoDB & NoSQL Data Modeling'), findsNothing);
+    expect(find.text('Info'), findsNothing); // offer panel swapped out
 
     await tester.ensureVisible(find.text('Day 2'));
     await tester.pump();
@@ -1571,22 +1585,30 @@ void main() {
     expect(find.text('3/10'), findsOneWidget);
     // Notes tab content loaded for the selected module.
     expect(find.text('Debugging with the console'), findsOneWidget);
-    // A scheduled, no-recording module shows the placeholder + Join, not a
-    // WebView player.
-    expect(find.text('Join live class'), findsOneWidget);
 
-    // The promo card shows as a strip above the player, and is excluded from
-    // the Day tabs (2 real classes → Day 1 and Day 2, no Day 3).
+    // Tabs follow the /modules order — the promo card is tab 1 ("Offer"), the
+    // two classes are Day 1 and Day 2. The screen still opens on a class, not
+    // the ad.
+    expect(find.text('Offer'), findsOneWidget);
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('Day 3'), findsNothing);
+    expect(
+      find.text('You will get first 2 live classes for free'),
+      findsNothing,
+    );
+
+    // Opening the Offer tab swaps the class body for the ad.
+    await tester.tap(find.text('Offer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
     expect(find.text('OFFER'), findsOneWidget);
     expect(
       find.text('You will get first 2 live classes for free'),
       findsOneWidget,
     );
-    expect(find.text('Day 3'), findsNothing);
-
-    // Day tabs pick the class, mirroring the course-detail curriculum.
-    expect(find.text('Day 1'), findsOneWidget);
-    expect(find.text('Day 2'), findsOneWidget);
+    expect(find.text('JavaScript Fundamentals & the DOM'), findsNothing);
 
     await tester.tap(find.text('Day 2'));
     await tester.pump();

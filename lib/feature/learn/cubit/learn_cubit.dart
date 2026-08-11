@@ -31,13 +31,10 @@ class LearnCubit extends AppCubit<LearnState> {
     final submissionsResult = await submissionsFuture;
     if (isClosed) return;
 
-    // Promo "offer" cards ride along in the same feed. Split them out: left in
-    // `modules` they'd become a Day tab, and could even be auto-selected as the
-    // opening class (they read as unlocked with no recording). They're still
-    // surfaced — as a banner above the player.
-    final allModules = modulesResult.dataOrNull ?? const <CourseModuleModel>[];
-    final modules = [...allModules.where((m) => !m.isOffer)];
-    final offers = [...allModules.where((m) => m.isOffer)];
+    // Promo "offer" cards ride along in the same feed and keep their position —
+    // they get their own tab. `_firstPlayableModule` skips them so the screen
+    // never opens on an ad.
+    final modules = [...?modulesResult.dataOrNull];
     // `/modules` no longer sends `order`; it arrives in display order. Only
     // sort when the field is actually present, since sorting on an all-zero
     // key would shuffle the list (List.sort isn't stable).
@@ -70,7 +67,6 @@ class LearnCubit extends AppCubit<LearnState> {
         status: LearnStatus.success,
         courseTitle: courseTitle,
         modules: modules,
-        offers: offers,
         sections: sections,
         progress: progressResult.dataOrNull,
         submissionsByAssignmentId: {
@@ -90,9 +86,11 @@ class LearnCubit extends AppCubit<LearnState> {
     );
   }
 
-  /// Prefer the first unlocked module that actually has a recording, then the
-  /// first unlocked one, then just the first.
-  CourseModuleModel? _firstPlayableModule(List<CourseModuleModel> modules) {
+  /// Prefer the first unlocked class that actually has a recording, then the
+  /// first unlocked one, then just the first. Promo cards are never auto-opened
+  /// — they read as unlocked, so without this the screen could land on an ad.
+  CourseModuleModel? _firstPlayableModule(List<CourseModuleModel> all) {
+    final modules = all.where((m) => !m.isOffer).toList();
     if (modules.isEmpty) return null;
     for (final m in modules) {
       if (m.isUnlocked && m.hasRecording) return m;
@@ -159,9 +157,9 @@ class LearnCubit extends AppCubit<LearnState> {
       success: (_) {
         safeEmit(
           state.copyWith(
-            offers: [
-              for (final o in state.offers)
-                if (o.id == moduleId) o.copyWith(hasResponded: true) else o,
+            modules: [
+              for (final m in state.modules)
+                if (m.id == moduleId) m.copyWith(hasResponded: true) else m,
             ],
           ),
         );

@@ -11,7 +11,6 @@ class LearnState {
     this.failure,
     this.courseTitle = '',
     this.modules = const [],
-    this.offers = const [],
     this.sections = const [],
     this.progress,
     this.submissionsByAssignmentId = const {},
@@ -25,12 +24,23 @@ class LearnState {
   final Failure? failure;
   final String courseTitle;
 
-  /// Live Classes, in display order — one Day tab each. Excludes offers.
+  /// The whole `/modules` feed in API order — cohort classes plus any promo
+  /// `offer` cards, which keep their position and get their own tab.
   final List<CourseModuleModel> modules;
 
-  /// Promo `type: "offer"` cards from the same feed. Kept out of [modules] so
-  /// they never become a Day tab or get auto-selected as the opening class.
-  final List<CourseModuleModel> offers;
+  /// Just the classes — offers excluded. Used for counts, not for tabs.
+  List<CourseModuleModel> get dayModules =>
+      modules.where((m) => !m.isOffer).toList();
+
+  /// Whether the tab currently open is a promo card rather than a class.
+  bool get isOfferSelected => selectedModule?.isOffer ?? false;
+
+  /// The selected tab's label ("Day 3", "Offer") — same numbering the tab bar
+  /// shows, so the hero card and the tab always agree.
+  String? get selectedDayLabel {
+    final i = modules.indexWhere((m) => m.id == selectedModuleId);
+    return i < 0 ? null : moduleTabLabels(modules)[i];
+  }
 
   /// Course Content: sections → lessons.
   final List<CourseSectionSummary> sections;
@@ -92,7 +102,6 @@ class LearnState {
     Failure? failure,
     String? courseTitle,
     List<CourseModuleModel>? modules,
-    List<CourseModuleModel>? offers,
     List<CourseSectionSummary>? sections,
     CourseProgressModel? progress,
     Map<int, AssignmentSubmissionModel>? submissionsByAssignmentId,
@@ -106,7 +115,6 @@ class LearnState {
       failure: failure ?? this.failure,
       courseTitle: courseTitle ?? this.courseTitle,
       modules: modules ?? this.modules,
-      offers: offers ?? this.offers,
       sections: sections ?? this.sections,
       progress: progress ?? this.progress,
       submissionsByAssignmentId:

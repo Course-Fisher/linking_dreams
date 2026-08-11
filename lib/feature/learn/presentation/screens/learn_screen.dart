@@ -7,6 +7,7 @@ import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../home/models/index.dart';
 import '../../../home/presentation/widgets/offer_card.dart';
+import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 import '../widgets/index.dart';
@@ -168,40 +169,57 @@ class _LearnView extends StatelessWidget {
   }
 }
 
-/// A premium labelled progress strip under the app bar: a rounded gradient bar
-/// with a "completed/total" count, replacing the bare number in the actions.
+/// A premium labelled progress strip under the app bar: a caption row ("Your
+/// progress" · "3 of 11 classes") over a rounded gradient bar, so the number
+/// carries meaning instead of sitting bare next to a track.
 class _ProgressStrip extends StatelessWidget implements PreferredSizeWidget {
   const _ProgressStrip({required this.progress});
 
   final CourseProgressModel progress;
 
   @override
-  Size get preferredSize => const Size.fromHeight(30);
+  Size get preferredSize => const Size.fromHeight(50);
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final percent = (progress.fraction * 100).round();
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppConstants.spacingMd,
         0,
         AppConstants.spacingMd,
-        AppConstants.spacingSm,
+        AppConstants.spacingSm + 2,
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppConstants.radius * 2),
-              child: GradientProgressBar(value: progress.fraction, height: 6),
-            ),
+          Row(
+            children: [
+              Text(
+                'Your progress',
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${progress.completedModules} of ${progress.totalModules} '
+                'classes · $percent%',
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: AppConstants.spacingSm),
-          Text(
-            '${progress.completedModules}/${progress.totalModules}',
-            style: context.textTheme.labelMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-            ),
+          const SizedBox(height: AppConstants.spacingSm - 2),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+            child: GradientProgressBar(value: progress.fraction, height: 6),
           ),
         ],
       ),
@@ -231,38 +249,50 @@ class _LearnContent extends StatelessWidget {
               child: _ModeToggle(mode: state.mode),
             ),
           ),
-        // Promo offers sit above the player as a compact strip — visible, but
-        // never mistaken for a day of content.
-        for (final offer in state.offers)
-          FadeSlideIn(
-            child: OfferCard(
-              module: offer,
-              compact: true,
-              onRespond: () =>
-                  context.read<LearnCubit>().respondToOffer(offer.id),
-            ),
-          ),
-        // LearnPlayer(
-        //   videoUrl: state.selectedVideoUrl,
-        //   placeholder: _PlayerPlaceholder(state: state),
-        // ),
+        // Offer / Day 1 / Day 2 … — promo cards keep their position in the feed
+        // and get their own tab rather than a day slot.
         if (state.mode == LearnMode.liveClasses && state.modules.length > 1)
           _DayTabs(
             modules: state.modules,
             selectedModuleId: state.selectedModuleId,
           ),
-        FadeSlideIn(
-          delay: const Duration(milliseconds: 70),
-          child: _ItemHeader(state: state),
-        ),
-        Expanded(
-          child: FadeSlideIn(
-            delay: const Duration(milliseconds: 140),
+        if (state.isOfferSelected)
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppConstants.spacingMd),
+              child: FadeSlideIn(
+                child: OfferCard(
+                  module: state.selectedModule!,
+                  onRespond: () => context.read<LearnCubit>().respondToOffer(
+                    state.selectedModule!.id,
+                  ),
+                ),
+              ),
+            ),
+          )
+        else ...[
+          // LearnPlayer(
+          //   videoUrl: state.selectedVideoUrl,
+          //   placeholder: _PlayerPlaceholder(state: state),
+          // ),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 70),
+            // With the inline player disabled above, the hero card is what
+            // carries "Join live class" / "Watch recording" — without it those
+            // actions have nowhere to live on this screen.
             child: state.mode == LearnMode.liveClasses
-                ? _LiveClassTabs(state: state)
-                : _CourseContentBody(state: state),
+                ? _ClassHero(state: state)
+                : _ItemHeader(state: state),
           ),
-        ),
+          Expanded(
+            child: FadeSlideIn(
+              delay: const Duration(milliseconds: 140),
+              child: state.mode == LearnMode.liveClasses
+                  ? _LiveClassTabs(state: state)
+                  : _CourseContentBody(state: state),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -286,11 +316,26 @@ class _DayTabs extends StatefulWidget {
 
 class _DayTabsState extends State<_DayTabs>
     with SingleTickerProviderStateMixin {
-  late TabController _controller = TabController(
-    length: widget.modules.length,
-    vsync: this,
-    initialIndex: _selectedIndex,
-  );
+  late TabController _controller = _newController();
+
+  /// Mirrors `_controller.index` so the tab *children* (whose icon colours flip
+  /// with selection) rebuild when the selection moves — the indicator repaints
+  /// itself, but the labels don't.
+  late int _renderedIndex = _controller.index;
+
+  TabController _newController() =>
+      TabController(
+          length: widget.modules.length,
+          vsync: this,
+          initialIndex: _selectedIndex,
+        )
+        ..addListener(_syncRenderedIndex);
+
+  void _syncRenderedIndex() {
+    if (mounted && _controller.index != _renderedIndex) {
+      setState(() => _renderedIndex = _controller.index);
+    }
+  }
 
   int get _selectedIndex {
     final i = widget.modules.indexWhere((m) => m.id == widget.selectedModuleId);
@@ -302,11 +347,8 @@ class _DayTabsState extends State<_DayTabs>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.modules.length != widget.modules.length) {
       _controller.dispose();
-      _controller = TabController(
-        length: widget.modules.length,
-        vsync: this,
-        initialIndex: _selectedIndex,
-      );
+      _controller = _newController();
+      _renderedIndex = _controller.index;
     } else if (_controller.index != _selectedIndex) {
       // Selection changed elsewhere (the sheet, or the initial auto-pick).
       _controller.animateTo(_selectedIndex);
@@ -322,7 +364,12 @@ class _DayTabsState extends State<_DayTabs>
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final labels = moduleTabLabels(widget.modules);
     return Container(
+      padding: const EdgeInsets.only(
+        top: AppConstants.spacingSm,
+        bottom: AppConstants.spacingSm + 2,
+      ),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
@@ -332,29 +379,103 @@ class _DayTabsState extends State<_DayTabs>
         controller: _controller,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingMd - AppConstants.spacingXs,
+        ),
+        labelPadding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingXs,
+        ),
+        // A solid brand pill that hugs the label (not the full tab slot), so the
+        // chips sit evenly spaced instead of butting up against each other.
+        indicatorSize: TabBarIndicatorSize.label,
+        indicator: BoxDecoration(
+          color: colors.primary,
+          borderRadius: BorderRadius.circular(AppConstants.radius * 2 + 4),
+          boxShadow: [
+            BoxShadow(
+              color: colors.primary.withValues(alpha: 0.28),
+              blurRadius: 8,
+              spreadRadius: -2,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        labelColor: colors.onPrimary,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        labelStyle: context.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w800,
+        ),
+        unselectedLabelStyle: context.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
         onTap: (i) =>
             context.read<LearnCubit>().selectModule(widget.modules[i].id),
         tabs: [
           for (final (i, module) in widget.modules.indexed)
             Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Day ${i + 1}'),
-                  if (module.isLocked) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.lock_rounded,
-                      size: 12,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ] else if (module.isLive) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.sensors_rounded, size: 12, color: colors.error),
-                  ],
-                ],
+              height: 36,
+              child: _DayChip(
+                module: module,
+                label: labels[i],
+                selected: i == _renderedIndex,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One day/offer chip. The pill behind it is the [TabBar] indicator — this only
+/// draws the label and its status glyph, tinting for the selected state.
+class _DayChip extends StatelessWidget {
+  const _DayChip({
+    required this.module,
+    required this.label,
+    required this.selected,
+  });
+
+  final CourseModuleModel module;
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final (IconData? icon, Color glyph) = module.isOffer
+        ? (Icons.local_offer_rounded, colors.primary)
+        : module.isLocked
+        ? (Icons.lock_rounded, colors.onSurfaceVariant)
+        : module.isLive
+        ? (Icons.sensors_rounded, colors.error)
+        : module.isCompleted
+        ? (Icons.check_circle_rounded, AppColors.successColor(context))
+        : (null, colors.onSurfaceVariant);
+
+    return Container(
+      // Unselected chips get a hairline outline so the strip still reads as a
+      // row of pills before anything is picked.
+      decoration: selected
+          ? null
+          : BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(
+                AppConstants.radius * 2 + 4,
+              ),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.8),
+              ),
+            ),
+      padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingMd),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: selected ? colors.onPrimary : glyph),
+            const SizedBox(width: AppConstants.spacingXs + 1),
+          ],
+          Text(label),
         ],
       ),
     );
@@ -819,72 +940,260 @@ class _CourseContentBody extends StatelessWidget {
   }
 }
 
-/// Placeholder shown in the player box when there's nothing to play inline.
-class _PlayerPlaceholder extends StatelessWidget {
-  const _PlayerPlaceholder({required this.state});
+/// The hero card for the selected class: day badge + status, title, schedule,
+/// brief, and the class actions.
+///
+/// This is where "Join live class" / "Watch recording" live now that the inline
+/// player is disabled — the old `_PlayerPlaceholder` used to own them.
+class _ClassHero extends StatelessWidget {
+  const _ClassHero({required this.state});
 
   final LearnState state;
 
   @override
   Widget build(BuildContext context) {
     final module = state.selectedModule;
-
-    IconData icon = Icons.play_circle_outline_rounded;
-    String label = 'Select an item to play';
-
-    if (state.mode == LearnMode.liveClasses && module != null) {
-      if (module.isLocked) {
-        icon = Icons.lock_outline_rounded;
-        label = 'Locked — enroll to watch this class';
-      } else if (module.isScheduled) {
-        icon = Icons.event_outlined;
-        label = module.startTime != null
-            ? 'Live on ${DateFormat.yMMMd().add_jm().format(module.startTime!.toLocal())}'
-            : 'Live class scheduled';
-      } else {
-        icon = Icons.videocam_off_outlined;
-        label = 'Recording not available yet';
-      }
-    } else if (state.mode == LearnMode.courseContent) {
-      final lesson = state.selectedLesson;
-      if (lesson == null || lesson.isLocked) {
-        icon = Icons.lock_outline_rounded;
-        label = 'Locked — enroll to watch this lesson';
-      }
-    }
-
-    final canJoin =
-        state.mode == LearnMode.liveClasses &&
-        module != null &&
-        !module.isLocked &&
-        module.hasLiveClass;
-
-    return Center(
+    if (module == null) return const SizedBox.shrink();
+    return AnimatedContentSwitcher(
       child: Padding(
-        padding: const EdgeInsets.all(AppConstants.spacingLg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 40, color: Colors.white70),
-            const SizedBox(height: AppConstants.spacingSm),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: Colors.white,
-              ),
-            ),
-            if (canJoin) ...[
-              const SizedBox(height: AppConstants.spacingMd),
-              CustomButton(
-                text: 'Join live class',
-                isFullWidth: false,
-                icon: const Icon(Icons.videocam_rounded, size: 18),
-                onPressed: () => openExternalUrl(module.joinClassUrl),
-              ),
-            ],
+        key: ValueKey(module.id),
+        padding: const EdgeInsets.fromLTRB(
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+          AppConstants.spacingMd,
+          AppConstants.spacingXs,
+        ),
+        child: _HeroCard(module: module, dayLabel: state.selectedDayLabel),
+      ),
+    );
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.module, required this.dayLabel});
+
+  final CourseModuleModel module;
+  final String? dayLabel;
+
+  /// "Mon, Aug 19 · 8:00 – 9:00 PM", degrading to whichever half we have.
+  String? get _schedule {
+    final start = module.startTime?.toLocal();
+    if (start == null) return null;
+    final end = module.endTime?.toLocal();
+    final time = DateFormat.jm();
+    final clock = end == null
+        ? time.format(start)
+        : '${time.format(start)} – ${time.format(end)}';
+    return '${DateFormat.MMMEd().format(start)} · $clock';
+  }
+
+  Future<void> _join(BuildContext context) async {
+    final opened = await openExternalUrl(module.joinClassUrl);
+    if (!opened && context.mounted) {
+      context.showSnackBar("Couldn't open the live class", isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final description = module.description?.trim();
+    final schedule = _schedule;
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.primary.withValues(alpha: 0.08),
+            colors.primary.withValues(alpha: 0.02),
           ],
         ),
+        borderRadius: BorderRadius.circular(AppConstants.radius + 8),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppConstants.spacingSm,
+            runSpacing: AppConstants.spacingXs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (dayLabel != null) _DayBadge(label: dayLabel!),
+              _ModuleMeta(module: module),
+            ],
+          ),
+          const SizedBox(height: AppConstants.spacingSm + 2),
+          Text(
+            module.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+            ),
+          ),
+          if (schedule != null) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Row(
+              children: [
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppConstants.spacingXs + 2),
+                Expanded(
+                  child: Text(
+                    schedule,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (description != null && description.isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              stripHtml(description),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+          ],
+          _HeroActions(module: module, onJoin: () => _join(context)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The pink "Day 3" chip that ties the hero card back to the selected tab.
+class _DayBadge extends StatelessWidget {
+  const _DayBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+      ),
+      child: Text(
+        label.toUpperCase(),
+        style: context.textTheme.labelSmall?.copyWith(
+          color: colors.onPrimary,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// Join / watch buttons for the class, a lock notice while it's closed, or a
+/// quiet line when there's simply nothing to open yet.
+class _HeroActions extends StatelessWidget {
+  const _HeroActions({required this.module, required this.onJoin});
+
+  final CourseModuleModel module;
+  final VoidCallback onJoin;
+
+  @override
+  Widget build(BuildContext context) {
+    if (module.isLocked) {
+      return _HeroNote(
+        icon: Icons.lock_outline_rounded,
+        label: 'This class unlocks when your enrollment is active.',
+      );
+    }
+
+    final actions = <Widget>[
+      if (module.hasLiveClass)
+        CustomButton(
+          text: module.isLive ? 'Join live class' : 'Join class',
+          icon: const Icon(Icons.videocam_rounded, size: 18),
+          onPressed: onJoin,
+        ),
+      if (module.hasRecording)
+        CustomButton.outlined(
+          text: 'Watch recording',
+          icon: const Icon(Icons.play_arrow_rounded, size: 20),
+          onPressed: () => openVideoPlayer(
+            context,
+            url: module.recordedClassUrl,
+            title: module.title,
+          ),
+        ),
+    ];
+
+    if (actions.isEmpty) {
+      return _HeroNote(
+        icon: module.isScheduled
+            ? Icons.event_outlined
+            : Icons.videocam_off_outlined,
+        label: module.isScheduled
+            ? 'The joining link appears here when the class starts.'
+            : 'The recording will appear here once it\'s published.',
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+      child: actions.length == 1
+          ? actions.first
+          // Two buttons share the row; `CustomButton` needs a bounded width, so
+          // each gets an Expanded rather than sitting bare in the Row.
+          : Row(
+              children: [
+                Expanded(child: actions.first),
+                const SizedBox(width: AppConstants.spacingSm),
+                Expanded(child: actions.last),
+              ],
+            ),
+    );
+  }
+}
+
+/// A muted icon + line used where the hero has no action to offer.
+class _HeroNote extends StatelessWidget {
+  const _HeroNote({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: colors.onSurfaceVariant),
+          const SizedBox(width: AppConstants.spacingSm),
+          Expanded(
+            child: Text(
+              label,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

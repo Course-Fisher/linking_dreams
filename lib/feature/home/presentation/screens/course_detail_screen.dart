@@ -1137,13 +1137,12 @@ class _ContentPreview extends StatefulWidget {
 
 class _ContentPreviewState extends State<_ContentPreview>
     with SingleTickerProviderStateMixin {
-  late TabController _tabController = _newController(_dayModules.length, 0);
+  late TabController _tabController = _newController(_modules.length, 0);
 
-  List<CourseModuleModel> get _dayModules =>
-      widget.modules.where((m) => !m.isOffer).toList();
+  /// The whole feed in API order — offers included, each with its own tab.
+  List<CourseModuleModel> get _modules => widget.modules;
 
-  List<CourseModuleModel> get _offerModules =>
-      widget.modules.where((m) => m.isOffer).toList();
+  int get _dayCount => _modules.where((m) => !m.isOffer).length;
 
   TabController _newController(int length, int initialIndex) =>
       TabController(length: length, vsync: this, initialIndex: initialIndex)
@@ -1160,9 +1159,8 @@ class _ContentPreviewState extends State<_ContentPreview>
   @override
   void didUpdateWidget(covariant _ContentPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final newCount = _dayModules.length;
-    final oldCount = oldWidget.modules.where((m) => !m.isOffer).length;
-    if (oldCount != newCount) {
+    final newCount = _modules.length;
+    if (oldWidget.modules.length != newCount) {
       final previousIndex = _tabController.index;
       _tabController
         ..removeListener(_onTabChanged)
@@ -1189,14 +1187,13 @@ class _ContentPreviewState extends State<_ContentPreview>
     _loadSelectedDay();
   }
 
-  /// Pulls notes/resources/assignments for the open day. Locked days are
-  /// skipped — the endpoints are enrollment-gated and would only 401.
+  /// Pulls notes/resources/assignments for the open day. Offers have none, and
+  /// locked days are skipped — those endpoints are enrollment-gated and would
+  /// only 401.
   void _loadSelectedDay() {
-    if (!mounted) return;
-    final days = _dayModules;
-    if (days.isEmpty) return;
-    final module = days[_tabController.index.clamp(0, days.length - 1)];
-    if (module.isLocked) return;
+    if (!mounted || _modules.isEmpty) return;
+    final module = _modules[_tabController.index.clamp(0, _modules.length - 1)];
+    if (module.isOffer || module.isLocked) return;
     context.read<ModuleContentCubit>().load(
       module.id,
       courseId: widget.courseId,
@@ -1205,30 +1202,25 @@ class _ContentPreviewState extends State<_ContentPreview>
 
   @override
   Widget build(BuildContext context) {
-    final dayModules = _dayModules;
-    final offers = _offerModules;
+    final modules = _modules;
+    final labels = moduleTabLabels(modules);
+    final dayCount = _dayCount;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionLabel('Course content'),
-        if (dayModules.isNotEmpty) ...[
+        if (dayCount > 0) ...[
           const SizedBox(height: AppConstants.spacingXs),
           Text(
-            '${dayModules.length} day${dayModules.length == 1 ? '' : 's'}',
+            '$dayCount day${dayCount == 1 ? '' : 's'}',
             style: context.textTheme.bodySmall?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
         ],
         const SizedBox(height: AppConstants.spacingSm),
-        for (final offer in offers)
-          OfferCard(
-            module: offer,
-            onRespond: () =>
-                context.read<CourseDetailCubit>().respondToOffer(offer.id),
-          ),
-        if (dayModules.isEmpty)
+        if (modules.isEmpty)
           Text(
             'Course content will appear here soon.',
             style: context.textTheme.bodyMedium?.copyWith(
@@ -1252,8 +1244,23 @@ class _ContentPreviewState extends State<_ContentPreview>
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
                   tabs: [
-                    for (var i = 0; i < dayModules.length; i++)
-                      Tab(text: 'Day ${i + 1}'),
+                    for (final (i, module) in modules.indexed)
+                      Tab(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (module.isOffer) ...[
+                              Icon(
+                                Icons.local_offer_rounded,
+                                size: 13,
+                                color: context.colors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(labels[i]),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
                 Divider(
@@ -1265,17 +1272,30 @@ class _ContentPreviewState extends State<_ContentPreview>
                   builder: (context, _) {
                     final index = _tabController.index.clamp(
                       0,
-                      dayModules.length - 1,
+                      modules.length - 1,
                     );
+                    final module = modules[index];
                     return AnimatedContentSwitcher(
                       duration: const Duration(milliseconds: 220),
                       child: KeyedSubtree(
                         key: ValueKey(index),
-                        child: _DayPanel(
-                          module: dayModules[index],
-                          courseId: widget.courseId,
-                          isLoggedIn: widget.isLoggedIn,
-                        ),
+                        child: module.isOffer
+                            ? Padding(
+                                padding: const EdgeInsets.all(
+                                  AppConstants.spacingMd,
+                                ),
+                                child: OfferCard(
+                                  module: module,
+                                  onRespond: () => context
+                                      .read<CourseDetailCubit>()
+                                      .respondToOffer(module.id),
+                                ),
+                              )
+                            : _DayPanel(
+                                module: module,
+                                courseId: widget.courseId,
+                                isLoggedIn: widget.isLoggedIn,
+                              ),
                       ),
                     );
                   },

@@ -22,6 +22,21 @@ class ModuleOfferData {
       );
 }
 
+/// Tab labels for a flat `/modules` feed, in API order: promo cards read as
+/// "Offer", everything else is numbered "Day N".
+///
+/// Offers keep whatever position the backend gave them (first, middle, last)
+/// and are skipped by the numbering, so the day count stays continuous —
+/// `[offer, a, b]` → `Offer, Day 1, Day 2`; `[a, offer, b]` → `Day 1, Offer,
+/// Day 2`.
+List<String> moduleTabLabels(List<CourseModuleModel> modules) {
+  var day = 0;
+  return [
+    for (final m in modules)
+      if (m.isOffer) 'Offer' else 'Day ${++day}',
+  ];
+}
+
 /// The row created by `POST /courses/:courseId/modules/:moduleId/respond` when
 /// a student acts on an offer card.
 class ModuleOfferResponse {
