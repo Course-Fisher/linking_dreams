@@ -87,7 +87,7 @@ class LearnState {
   String? get selectedVideoUrl {
     if (mode == LearnMode.liveClasses) {
       final m = selectedModule;
-      if (m == null || !m.isUnlocked) return null;
+      if (m == null) return null;
       return m.hasRecording ? m.recordedClassUrl : null;
     }
     // Curriculum strips `videoUrl` server-side when the lesson is locked.
