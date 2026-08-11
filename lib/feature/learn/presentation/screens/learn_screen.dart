@@ -271,10 +271,11 @@ class _LearnContent extends StatelessWidget {
             ),
           )
         else ...[
-          // LearnPlayer(
-          //   videoUrl: state.selectedVideoUrl,
-          //   placeholder: _PlayerPlaceholder(state: state),
-          // ),
+          if (state.selectedVideoUrl != null)
+            LearnPlayer(
+              videoUrl: state.selectedVideoUrl,
+              placeholder: const SizedBox.shrink(),
+            ),
           FadeSlideIn(
             delay: const Duration(milliseconds: 70),
             // With the inline player disabled above, the hero card is what

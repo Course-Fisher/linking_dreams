@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
-import '../../models/index.dart';
+import '../../../home/models/index.dart';
+import '../../../webview/presentation/screens/video_player_screen.dart';
 
 /// A promo `type: "offer"` module — e.g. "your first 2 live classes are free".
 ///
@@ -49,8 +50,10 @@ class _OfferCardState extends State<OfferCard> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final image = widget.module.offerData?.image;
-    final hasImage = image != null && image.isNotEmpty;
+    final offerData = widget.module.offerData;
+    final image = offerData?.image;
+    final videoUrl = offerData?.videoUrl;
+
 
     return Container(
       margin: EdgeInsets.only(
@@ -71,18 +74,33 @@ class _OfferCardState extends State<OfferCard> {
       ),
       clipBehavior: Clip.antiAlias,
       child: widget.compact
-          ? _CompactLayout(state: this, image: hasImage ? image : null)
-          : _FullLayout(state: this, image: hasImage ? image : null),
+          ? _CompactLayout(
+              state: this,
+              image: (image != null && image.isNotEmpty) ? image : null,
+            )
+          : _FullLayout(
+              state: this,
+              image: (image != null && image.isNotEmpty) ? image : null,
+              videoUrl:
+                  (videoUrl != null && videoUrl.isNotEmpty) ? videoUrl : null,
+            ),
     );
   }
 }
 
-/// Artwork on top, then copy, then a full-width CTA.
+/// Artwork / video on top, then copy, then a full-width CTA.
 class _FullLayout extends StatelessWidget {
-  const _FullLayout({required this.state, required this.image});
+  const _FullLayout({
+    required this.state,
+    required this.image,
+    this.videoUrl,
+  });
 
   final _OfferCardState state;
   final String? image;
+
+  /// YouTube or Drive link — takes priority over [image] when present.
+  final String? videoUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -91,10 +109,11 @@ class _FullLayout extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (image != null)
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: AdaptiveImage(imageUrl: image!, fit: BoxFit.cover),
+        if (videoUrl != null || image != null)
+          _OfferMedia(
+            videoUrl: videoUrl,
+            imageUrl: image,
+            title: module.title,
           ),
         Padding(
           padding: const EdgeInsets.all(AppConstants.spacingMd),
@@ -299,6 +318,46 @@ class _RespondedRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Renders the hero media for an offer card.
+///
+/// Priority order:
+///   1. [videoUrl] (YouTube or Drive) → tappable [VideoThumbnail]
+///   2. [imageUrl] (any static URL)   → plain [AdaptiveImage]
+///
+/// Both keep the 16:9 aspect ratio so the card height is consistent.
+class _OfferMedia extends StatelessWidget {
+  const _OfferMedia({
+    required this.title,
+    this.videoUrl,
+    this.imageUrl,
+  }) : assert(
+          videoUrl != null || imageUrl != null,
+          '_OfferMedia needs at least one of videoUrl or imageUrl',
+        );
+
+  /// YouTube or Google Drive URL — shown as a tappable player thumbnail.
+  final String? videoUrl;
+
+  /// Fallback static image URL (Cloudinary, etc.).
+  final String? imageUrl;
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    // Video takes priority: show the tappable thumbnail.
+    final video = videoUrl;
+    if (video != null && video.isNotEmpty) {
+      return VideoThumbnail(url: video, title: title);
+    }
+    // Static image fallback.
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: AdaptiveImage(imageUrl: imageUrl!, fit: BoxFit.cover),
     );
   }
 }

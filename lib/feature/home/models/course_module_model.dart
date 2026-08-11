@@ -1,12 +1,22 @@
 /// The image/layout for a promo "offer" module (`type: "offer"`), e.g. "get
 /// your first 2 live classes free".
 class ModuleOfferData {
-  const ModuleOfferData({this.image, this.layout});
+  const ModuleOfferData({this.image, this.layout, this.videoUrl});
 
+  /// A static thumbnail / artwork image URL (Cloudinary, etc.).
   final String? image;
 
   /// Drives the call-to-action label — `info` renders an "Info" button.
   final String? layout;
+
+  /// Optional YouTube or Google Drive video URL.
+  ///
+  /// When present the offer card hero becomes a tappable video thumbnail
+  /// (YouTube IFrame or Drive WebView) instead of a static image.
+  final String? videoUrl;
+
+  /// Whether this offer has a playable video.
+  bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
 
   /// The button label for this offer: the layout key, title-cased.
   String get actionLabel {
@@ -19,6 +29,7 @@ class ModuleOfferData {
       ModuleOfferData(
         image: json['image'] as String?,
         layout: json['layout'] as String?,
+        videoUrl: json['videoUrl'] as String?,
       );
 }
 
@@ -208,7 +219,7 @@ class CourseModuleModel {
       isPublished: json['isPublished'] as bool? ?? true,
       status: ModuleStatus.fromJson(json['status'] as String?),
       isAdminCreated: json['isAdminCreated'] as bool? ?? false,
-      isUnlocked: json['isUnlocked'] as bool? ?? false,
+      isUnlocked: json['isUnlocked'] as bool? ?? true,
       hasResponded: json['hasResponded'] as bool?,
     );
   }
