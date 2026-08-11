@@ -1,13 +1,57 @@
-/// A group of [CourseModuleModel]s sharing a `bundleId` — one accordion
-/// section on the course-detail curriculum.
-class ModuleBundle {
-  const ModuleBundle({required this.bundleId, required this.modules});
+/// The image/layout for a promo "offer" module (`type: "offer"`), e.g. "get
+/// your first 2 live classes free".
+class ModuleOfferData {
+  const ModuleOfferData({this.image, this.layout});
 
-  final int? bundleId;
-  final List<CourseModuleModel> modules;
+  final String? image;
 
-  int get lectureCount => modules.length;
-  bool get isFullyUnlocked => modules.every((m) => m.isUnlocked);
+  /// Drives the call-to-action label — `info` renders an "Info" button.
+  final String? layout;
+
+  /// The button label for this offer: the layout key, title-cased.
+  String get actionLabel {
+    final raw = layout?.trim();
+    if (raw == null || raw.isEmpty) return 'Learn more';
+    return raw[0].toUpperCase() + raw.substring(1);
+  }
+
+  factory ModuleOfferData.fromJson(Map<String, dynamic> json) =>
+      ModuleOfferData(
+        image: json['image'] as String?,
+        layout: json['layout'] as String?,
+      );
+}
+
+/// The row created by `POST /courses/:courseId/modules/:moduleId/respond` when
+/// a student acts on an offer card.
+class ModuleOfferResponse {
+  const ModuleOfferResponse({
+    required this.id,
+    this.moduleId,
+    this.courseId,
+    this.studentId,
+    this.choiceId,
+    this.createdAt,
+  });
+
+  final int id;
+  final int? moduleId;
+  final int? courseId;
+  final String? studentId;
+
+  /// Reserved for multi-choice offers; null for a plain acknowledgement.
+  final int? choiceId;
+  final DateTime? createdAt;
+
+  factory ModuleOfferResponse.fromJson(Map<String, dynamic> json) =>
+      ModuleOfferResponse(
+        id: json['id'] as int? ?? 0,
+        moduleId: json['moduleId'] as int?,
+        courseId: json['courseId'] as int?,
+        studentId: json['studentId']?.toString(),
+        choiceId: json['choiceId'] as int?,
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
+      );
 }
 
 /// Lifecycle of a cohort [CourseModuleModel] (a live class).
@@ -30,9 +74,10 @@ enum ModuleStatus {
   };
 }
 
-/// A single course module from `GET /courses/:id/modules` — the cohort's unit
-/// of content, either an upcoming live class (join link) or a finished one with
-/// a recording. Modules are grouped into bundles via [bundleId].
+/// A single course module from `GET /courses/:id/modules` — either a day of
+/// cohort content (`type: "regular"`, an upcoming live class or a finished one
+/// with a recording) or a promo/info card (`type: "offer"`) interleaved into
+/// the same flat, API-ordered list.
 ///
 /// Access is explicit: [isUnlocked] is the server's authoritative answer —
 /// don't infer it from URLs or the sign-in state.
@@ -45,24 +90,31 @@ class CourseModuleModel {
     this.description,
     this.order,
     this.type,
+    this.offerData,
     this.joinClassUrl,
     this.recordedClassUrl,
     this.startTime,
     this.endTime,
     this.isPublished = true,
     this.status = ModuleStatus.unknown,
+    this.isAdminCreated = false,
     this.isUnlocked = false,
+    this.hasResponded,
   });
 
   final int id;
   final int? courseId;
 
-  /// Groups modules into sections/bundles — used to render the accordion.
+  /// Legacy grouping key from the older bundled `/modules` response; unused
+  /// now that the API returns a flat, already-ordered list.
   final int? bundleId;
   final String title;
   final String? description;
   final int? order;
   final String? type;
+
+  /// Image/layout for a `type: "offer"` promo card.
+  final ModuleOfferData? offerData;
 
   /// Live-class link (Google Meet) for a [ModuleStatus.scheduled]/[live] module.
   final String? joinClassUrl;
@@ -73,7 +125,16 @@ class CourseModuleModel {
   final DateTime? endTime;
   final bool isPublished;
   final ModuleStatus status;
+  final bool isAdminCreated;
   final bool isUnlocked;
+
+  /// Whether the student has already acknowledged/claimed this `offer` card.
+  /// Null for regular (non-offer) modules.
+  final bool? hasResponded;
+
+  /// A promo/info card rather than an actual day of content — shown as a
+  /// banner, excluded from "Day N" tab numbering.
+  bool get isOffer => type == 'offer';
 
   bool get isLocked => !isUnlocked;
 
@@ -92,7 +153,30 @@ class CourseModuleModel {
   bool get isPlayable =>
       isUnlocked && (hasRecording || (isLive && hasLiveClass));
 
+  CourseModuleModel copyWith({bool? isUnlocked, bool? hasResponded}) {
+    return CourseModuleModel(
+      id: id,
+      title: title,
+      courseId: courseId,
+      bundleId: bundleId,
+      description: description,
+      order: order,
+      type: type,
+      offerData: offerData,
+      joinClassUrl: joinClassUrl,
+      recordedClassUrl: recordedClassUrl,
+      startTime: startTime,
+      endTime: endTime,
+      isPublished: isPublished,
+      status: status,
+      isAdminCreated: isAdminCreated,
+      isUnlocked: isUnlocked ?? this.isUnlocked,
+      hasResponded: hasResponded ?? this.hasResponded,
+    );
+  }
+
   factory CourseModuleModel.fromJson(Map<String, dynamic> json) {
+    final offerJson = json['offerData'] as Map<String, dynamic>?;
     return CourseModuleModel(
       id: json['id'] as int? ?? 0,
       courseId: json['courseId'] as int?,
@@ -101,13 +185,16 @@ class CourseModuleModel {
       description: json['description'] as String?,
       order: json['order'] as int?,
       type: json['type'] as String?,
+      offerData: offerJson == null ? null : ModuleOfferData.fromJson(offerJson),
       joinClassUrl: json['joinClassUrl'] as String?,
       recordedClassUrl: json['recordedClassUrl'] as String?,
       startTime: DateTime.tryParse(json['startTime'] as String? ?? ''),
       endTime: DateTime.tryParse(json['endTime'] as String? ?? ''),
       isPublished: json['isPublished'] as bool? ?? true,
       status: ModuleStatus.fromJson(json['status'] as String?),
+      isAdminCreated: json['isAdminCreated'] as bool? ?? false,
       isUnlocked: json['isUnlocked'] as bool? ?? false,
+      hasResponded: json['hasResponded'] as bool?,
     );
   }
 }

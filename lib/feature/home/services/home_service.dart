@@ -29,6 +29,13 @@ abstract interface class HomeService {
   /// recorded classes), grouped by `bundleId`, each with its own `isUnlocked`.
   Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id);
 
+  /// `POST /courses/:courseId/modules/:moduleId/respond` — records that the
+  /// student acted on a promo `offer` module.
+  Future<Result<ModuleOfferResponse>> respondToOffer({
+    required int courseId,
+    required int moduleId,
+  });
+
   /// `GET /courses` — browse/search published courses.
   Future<Result<List<CourseModel>>> searchCourses({
     String? search,

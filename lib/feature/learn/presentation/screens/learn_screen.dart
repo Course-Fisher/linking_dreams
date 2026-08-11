@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../home/models/index.dart';
+import '../../../home/presentation/widgets/offer_card.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 import '../widgets/index.dart';
@@ -230,10 +231,26 @@ class _LearnContent extends StatelessWidget {
               child: _ModeToggle(mode: state.mode),
             ),
           ),
-        LearnPlayer(
-          videoUrl: state.selectedVideoUrl,
-          placeholder: _PlayerPlaceholder(state: state),
-        ),
+        // Promo offers sit above the player as a compact strip — visible, but
+        // never mistaken for a day of content.
+        for (final offer in state.offers)
+          FadeSlideIn(
+            child: OfferCard(
+              module: offer,
+              compact: true,
+              onRespond: () =>
+                  context.read<LearnCubit>().respondToOffer(offer.id),
+            ),
+          ),
+        // LearnPlayer(
+        //   videoUrl: state.selectedVideoUrl,
+        //   placeholder: _PlayerPlaceholder(state: state),
+        // ),
+        if (state.mode == LearnMode.liveClasses && state.modules.length > 1)
+          _DayTabs(
+            modules: state.modules,
+            selectedModuleId: state.selectedModuleId,
+          ),
         FadeSlideIn(
           delay: const Duration(milliseconds: 70),
           child: _ItemHeader(state: state),
@@ -247,6 +264,99 @@ class _LearnContent extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "Day 1 / Day 2 / …" tabs for the cohort's classes — the same day-per-module
+/// model the course-detail curriculum uses, so the two screens read alike.
+///
+/// Selection lives on [LearnCubit], not the controller: tapping a tab tells the
+/// cubit, and the controller follows whatever the state says (which also keeps
+/// the tabs in step with the "Course content" sheet).
+class _DayTabs extends StatefulWidget {
+  const _DayTabs({required this.modules, required this.selectedModuleId});
+
+  final List<CourseModuleModel> modules;
+  final int? selectedModuleId;
+
+  @override
+  State<_DayTabs> createState() => _DayTabsState();
+}
+
+class _DayTabsState extends State<_DayTabs>
+    with SingleTickerProviderStateMixin {
+  late TabController _controller = TabController(
+    length: widget.modules.length,
+    vsync: this,
+    initialIndex: _selectedIndex,
+  );
+
+  int get _selectedIndex {
+    final i = widget.modules.indexWhere((m) => m.id == widget.selectedModuleId);
+    return i < 0 ? 0 : i;
+  }
+
+  @override
+  void didUpdateWidget(covariant _DayTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.modules.length != widget.modules.length) {
+      _controller.dispose();
+      _controller = TabController(
+        length: widget.modules.length,
+        vsync: this,
+        initialIndex: _selectedIndex,
+      );
+    } else if (_controller.index != _selectedIndex) {
+      // Selection changed elsewhere (the sheet, or the initial auto-pick).
+      _controller.animateTo(_selectedIndex);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
+        ),
+      ),
+      child: TabBar(
+        controller: _controller,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        onTap: (i) =>
+            context.read<LearnCubit>().selectModule(widget.modules[i].id),
+        tabs: [
+          for (final (i, module) in widget.modules.indexed)
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Day ${i + 1}'),
+                  if (module.isLocked) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.lock_rounded,
+                      size: 12,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ] else if (module.isLive) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.sensors_rounded, size: 12, color: colors.error),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -59,9 +59,14 @@ abstract final class ApiEndpoints {
   /// "Students also bought" — related courses moved out of the detail payload.
   static String courseRelated(Object id) => '/courses/$id/related';
 
-  /// The course curriculum — a flat list of cohort modules (live/recorded
-  /// classes) grouped by `bundleId`, with per-module `isUnlocked`.
+  /// The course curriculum — a flat, display-ordered list of cohort modules
+  /// (live/recorded classes plus promo `offer` cards), each with `isUnlocked`.
   static String courseModules(Object id) => '/courses/$id/modules';
+
+  /// Records the student's response to a promo `offer` module (the banner's
+  /// call-to-action). Returns the created response row.
+  static String moduleRespond(Object courseId, Object moduleId) =>
+      '/courses/$courseId/modules/$moduleId/respond';
 
   // ── Learn (course player) ────────────────────────────────────────────────
   /// Sections → lessons (videos) for the "Course Content" tab.

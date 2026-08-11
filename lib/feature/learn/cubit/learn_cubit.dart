@@ -31,8 +31,19 @@ class LearnCubit extends AppCubit<LearnState> {
     final submissionsResult = await submissionsFuture;
     if (isClosed) return;
 
-    final modules = [...?modulesResult.dataOrNull]
-      ..sort((a, b) => (a.order ?? 0).compareTo(b.order ?? 0));
+    // Promo "offer" cards ride along in the same feed. Split them out: left in
+    // `modules` they'd become a Day tab, and could even be auto-selected as the
+    // opening class (they read as unlocked with no recording). They're still
+    // surfaced — as a banner above the player.
+    final allModules = modulesResult.dataOrNull ?? const <CourseModuleModel>[];
+    final modules = [...allModules.where((m) => !m.isOffer)];
+    final offers = [...allModules.where((m) => m.isOffer)];
+    // `/modules` no longer sends `order`; it arrives in display order. Only
+    // sort when the field is actually present, since sorting on an all-zero
+    // key would shuffle the list (List.sort isn't stable).
+    if (modules.any((m) => m.order != null)) {
+      modules.sort((a, b) => (a.order ?? 0).compareTo(b.order ?? 0));
+    }
     final sections =
         curriculumResult.dataOrNull ?? const <CourseSectionSummary>[];
 
@@ -59,6 +70,7 @@ class LearnCubit extends AppCubit<LearnState> {
         status: LearnStatus.success,
         courseTitle: courseTitle,
         modules: modules,
+        offers: offers,
         sections: sections,
         progress: progressResult.dataOrNull,
         submissionsByAssignmentId: {
@@ -130,6 +142,32 @@ class LearnCubit extends AppCubit<LearnState> {
         return true;
       },
       failure: (_) => false,
+    );
+  }
+
+  /// Records the student's response to a promo `offer` card and flips its
+  /// `hasResponded` locally. Returns the failure, or null on success.
+  Future<Failure?> respondToOffer(int moduleId) async {
+    final courseId = _courseId;
+    if (courseId == null) return null;
+    final result = await _service.respondToOffer(
+      courseId: courseId,
+      moduleId: moduleId,
+    );
+    if (isClosed) return null;
+    return result.when(
+      success: (_) {
+        safeEmit(
+          state.copyWith(
+            offers: [
+              for (final o in state.offers)
+                if (o.id == moduleId) o.copyWith(hasResponded: true) else o,
+            ],
+          ),
+        );
+        return null;
+      },
+      failure: (failure) => failure,
     );
   }
 

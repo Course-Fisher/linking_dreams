@@ -85,17 +85,29 @@ class _FakeHomeService implements HomeService {
   Future<Result<List<CourseModel>>> fetchRelatedCourses(int id) async =>
       Result.success([CourseModel.fromJson(_courseJson(18, 'Related Course'))]);
 
-  /// Mirrors `GET /courses/:id/modules`: two bundles, an unlocked recorded
-  /// class and a locked scheduled one.
+  /// Mirrors `GET /courses/:id/modules`: a flat, API-ordered list — a promo
+  /// "offer" card followed by day content (an unlocked recorded class and a
+  /// locked scheduled one). No `bundleId`/`order` in the real feed anymore.
   @override
   Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id) async =>
       Result.success([
         CourseModuleModel.fromJson({
+          'id': 27,
+          'title': 'You will get first 2 live classes for free',
+          'description': '<p><em>Enjoy </em>first 2 live classes for free</p>',
+          'type': 'offer',
+          'offerData': {
+            'image': 'https://example.com/offer.webp',
+            'layout': 'info',
+          },
+          'status': 'completed',
+          'isUnlocked': true,
+          'hasResponded': false,
+        }),
+        CourseModuleModel.fromJson({
           'id': 14,
           'courseId': id,
-          'bundleId': 3,
           'title': 'HTML5 & Semantic Markup',
-          'order': 4,
           'status': 'completed',
           'recordedClassUrl': 'https://www.youtube.com/watch?v=pQN-pnXPaVg',
           'isUnlocked': true,
@@ -103,15 +115,34 @@ class _FakeHomeService implements HomeService {
         CourseModuleModel.fromJson({
           'id': 21,
           'courseId': id,
-          'bundleId': 5,
           'title': 'MongoDB & NoSQL Data Modeling',
-          'order': 10,
           'status': 'scheduled',
           'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
           'startTime': '2026-07-27T15:57:58.303Z',
           'isUnlocked': false,
         }),
       ]);
+
+  /// Records offer responses so the test can assert the POST fired.
+  final List<({int courseId, int moduleId})> offerResponses = [];
+
+  @override
+  Future<Result<ModuleOfferResponse>> respondToOffer({
+    required int courseId,
+    required int moduleId,
+  }) async {
+    offerResponses.add((courseId: courseId, moduleId: moduleId));
+    return Result.success(
+      ModuleOfferResponse.fromJson({
+        'id': 4,
+        'moduleId': moduleId,
+        'courseId': courseId,
+        'studentId': 'jR4JL9s0r6pOC601ZEauQnsuTD85anJd',
+        'choiceId': null,
+        'createdAt': '2026-08-11T07:21:31.917Z',
+      }),
+    );
+  }
 
   @override
   Future<Result<List<BannerModel>>> fetchBanners() async =>
@@ -314,9 +345,37 @@ class _FakeProfileService implements ProfileService {
 /// recording* — so the player shows its placeholder (no platform WebView) while
 /// still loading the module's notes/assignments for the sub-tabs.
 class _FakeLearnService implements LearnService {
+  final List<({int courseId, int moduleId})> offerResponses = [];
+
+  @override
+  Future<Result<ModuleOfferResponse>> respondToOffer({
+    required int courseId,
+    required int moduleId,
+  }) async {
+    offerResponses.add((courseId: courseId, moduleId: moduleId));
+    return Result.success(
+      ModuleOfferResponse.fromJson({
+        'id': 4,
+        'moduleId': moduleId,
+        'courseId': courseId,
+        'createdAt': '2026-08-11T07:21:31.917Z',
+      }),
+    );
+  }
+
   @override
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async =>
       Result.success([
+        // A promo card rides in the same feed — it must not become a Day tab.
+        CourseModuleModel.fromJson({
+          'id': 27,
+          'title': 'You will get first 2 live classes for free',
+          'type': 'offer',
+          'offerData': {'image': '', 'layout': 'info'},
+          'status': 'completed',
+          'isUnlocked': true,
+          'hasResponded': false,
+        }),
         CourseModuleModel.fromJson({
           'id': 16,
           'courseId': courseId,
@@ -968,15 +1027,69 @@ void main() {
     expect(find.text('Description'), findsOneWidget);
     expect(find.text('Course content'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
-    // Not signed in: content is locked and Explore is gated behind purchase.
-    expect(find.text('Unlocks after enrollment'), findsOneWidget);
+    // Not signed in: the Explore links stay gated behind purchase. (The
+    // "Unlocks after enrollment" panel that used to sit here isn't asserted —
+    // the whole Explore block is currently commented out in `_Sheet`.)
     expect(find.text('Ratings & reviews'), findsNothing);
-    // Curriculum is driven by /modules: bundle titles + a watchable module.
+    // The promo "offer" card renders as an ad banner, not a day tab: labelled
+    // OFFER, with a CTA whose text comes from `offerData.layout` ("info").
+    expect(
+      find.text('You will get first 2 live classes for free'),
+      findsOneWidget,
+    );
+    expect(find.text('OFFER'), findsOneWidget);
+    expect(find.text('Info'), findsOneWidget);
+    // Curriculum is driven by /modules: one day-tab per non-offer module.
+    // Day 1 is selected by default.
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
     expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
-    expect(find.text('Watch'), findsOneWidget); // unlocked recorded class
+    // Day 1 is unlocked and has a recording, so its actions are offered.
+    expect(find.text('Watch recording'), findsOneWidget);
+    expect(find.text('Your notes or query'), findsOneWidget);
+    expect(find.text('MongoDB & NoSQL Data Modeling'), findsNothing);
+
+    await tester.ensureVisible(find.text('Day 2'));
+    await tester.pump();
+    await tester.tap(find.text('Day 2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
     expect(find.text('MongoDB & NoSQL Data Modeling'), findsOneWidget);
+    expect(find.text('HTML5 & Semantic Markup'), findsNothing);
+    // Day 2 is locked for this guest — actions give way to the enroll hint.
+    expect(find.text('Watch recording'), findsNothing);
+    expect(find.textContaining('Log in and enroll to unlock'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Course detail: tapping an offer card\'s CTA posts /respond and settles '
+    'the button into its done state',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final home = locator<HomeService>() as _FakeHomeService;
+      home.offerResponses.clear();
+
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.ensureVisible(find.text('Info'));
+      await tester.pump();
+      await tester.tap(find.text('Info'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // POST /courses/1/modules/27/respond fired exactly once…
+      expect(home.offerResponses, [(courseId: 1, moduleId: 27)]);
+      // …and the CTA is replaced by the responded state.
+      expect(find.text('Info'), findsNothing);
+      expect(find.text('Requested'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Course detail: pending_verification shows "Payment under review" and '
@@ -1029,7 +1142,6 @@ void main() {
   test('CourseModuleModel parses status, lock and action affordances', () {
     final recorded = CourseModuleModel.fromJson({
       'id': 14,
-      'bundleId': 3,
       'title': 'HTML5',
       'status': 'completed',
       'recordedClassUrl': 'https://youtu.be/pQN-pnXPaVg',
@@ -1039,10 +1151,10 @@ void main() {
     expect(recorded.isLocked, isFalse);
     expect(recorded.hasRecording, isTrue);
     expect(recorded.isPlayable, isTrue);
+    expect(recorded.isOffer, isFalse);
 
     final lockedLive = CourseModuleModel.fromJson({
       'id': 21,
-      'bundleId': 5,
       'title': 'MongoDB',
       'status': 'scheduled',
       'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
@@ -1052,28 +1164,49 @@ void main() {
     expect(lockedLive.isLocked, isTrue);
     expect(lockedLive.hasLiveClass, isTrue);
     expect(lockedLive.isPlayable, isFalse); // locked → not actionable
+
+    // The flat `/modules` feed interleaves promo "offer" cards with the
+    // actual day content — these are excluded from day-tab numbering.
+    final offer = CourseModuleModel.fromJson({
+      'id': 27,
+      'title': 'You will get first 2 live classes for free',
+      'type': 'offer',
+      'offerData': {
+        'image': 'https://example.com/offer.webp',
+        'layout': 'info',
+      },
+      'status': 'completed',
+      'isAdminCreated': false,
+      'isUnlocked': true,
+      'hasResponded': false,
+    });
+    expect(offer.isOffer, isTrue);
+    expect(offer.offerData?.image, 'https://example.com/offer.webp');
+    expect(offer.hasResponded, isFalse);
   });
 
-  test('moduleBundles groups by bundleId and orders by module order', () {
-    CourseModuleModel m(int id, int bundle, int order) =>
-        CourseModuleModel.fromJson({
-          'id': id,
-          'bundleId': bundle,
-          'title': 'M$id',
-          'order': order,
-          'status': 'completed',
-          'isUnlocked': true,
-        });
-    // Deliberately out of order and interleaved across bundles.
+  test('CourseDetailState splits offer cards out of the day-tab list', () {
+    CourseModuleModel day(int id, String title) => CourseModuleModel.fromJson({
+      'id': id,
+      'title': title,
+      'status': 'completed',
+      'isUnlocked': true,
+    });
+    CourseModuleModel offer(int id) => CourseModuleModel.fromJson({
+      'id': id,
+      'title': 'Free live classes',
+      'type': 'offer',
+      'isUnlocked': true,
+    });
+    // Deliberately interleaved, mirroring the real API order.
     final state = CourseDetailState(
       status: CourseDetailStatus.success,
-      modules: [m(3, 5, 9), m(1, 3, 2), m(2, 3, 4), m(4, 5, 10)],
+      modules: [offer(27), day(16, 'JS'), day(15, 'CSS'), day(14, 'HTML')],
     );
-    final bundles = state.moduleBundles;
 
-    expect(bundles.map((b) => b.bundleId), [3, 5]); // bundle 3 first (order 2)
-    expect(bundles.first.modules.map((m) => m.id), [1, 2]); // sorted by order
-    expect(bundles.first.lectureCount, 2);
+    expect(state.offerModules.map((m) => m.id), [27]);
+    // Day order follows API order, not id/order — no client-side sorting.
+    expect(state.dayModules.map((m) => m.title), ['JS', 'CSS', 'HTML']);
   });
 
   test('CourseDetailState gates content on login and Explore on purchase', () {
@@ -1441,6 +1574,26 @@ void main() {
     // A scheduled, no-recording module shows the placeholder + Join, not a
     // WebView player.
     expect(find.text('Join live class'), findsOneWidget);
+
+    // The promo card shows as a strip above the player, and is excluded from
+    // the Day tabs (2 real classes → Day 1 and Day 2, no Day 3).
+    expect(find.text('OFFER'), findsOneWidget);
+    expect(
+      find.text('You will get first 2 live classes for free'),
+      findsOneWidget,
+    );
+    expect(find.text('Day 3'), findsNothing);
+
+    // Day tabs pick the class, mirroring the course-detail curriculum.
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsOneWidget);
+
+    await tester.tap(find.text('Day 2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('React.js: Components, Hooks & State'), findsOneWidget);
+    expect(find.text('JavaScript Fundamentals & the DOM'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -56,6 +56,33 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     );
   }
 
+  /// Records the student's response to a promo `offer` module and flips that
+  /// module's `hasResponded` locally, so the banner's button settles into its
+  /// done state without a full reload. Returns the failure, or null on success.
+  Future<Failure?> respondToOffer(int moduleId) async {
+    final courseId = _courseId;
+    if (courseId == null) return null;
+    final result = await _service.respondToOffer(
+      courseId: courseId,
+      moduleId: moduleId,
+    );
+    if (isClosed) return null;
+    return result.when(
+      success: (_) {
+        safeEmit(
+          state.copyWith(
+            modules: [
+              for (final m in state.modules)
+                if (m.id == moduleId) m.copyWith(hasResponded: true) else m,
+            ],
+          ),
+        );
+        return null;
+      },
+      failure: (failure) => failure,
+    );
+  }
+
   Future<void> retry() async {
     final courseId = _courseId;
     if (courseId != null) await load(courseId);

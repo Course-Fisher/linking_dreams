@@ -64,9 +64,16 @@ class CustomButton extends StatelessWidget {
           icon!,
           const SizedBox(width: AppConstants.spacingSm),
         ],
-        Text(
-          text,
-          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+        // Flexible so an icon + a long label ellipsizes instead of overflowing
+        // the button in narrow columns (cards, sheets, split rows).
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+          ),
         ),
       ],
     );

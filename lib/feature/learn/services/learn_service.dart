@@ -6,8 +6,16 @@ import '../models/index.dart';
 /// their per-module content (notes / resources / assignments / announcements /
 /// progress), plus assignment submissions.
 abstract interface class LearnService {
-  /// `GET /courses/:id/modules` — cohort modules (Live Classes).
+  /// `GET /courses/:id/modules` — cohort modules (Live Classes), plus any
+  /// promo `offer` cards mixed into the same feed.
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId);
+
+  /// `POST /courses/:courseId/modules/:moduleId/respond` — records that the
+  /// student acted on a promo `offer` module.
+  Future<Result<ModuleOfferResponse>> respondToOffer({
+    required int courseId,
+    required int moduleId,
+  });
 
   /// `GET /courses/:id/curriculum` — sections → lessons (Course Content).
   Future<Result<List<CourseSectionSummary>>> fetchCurriculum(int courseId);

@@ -86,6 +86,23 @@ class HomeServiceImpl implements HomeService {
   }
 
   @override
+  Future<Result<ModuleOfferResponse>> respondToOffer({
+    required int courseId,
+    required int moduleId,
+  }) {
+    return _apiClient.post<ModuleOfferResponse>(
+      ApiEndpoints.moduleRespond(courseId, moduleId),
+      parser: (json) => ModuleOfferResponse.fromJson(
+        // The row is returned bare, but tolerate a {data: …} envelope.
+        (json is Map<String, dynamic> && json['data'] is Map<String, dynamic>
+                ? json['data']
+                : json)
+            as Map<String, dynamic>,
+      ),
+    );
+  }
+
+  @override
   Future<Result<List<CourseModel>>> searchCourses({
     String? search,
     int? categoryId,

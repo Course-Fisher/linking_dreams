@@ -12,7 +12,10 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
 
   final LearnService _service;
 
-  Future<void> load(int moduleId) async {
+  /// Loads everything attached to [moduleId]. Pass [courseId] to also pull the
+  /// student's assignment submissions, so the caller can render submit state
+  /// without a `LearnCubit` (the course-detail day panel does this).
+  Future<void> load(int moduleId, {int? courseId}) async {
     // Already showing this module — don't refetch on a rebuild.
     if (state.moduleId == moduleId &&
         state.status == ModuleContentStatus.success) {
@@ -30,12 +33,16 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
     final assignmentsFuture = _service.fetchModuleAssignments(moduleId);
     final announcementsFuture = _service.fetchModuleAnnouncements(moduleId);
     final progressFuture = _service.fetchModuleProgress(moduleId);
+    final submissionsFuture = courseId == null
+        ? null
+        : _service.fetchMyAssignmentSubmissions(courseId);
 
     final notes = await notesFuture;
     final resources = await resourcesFuture;
     final assignments = await assignmentsFuture;
     final announcements = await announcementsFuture;
     final progress = await progressFuture;
+    final submissions = await submissionsFuture;
     if (isClosed || state.moduleId != moduleId) return;
 
     safeEmit(
@@ -47,7 +54,32 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
         assignments: assignments.dataOrNull ?? const [],
         announcements: announcements.dataOrNull ?? const [],
         progress: progress.dataOrNull,
+        submissionsByAssignmentId: {
+          for (final s in submissions?.dataOrNull ?? const [])
+            s.assignmentId: s,
+        },
       ),
+    );
+  }
+
+  /// Submits [notes] for [assignmentId]; on success folds the returned
+  /// submission into the map so the tile reflects it. Returns whether it worked.
+  Future<bool> submitAssignment(int assignmentId, String notes) async {
+    final result = await _service.submitAssignment(assignmentId, notes: notes);
+    if (isClosed) return false;
+    return result.when(
+      success: (submission) {
+        safeEmit(
+          state.copyWith(
+            submissionsByAssignmentId: {
+              ...state.submissionsByAssignmentId,
+              submission.assignmentId: submission,
+            },
+          ),
+        );
+        return true;
+      },
+      failure: (_) => false,
     );
   }
 }

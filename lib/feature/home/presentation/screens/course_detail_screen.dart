@@ -37,6 +37,11 @@ class CourseDetailScreen extends StatelessWidget {
         BlocProvider<ManualCheckoutCubit>(
           create: (_) => locator<ManualCheckoutCubit>(),
         ),
+        // Notes / resources / assignments for whichever day tab is open in the
+        // curriculum below. Reloaded by _ContentPreview as the tab changes.
+        BlocProvider<ModuleContentCubit>(
+          create: (_) => locator<ModuleContentCubit>(),
+        ),
       ],
       child: const _CourseDetailView(),
     );
@@ -264,8 +269,8 @@ class _Sheet extends StatelessWidget {
           _WhatYouWillLearn(course: course),
           const SizedBox(height: AppConstants.spacingLg),
           _ContentPreview(
-            course: course,
-            bundles: state.moduleBundles,
+            courseId: course.id,
+            modules: state.modules,
             isLoggedIn: state.isLoggedIn,
           ),
           _CourseIncludes(course: course),
@@ -1109,20 +1114,19 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
 // ─── Content preview ────────────────────────────────────────────────────────
 
-/// The curriculum accordion, driven by `GET /courses/:id/modules`: collapsible
-/// bundles, each revealing its modules (live/recorded classes).
-///
-/// Bundles start expanded for short courses (content visible at a glance) and
-/// collapsed for long ones, with an expand/collapse-all toggle.
+/// The curriculum, driven by `GET /courses/:id/modules`: a flat, API-ordered
+/// list mixing day content (`type: "regular"`) with the occasional promo card
+/// (`type: "offer"`). Promo cards render as banners; the rest become one tab
+/// per day ("Day 1", "Day 2", …).
 class _ContentPreview extends StatefulWidget {
   const _ContentPreview({
-    required this.course,
-    required this.bundles,
+    required this.courseId,
+    required this.modules,
     required this.isLoggedIn,
   });
 
-  final CourseModel course;
-  final List<ModuleBundle> bundles;
+  final int courseId;
+  final List<CourseModuleModel> modules;
 
   /// Only used to pick the right "why is this locked" message (log in vs enroll).
   final bool isLoggedIn;
@@ -1131,97 +1135,100 @@ class _ContentPreview extends StatefulWidget {
   State<_ContentPreview> createState() => _ContentPreviewState();
 }
 
-class _ContentPreviewState extends State<_ContentPreview> {
-  /// Above this many bundles we start collapsed rather than dumping a wall of
-  /// modules on the user.
-  static const int _autoExpandLimit = 6;
+class _ContentPreviewState extends State<_ContentPreview>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController = _newController(_dayModules.length, 0);
 
-  /// Indices of the bundles currently open.
-  late Set<int> _expanded = _initialExpanded();
+  List<CourseModuleModel> get _dayModules =>
+      widget.modules.where((m) => !m.isOffer).toList();
 
-  List<ModuleBundle> get _bundles => widget.bundles;
+  List<CourseModuleModel> get _offerModules =>
+      widget.modules.where((m) => m.isOffer).toList();
 
-  Set<int> _initialExpanded() {
-    final count = widget.bundles.length;
-    if (count == 0) return {};
-    if (count <= _autoExpandLimit) {
-      return {for (var i = 0; i < count; i++) i};
-    }
-    return {0};
+  TabController _newController(int length, int initialIndex) =>
+      TabController(length: length, vsync: this, initialIndex: initialIndex)
+        ..addListener(_onTabChanged);
+
+  @override
+  void initState() {
+    super.initState();
+    // The modules usually arrive after the first frame; didUpdateWidget picks
+    // those up. This covers the already-loaded case (e.g. a pull-to-refresh).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSelectedDay());
   }
 
-  /// Bundle title: reuse the preview section titles positionally when their
-  /// count matches (the two feeds are ordered the same), else "Part N".
-  String _bundleTitle(int index) {
-    final sections = widget.course.sections ?? const <CourseSectionSummary>[];
-    if (sections.length == _bundles.length && index < sections.length) {
-      return sections[index].title;
+  @override
+  void didUpdateWidget(covariant _ContentPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final newCount = _dayModules.length;
+    final oldCount = oldWidget.modules.where((m) => !m.isOffer).length;
+    if (oldCount != newCount) {
+      final previousIndex = _tabController.index;
+      _tabController
+        ..removeListener(_onTabChanged)
+        ..dispose();
+      _tabController = _newController(
+        newCount,
+        previousIndex < newCount ? previousIndex : 0,
+      );
     }
-    return 'Part ${index + 1}';
+    _loadSelectedDay();
   }
 
-  bool get _allExpanded =>
-      _bundles.isNotEmpty && _expanded.length == _bundles.length;
+  @override
+  void dispose() {
+    _tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
+    super.dispose();
+  }
 
-  void _toggleAll() => setState(() {
-    _expanded = _allExpanded
-        ? <int>{}
-        : {for (var i = 0; i < _bundles.length; i++) i};
-  });
+  void _onTabChanged() {
+    // Fires twice per tap (start + end of the animation); only act on the end.
+    if (_tabController.indexIsChanging) return;
+    _loadSelectedDay();
+  }
 
-  void _toggle(int index) => setState(() {
-    _expanded.contains(index) ? _expanded.remove(index) : _expanded.add(index);
-  });
+  /// Pulls notes/resources/assignments for the open day. Locked days are
+  /// skipped — the endpoints are enrollment-gated and would only 401.
+  void _loadSelectedDay() {
+    if (!mounted) return;
+    final days = _dayModules;
+    if (days.isEmpty) return;
+    final module = days[_tabController.index.clamp(0, days.length - 1)];
+    if (module.isLocked) return;
+    context.read<ModuleContentCubit>().load(
+      module.id,
+      courseId: widget.courseId,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final bundles = _bundles;
-    final lectureCount = bundles.fold<int>(0, (n, b) => n + b.lectureCount);
-
-    // Curriculum summary line: "3 sections • 10 lectures".
-    final summary = <String>[
-      if (bundles.isNotEmpty)
-        '${bundles.length} section${bundles.length == 1 ? '' : 's'}',
-      if (lectureCount > 0)
-        '$lectureCount lecture${lectureCount == 1 ? '' : 's'}',
-    ].join(' • ');
+    final dayModules = _dayModules;
+    final offers = _offerModules;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(child: _SectionLabel('Course content')),
-            if (bundles.length > 1)
-              TextButton(
-                onPressed: _toggleAll,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppConstants.spacingSm,
-                  ),
-                ),
-                child: Text(
-                  _allExpanded ? 'Collapse all' : 'Expand all',
-                  style: context.textTheme.labelMedium?.copyWith(
-                    color: context.colors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (summary.isNotEmpty) ...[
+        _SectionLabel('Course content'),
+        if (dayModules.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingXs),
           Text(
-            summary,
+            '${dayModules.length} day${dayModules.length == 1 ? '' : 's'}',
             style: context.textTheme.bodySmall?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
         ],
         const SizedBox(height: AppConstants.spacingSm),
-        if (bundles.isEmpty)
+        for (final offer in offers)
+          OfferCard(
+            module: offer,
+            onRespond: () =>
+                context.read<CourseDetailCubit>().respondToOffer(offer.id),
+          ),
+        if (dayModules.isEmpty)
           Text(
             'Course content will appear here soon.',
             style: context.textTheme.bodyMedium?.copyWith(
@@ -1240,22 +1247,39 @@ class _ContentPreviewState extends State<_ContentPreview> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (final (index, bundle) in bundles.indexed) ...[
-                  if (index > 0)
-                    Divider(
-                      height: 1,
-                      color: context.colors.outlineVariant.withValues(
-                        alpha: 0.5,
+                TabBar(
+                  controller: _tabController,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  tabs: [
+                    for (var i = 0; i < dayModules.length; i++)
+                      Tab(text: 'Day ${i + 1}'),
+                  ],
+                ),
+                Divider(
+                  height: 1,
+                  color: context.colors.outlineVariant.withValues(alpha: 0.5),
+                ),
+                AnimatedBuilder(
+                  animation: _tabController,
+                  builder: (context, _) {
+                    final index = _tabController.index.clamp(
+                      0,
+                      dayModules.length - 1,
+                    );
+                    return AnimatedContentSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: KeyedSubtree(
+                        key: ValueKey(index),
+                        child: _DayPanel(
+                          module: dayModules[index],
+                          courseId: widget.courseId,
+                          isLoggedIn: widget.isLoggedIn,
+                        ),
                       ),
-                    ),
-                  _ModuleBundlePanel(
-                    title: _bundleTitle(index),
-                    bundle: bundle,
-                    expanded: _expanded.contains(index),
-                    isLoggedIn: widget.isLoggedIn,
-                    onToggle: () => _toggle(index),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -1264,94 +1288,472 @@ class _ContentPreviewState extends State<_ContentPreview> {
   }
 }
 
-/// One collapsible bundle: a tappable header plus its modules, revealed with a
-/// smooth height animation.
-class _ModuleBundlePanel extends StatelessWidget {
-  const _ModuleBundlePanel({
-    required this.title,
-    required this.bundle,
-    required this.expanded,
+/// One day's content: title + description, then the day's actions — join the
+/// live class, resources, the recording, notes, assignments and a way to ask
+/// the instructor something.
+class _DayPanel extends StatelessWidget {
+  const _DayPanel({
+    required this.module,
+    required this.courseId,
     required this.isLoggedIn,
-    required this.onToggle,
   });
 
-  final String title;
-  final ModuleBundle bundle;
-  final bool expanded;
+  final CourseModuleModel module;
+  final int courseId;
   final bool isLoggedIn;
-  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final description = module.description?.trim();
+    return Padding(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            module.title,
+            style: context.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          _DayStatusLine(module: module),
+          if (description != null && description.isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              stripHtml(description),
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+          ],
+          if (module.isLocked)
+            _DayLockedNotice(isLoggedIn: isLoggedIn)
+          else
+            _DayActions(module: module, courseId: courseId),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Live now" / "Scheduled" / "Completed" pill, plus the class date.
+class _DayStatusLine extends StatelessWidget {
+  const _DayStatusLine({required this.module});
+
+  final CourseModuleModel module;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final count = bundle.lectureCount;
-    final meta = '$count lecture${count == 1 ? '' : 's'}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final (String label, Color color) = module.isLive
+        ? ('Live now', colors.error)
+        : module.isCompleted
+        ? ('Completed', AppColors.successColor(context))
+        : ('Scheduled', colors.onSurfaceVariant);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppConstants.spacingSm,
+      runSpacing: 4,
       children: [
-        InkWell(
-          onTap: bundle.modules.isEmpty ? null : onToggle,
-          child: Container(
-            color: colors.surfaceContainerLow.withValues(alpha: 0.6),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.spacingMd,
-              vertical: AppConstants.spacingMd - 2,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: context.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppConstants.spacingSm),
-                Text(
-                  meta,
-                  style: context.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                if (bundle.modules.isNotEmpty) ...[
-                  const SizedBox(width: AppConstants.spacingXs),
-                  AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppConstants.radius),
+          ),
+          child: Text(
+            label,
+            style: context.textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: expanded
-              ? Column(
-                  children: [
-                    for (final module in bundle.modules)
-                      _ModuleRow(module: module, isLoggedIn: isLoggedIn),
-                  ],
-                )
-              : const SizedBox(width: double.infinity),
-        ),
+        if (module.startTime != null)
+          Text(
+            DateFormat.yMMMEd().format(module.startTime!.toLocal()),
+            style: context.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
       ],
     );
   }
 }
 
-/// Prompts an un-signed-in user to log in before accessing course content.
-void _requireLogin(BuildContext context) =>
-    promptLogin(context, message: 'Log in to access course content');
+/// Shown instead of the day's actions until the student can access it.
+class _DayLockedNotice extends StatelessWidget {
+  const _DayLockedNotice({required this.isLoggedIn});
+
+  final bool isLoggedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+      child: Row(
+        children: [
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 18,
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppConstants.spacingSm),
+          Expanded(
+            child: Text(
+              isLoggedIn
+                  ? 'Enroll in this course to unlock this class.'
+                  : 'Log in and enroll to unlock this class.',
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bulleted action list for an unlocked day. Each block hides itself when
+/// the day has nothing of that kind.
+class _DayActions extends StatelessWidget {
+  const _DayActions({required this.module, required this.courseId});
+
+  final CourseModuleModel module;
+  final int courseId;
+
+  /// "8:00 – 9:00 PM" from the module's start/end, or just the start.
+  String? get _classTime {
+    final start = module.startTime?.toLocal();
+    if (start == null) return null;
+    final end = module.endTime?.toLocal();
+    final fmt = DateFormat.jm();
+    return end == null
+        ? fmt.format(start)
+        : '${fmt.format(start)} – ${fmt.format(end)}';
+  }
+
+  Future<void> _join(BuildContext context) async {
+    final opened = await openExternalUrl(module.joinClassUrl);
+    if (!opened && context.mounted) {
+      context.showSnackBar("Couldn't open the live class", isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<ModuleContentCubit, ModuleContentState>(
+      builder: (context, content) {
+        // Only trust the payload once it belongs to *this* day.
+        final isThisDay = content.moduleId == module.id;
+        final loading =
+            !isThisDay || content.status == ModuleContentStatus.loading;
+        final notes = isThisDay ? content.notes : const <ModuleNoteModel>[];
+        final resources = isThisDay
+            ? content.resources
+            : const <ModuleResourceModel>[];
+        final assignments = isThisDay
+            ? content.assignments
+            : const <ModuleAssignmentModel>[];
+        final time = _classTime;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (module.hasLiveClass)
+              _DaySection(
+                icon: Icons.videocam_rounded,
+                label: time == null ? 'Join class' : 'Join class ($time)',
+                child: CustomButton(
+                  text: module.isLive ? 'Join live class' : 'Join class',
+                  icon: const Icon(Icons.videocam_rounded, size: 18),
+                  onPressed: () => _join(context),
+                ),
+              ),
+            if (loading)
+              const _DayContentSkeleton()
+            else ...[
+              if (resources.isNotEmpty)
+                _DaySection(
+                  icon: Icons.folder_open_rounded,
+                  label: 'Resources',
+                  child: Wrap(
+                    spacing: AppConstants.spacingSm,
+                    runSpacing: AppConstants.spacingSm,
+                    children: [
+                      for (final r in resources) _ResourceChip(resource: r),
+                    ],
+                  ),
+                ),
+              if (module.hasRecording)
+                _DaySection(
+                  icon: Icons.play_circle_outline_rounded,
+                  label: 'Recorded class',
+                  child: CustomButton.outlined(
+                    text: 'Watch recording',
+                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    onPressed: () => openVideoPlayer(
+                      context,
+                      url: module.recordedClassUrl,
+                      title: module.title,
+                    ),
+                  ),
+                ),
+              if (notes.isNotEmpty)
+                _DaySection(
+                  icon: Icons.sticky_note_2_outlined,
+                  label: 'Notes',
+                  child: Wrap(
+                    spacing: AppConstants.spacingSm,
+                    runSpacing: AppConstants.spacingSm,
+                    children: [for (final n in notes) _NoteChip(note: n)],
+                  ),
+                ),
+              if (assignments.isNotEmpty)
+                _DaySection(
+                  icon: Icons.assignment_outlined,
+                  label: 'Assignments',
+                  child: Column(
+                    children: [
+                      for (final a in assignments)
+                        ModuleAssignmentTile(
+                          assignment: a,
+                          submission: content.submissionFor(a.id),
+                          onSubmit: () => _openSubmitSheet(context, a, content),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+            _DaySection(
+              icon: Icons.help_outline_rounded,
+              label: 'Your notes or query',
+              child: CustomButton.outlined(
+                text: 'Ask the instructor',
+                icon: const Icon(Icons.forum_outlined, size: 18),
+                onPressed: () => context.pushNamed(
+                  AppRoutes.courseForum,
+                  pathParameters: {'courseId': '$courseId'},
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openSubmitSheet(
+    BuildContext context,
+    ModuleAssignmentModel assignment,
+    ModuleContentState content,
+  ) {
+    final cubit = context.read<ModuleContentCubit>();
+    AssignmentSubmitSheet.show(
+      context,
+      assignment: assignment,
+      initialNotes: content.submissionFor(assignment.id)?.notes ?? '',
+      onSubmit: (notes) => cubit.submitAssignment(assignment.id, notes),
+    );
+  }
+}
+
+/// One bulleted block in the day panel: a small icon + label, then its content.
+class _DaySection extends StatelessWidget {
+  const _DaySection({
+    required this.icon,
+    required this.label,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: colors.primary),
+              const SizedBox(width: AppConstants.spacingSm),
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// A compact resource pill — ".pdf" / ".img" style, opens externally.
+class _ResourceChip extends StatelessWidget {
+  const _ResourceChip({required this.resource});
+
+  final ModuleResourceModel resource;
+
+  Future<void> _open(BuildContext context) async {
+    final url = resource.primaryUrl;
+    if (url == null) {
+      context.showSnackBar('This resource is unavailable');
+      return;
+    }
+    final opened = await openExternalUrl(url);
+    if (!opened && context.mounted) {
+      context.showSnackBar("Couldn't open this resource", isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return _Chip(
+      icon: resource.icon,
+      label: resource.title.trim().isEmpty
+          ? resource.type.toUpperCase()
+          : resource.title.trim(),
+      trailing: Icon(
+        Icons.open_in_new_rounded,
+        size: 13,
+        color: colors.primary,
+      ),
+      onTap: () => _open(context),
+    );
+  }
+}
+
+/// A note pill; tapping opens the full note (content + attachments).
+class _NoteChip extends StatelessWidget {
+  const _NoteChip({required this.note});
+
+  final ModuleNoteModel note;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Chip(
+      icon: Icons.sticky_note_2_outlined,
+      label: note.title.trim().isEmpty ? 'Note' : note.title.trim(),
+      onTap: () => CustomBottomSheet.show<void>(
+        context: context,
+        title: note.title.trim().isEmpty ? 'Note' : note.title.trim(),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (note.content.trim().isNotEmpty)
+                Text(
+                  stripHtml(note.content),
+                  style: context.textTheme.bodyMedium?.copyWith(height: 1.5),
+                ),
+              for (final file in note.files) LearnFileRow(file: file),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The shared pill shape behind resource/note chips.
+class _Chip extends StatelessWidget {
+  const _Chip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(AppConstants.radius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacingSm + 2,
+            vertical: AppConstants.spacingSm,
+          ),
+          constraints: const BoxConstraints(maxWidth: 220),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppConstants.radius),
+            border: Border.all(color: AppColors.courseBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: colors.primary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[const SizedBox(width: 6), trailing!],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder rows while the day's notes/resources/assignments load.
+class _DayContentSkeleton extends StatelessWidget {
+  const _DayContentSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ShimmerBox(width: 120, height: 14),
+          SizedBox(height: AppConstants.spacingSm),
+          ShimmerBox(width: double.infinity, height: 38),
+          SizedBox(height: AppConstants.spacingMd),
+          ShimmerBox(width: 100, height: 14),
+          SizedBox(height: AppConstants.spacingSm),
+          ShimmerBox(width: double.infinity, height: 38),
+        ],
+      ),
+    );
+  }
+}
 
 /// Shown in place of the Explore links until the student purchases/enrolls.
 class _LockedExplore extends StatelessWidget {
@@ -1406,179 +1808,6 @@ class _LockedExplore extends StatelessWidget {
     );
   }
 }
-
-/// A single module (live/recorded class) under its bundle.
-///
-/// Access is the module's own [CourseModuleModel.isUnlocked] — not the sign-in
-/// flag. An unlocked, completed module plays its recording (YouTube) in the
-/// full-screen player; an unlocked live class opens its join link; locked ones
-/// prompt sign-in / enrollment.
-class _ModuleRow extends StatelessWidget {
-  const _ModuleRow({required this.module, required this.isLoggedIn});
-
-  final CourseModuleModel module;
-
-  /// Only used to pick the right "why is this locked" message.
-  final bool isLoggedIn;
-
-  IconData get _icon {
-    if (module.isLocked) return Icons.lock_outline_rounded;
-    if (module.isLive) return Icons.sensors_rounded;
-    if (module.hasRecording) return Icons.play_circle_outline_rounded;
-    if (module.isScheduled) return Icons.event_outlined;
-    return Icons.play_circle_outline_rounded;
-  }
-
-  /// Meta line under the title: the schedule for an upcoming class, else null.
-  String? get _subtitle {
-    if (module.isScheduled && module.startTime != null) {
-      return 'Live · ${DateFormat('MMM d, h:mm a').format(module.startTime!.toLocal())}';
-    }
-    if (module.isLive) return 'Live now';
-    return null;
-  }
-
-  Future<void> _onTap(BuildContext context) async {
-    if (module.isLocked) {
-      if (!isLoggedIn) {
-        _requireLogin(context);
-      } else {
-        context.showSnackBar('Enroll in this course to unlock this class');
-      }
-      return;
-    }
-    if (module.hasRecording) {
-      // Full-screen player for YouTube; external fallback otherwise.
-      await openVideoPlayer(
-        context,
-        url: module.recordedClassUrl,
-        title: module.title,
-      );
-      return;
-    }
-    if (module.hasLiveClass) {
-      final opened = await openExternalUrl(module.joinClassUrl);
-      if (!opened && context.mounted) {
-        context.showSnackBar("Couldn't open the live class", isError: true);
-      }
-      return;
-    }
-    context.showSnackBar('The recording will be available after the class');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final locked = module.isLocked;
-    final actionable = module.isPlayable;
-    final subtitle = _subtitle;
-    return InkWell(
-      onTap: () => _onTap(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd,
-          vertical: AppConstants.spacingSm + 2,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(
-                _icon,
-                size: 18,
-                color: locked
-                    ? colors.onSurfaceVariant
-                    : module.isLive
-                    ? colors.error
-                    : colors.primary,
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingSm + 2),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    module.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.bodySmall?.copyWith(
-                      // Actionable modules read as links; the rest stay muted.
-                      color: actionable
-                          ? colors.primary
-                          : locked
-                          ? colors.onSurfaceVariant
-                          : colors.onSurface,
-                      fontWeight: actionable
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: module.isLive
-                            ? colors.error
-                            : colors.onSurfaceVariant,
-                        fontWeight: module.isLive
-                            ? FontWeight.w700
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingSm),
-            _ModuleTrailing(module: module),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The right-hand affordance for a module row: a "Watch"/"Join" hint when it's
-/// actionable, or a lock icon when it isn't.
-class _ModuleTrailing extends StatelessWidget {
-  const _ModuleTrailing({required this.module});
-
-  final CourseModuleModel module;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    if (module.isLocked) {
-      return Icon(Icons.lock_rounded, size: 14, color: colors.onSurfaceVariant);
-    }
-    final (IconData icon, String label)? hint = module.hasRecording
-        ? (Icons.play_circle_fill_rounded, 'Watch')
-        : (module.isLive || module.hasLiveClass)
-        ? (Icons.videocam_rounded, 'Join')
-        : null;
-    if (hint == null) return const SizedBox.shrink();
-    final color = module.isLive ? colors.error : colors.primary;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(hint.$1, size: 14, color: color),
-        const SizedBox(width: 4),
-        Text(
-          hint.$2,
-          style: context.textTheme.labelSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ─── Shared building blocks ─────────────────────────────────────────────────
 
 /// Thin wrapper over the shared [SectionHeader] so every in-page subsection

@@ -13,6 +13,7 @@ class ModuleContentState {
     this.assignments = const [],
     this.announcements = const [],
     this.progress,
+    this.submissionsByAssignmentId = const {},
   });
 
   final ModuleContentStatus status;
@@ -23,5 +24,36 @@ class ModuleContentState {
   final List<ModuleAnnouncementModel> announcements;
   final ModuleProgressModel? progress;
 
+  /// The student's own submissions, keyed by assignment — only populated when
+  /// [ModuleContentCubit.load] was given a `courseId` (the course-detail day
+  /// panel). The learn screen keeps its own course-wide map on `LearnCubit`.
+  final Map<int, AssignmentSubmissionModel> submissionsByAssignmentId;
+
   bool get isCompleted => progress?.isCompleted ?? false;
+
+  AssignmentSubmissionModel? submissionFor(int assignmentId) =>
+      submissionsByAssignmentId[assignmentId];
+
+  ModuleContentState copyWith({
+    ModuleContentStatus? status,
+    int? moduleId,
+    List<ModuleNoteModel>? notes,
+    List<ModuleResourceModel>? resources,
+    List<ModuleAssignmentModel>? assignments,
+    List<ModuleAnnouncementModel>? announcements,
+    ModuleProgressModel? progress,
+    Map<int, AssignmentSubmissionModel>? submissionsByAssignmentId,
+  }) {
+    return ModuleContentState(
+      status: status ?? this.status,
+      moduleId: moduleId ?? this.moduleId,
+      notes: notes ?? this.notes,
+      resources: resources ?? this.resources,
+      assignments: assignments ?? this.assignments,
+      announcements: announcements ?? this.announcements,
+      progress: progress ?? this.progress,
+      submissionsByAssignmentId:
+          submissionsByAssignmentId ?? this.submissionsByAssignmentId,
+    );
+  }
 }
