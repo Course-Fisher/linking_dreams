@@ -199,6 +199,10 @@ class _FakeHomeService implements HomeService {
     int page = 1,
     int limit = 10,
   }) async => const Result.success([]);
+
+  @override
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id) async =>
+      const Result.success([]);
 }
 
 class _FakeLearningService implements LearningService {

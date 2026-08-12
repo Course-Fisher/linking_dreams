@@ -12,10 +12,12 @@ abstract interface class PaymentService {
   ///
   /// [mode] is `full` (default) or `free` (free-tier join of a paid course).
   /// Pass [sectionIds] for a section-only purchase — [mode] is omitted then.
+  /// Pass [bundleIds] for installment bundle purchase.
   Future<Result<EnrollmentIntentResult>> createEnrollmentIntent({
     required int courseId,
     String mode = 'full',
     List<int>? sectionIds,
+    List<int>? bundleIds,
     String? couponCode,
     String provider = 'esewa_sdk',
   });

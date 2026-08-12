@@ -29,7 +29,11 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
   final PaymentService _paymentService;
   final ManualPaymentService _manualService;
 
-  Future<void> startCheckout(int courseId, {String? couponCode}) async {
+  Future<void> startCheckout(
+    int courseId, {
+    String? couponCode,
+    List<int>? bundleIds,
+  }) async {
     if (state.isBusy) return;
     safeEmit(
       const ManualCheckoutState(status: ManualCheckoutStatus.processing),
@@ -39,6 +43,7 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
       courseId: courseId,
       couponCode: couponCode,
       provider: 'manual',
+      bundleIds: bundleIds,
     );
     if (isClosed) return;
     await result.when(

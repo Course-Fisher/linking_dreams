@@ -2040,6 +2040,7 @@ class _BottomCta extends StatelessWidget {
       originalPrice: course.originalPrice,
       hasDiscount: course.hasDiscount,
       discountPercent: course.discountPercent,
+      bundles: state.bundles,
     );
   }
 

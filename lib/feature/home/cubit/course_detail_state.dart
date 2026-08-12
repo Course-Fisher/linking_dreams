@@ -10,6 +10,7 @@ class CourseDetailState {
     this.isLoggedIn = false,
     this.relatedCourses = const [],
     this.modules = const [],
+    this.bundles = const [],
   });
 
   final CourseDetailStatus status;
@@ -26,6 +27,9 @@ class CourseDetailState {
   /// order (day content interleaved with the occasional promo "offer" card).
   final List<CourseModuleModel> modules;
 
+  /// Installment bundles for this course, from `GET /courses/:id/modules/bundles`.
+  final List<CourseBundleModel> bundles;
+
   CourseDetailState copyWith({
     CourseDetailStatus? status,
     CourseModel? course,
@@ -33,6 +37,7 @@ class CourseDetailState {
     bool? isLoggedIn,
     List<CourseModel>? relatedCourses,
     List<CourseModuleModel>? modules,
+    List<CourseBundleModel>? bundles,
   }) {
     return CourseDetailState(
       status: status ?? this.status,
@@ -41,6 +46,7 @@ class CourseDetailState {
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
       relatedCourses: relatedCourses ?? this.relatedCourses,
       modules: modules ?? this.modules,
+      bundles: bundles ?? this.bundles,
     );
   }
 

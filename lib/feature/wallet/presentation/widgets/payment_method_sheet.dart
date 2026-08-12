@@ -3,13 +3,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
+import '../../../../feature/home/models/index.dart';
 
 enum _PaymentMethod { esewa, manual }
 
+/// Purchase option: either full course or a specific installment bundle.
+enum _PurchaseOption { full, bundle }
+
 /// Bottom sheet opened by "Enroll now" for a paid course — lets the student
-/// pick eSewa (instant, automatic) or manual/QR (pay externally, upload
-/// proof, an admin reviews it) before checkout starts, plus an optional
-/// coupon code applied to whichever method is chosen.
+/// pick a purchase option (full course or individual installment bundles) and
+/// payment method (eSewa or manual/QR), plus an optional coupon code.
 class PaymentMethodSheet extends StatefulWidget {
   const PaymentMethodSheet({
     super.key,
@@ -19,6 +22,7 @@ class PaymentMethodSheet extends StatefulWidget {
     this.originalPrice,
     this.hasDiscount = false,
     this.discountPercent,
+    this.bundles = const [],
   });
 
   final int courseId;
@@ -27,6 +31,7 @@ class PaymentMethodSheet extends StatefulWidget {
   final double? originalPrice;
   final bool hasDiscount;
   final int? discountPercent;
+  final List<CourseBundleModel> bundles;
 
   static Future<void> show(
     BuildContext context, {
@@ -36,6 +41,7 @@ class PaymentMethodSheet extends StatefulWidget {
     double? originalPrice,
     bool hasDiscount = false,
     int? discountPercent,
+    List<CourseBundleModel> bundles = const [],
   }) {
     final checkoutCubit = context.read<CheckoutCubit>();
     final manualCubit = context.read<ManualCheckoutCubit>();
@@ -58,6 +64,7 @@ class PaymentMethodSheet extends StatefulWidget {
           originalPrice: originalPrice,
           hasDiscount: hasDiscount,
           discountPercent: discountPercent,
+          bundles: bundles,
         ),
       ),
     );
@@ -68,6 +75,8 @@ class PaymentMethodSheet extends StatefulWidget {
 }
 
 class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
+  _PurchaseOption _purchaseOption = _PurchaseOption.full;
+  CourseBundleModel? _selectedBundle;
   _PaymentMethod _method = _PaymentMethod.esewa;
   late final TextEditingController _couponController = TextEditingController();
 
@@ -83,15 +92,25 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
     final checkoutCubit = context.read<CheckoutCubit>();
     final manualCubit = context.read<ManualCheckoutCubit>();
     Navigator.of(context).pop();
+
+    final List<int>? bundleIds = _purchaseOption == _PurchaseOption.bundle
+        ? [_selectedBundle!.id]
+        : null;
+
     switch (_method) {
       case _PaymentMethod.esewa:
         checkoutCubit.startCheckout(
           widget.courseId,
           productName: widget.courseTitle,
           couponCode: couponCode,
+          bundleIds: bundleIds,
         );
       case _PaymentMethod.manual:
-        manualCubit.startCheckout(widget.courseId, couponCode: couponCode);
+        manualCubit.startCheckout(
+          widget.courseId,
+          couponCode: couponCode,
+          bundleIds: bundleIds,
+        );
     }
   }
 
@@ -99,6 +118,8 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final hasBundles = widget.bundles.isNotEmpty;
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppConstants.spacingLg,
@@ -106,10 +127,11 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
         AppConstants.spacingLg,
         AppConstants.spacingLg + bottomInset,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           Center(
             child: Container(
               width: 40,
@@ -127,50 +149,51 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: AppConstants.spacingXs),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: AppConstants.spacingSm,
-            runSpacing: 2,
-            children: [
-              Text(
-                'Rs. ${widget.displayPrice.toStringAsFixed(0)}',
-                style: context.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+          const SizedBox(height: AppConstants.spacingSm),
+          _PriceDisplay(
+            displayPrice: widget.displayPrice,
+            originalPrice: widget.originalPrice,
+            hasDiscount: widget.hasDiscount,
+            discountPercent: widget.discountPercent,
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+
+          if (hasBundles) ...[
+            Text(
+              'Purchase option',
+              style: context.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              if (widget.hasDiscount && widget.originalPrice != null) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    'Rs. ${widget.originalPrice!.toStringAsFixed(0)}',
-                    style: context.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      decoration: TextDecoration.lineThrough,
-                    ),
-                  ),
-                ),
-                if (widget.discountPercent != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      '${widget.discountPercent}% off',
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-              ],
-            ],
-          ),
-          const SizedBox(height: AppConstants.spacingLg),
-          CustomTextField(
-            controller: _couponController,
-            labelText: 'Coupon code (optional)',
-            hintText: 'e.g. WELCOME10',
-          ),
-          const SizedBox(height: AppConstants.spacingLg),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            _PurchaseOptionCard(
+              title: 'Full course',
+              subtitle: 'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
+              price: widget.displayPrice,
+              originalPrice: widget.originalPrice,
+              isSelected: _purchaseOption == _PurchaseOption.full,
+              onTap: () => setState(() {
+                _purchaseOption = _PurchaseOption.full;
+                _selectedBundle = null;
+              }),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            ...widget.bundles.map((bundle) => Padding(
+              padding: const EdgeInsets.only(bottom: AppConstants.spacingSm),
+              child: _PurchaseOptionCard(
+                title: bundle.displayTitle,
+                subtitle: '${bundle.moduleIds.length} module${bundle.moduleIds.length > 1 ? 's' : ''}',
+                price: bundle.priceValue,
+                isSelected: _purchaseOption == _PurchaseOption.bundle && _selectedBundle?.id == bundle.id,
+                onTap: () => setState(() {
+                  _purchaseOption = _PurchaseOption.bundle;
+                  _selectedBundle = bundle;
+                }),
+              ),
+            )),
+            const SizedBox(height: AppConstants.spacingLg),
+          ],
+
           Text(
             'Payment method',
             style: context.textTheme.labelLarge?.copyWith(
@@ -194,8 +217,175 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
             onTap: () => setState(() => _method = _PaymentMethod.manual),
           ),
           const SizedBox(height: AppConstants.spacingLg),
+          CustomTextField(
+            controller: _couponController,
+            labelText: 'Coupon code (optional)',
+            hintText: 'e.g. WELCOME10',
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
           CustomButton(text: 'Continue', onPressed: _continue),
         ],
+      ),
+    ),
+    );
+  }
+}
+
+class _PriceDisplay extends StatelessWidget {
+  const _PriceDisplay({
+    required this.displayPrice,
+    this.originalPrice,
+    this.hasDiscount = false,
+    this.discountPercent,
+  });
+
+  final double displayPrice;
+  final double? originalPrice;
+  final bool hasDiscount;
+  final int? discountPercent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: AppConstants.spacingSm,
+      runSpacing: 2,
+      children: [
+        Text(
+          'Rs. ${displayPrice.toStringAsFixed(0)}',
+          style: context.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        if (hasDiscount && originalPrice != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(
+              'Rs. ${originalPrice!.toStringAsFixed(0)}',
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+          ),
+          if (discountPercent != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppConstants.spacingSm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppConstants.radius),
+                ),
+                child: Text(
+                  '$discountPercent% off',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PurchaseOptionCard extends StatelessWidget {
+  const _PurchaseOptionCard({
+    required this.title,
+    required this.subtitle,
+    required this.price,
+    this.originalPrice,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final double price;
+  final double? originalPrice;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: isSelected
+          ? colors.primary.withValues(alpha: 0.08)
+          : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(AppConstants.spacingMd),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+            border: Border.all(
+              color: isSelected ? colors.primary : colors.outlineVariant,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isSelected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 22,
+                color: isSelected ? colors.primary : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppConstants.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: context.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Rs. ${price.toStringAsFixed(0)}',
+                    style: context.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: isSelected ? colors.primary : colors.onSurface,
+                    ),
+                  ),
+                  if (originalPrice != null && originalPrice! > price)
+                    Text(
+                      'Rs. ${originalPrice!.toStringAsFixed(0)}',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

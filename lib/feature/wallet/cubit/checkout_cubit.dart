@@ -43,6 +43,7 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     int courseId, {
     String? productName,
     String? couponCode,
+    List<int>? bundleIds,
   }) async {
     if (state.isBusy) return;
     safeEmit(const CheckoutState(status: CheckoutStatus.processing));
@@ -50,6 +51,7 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     final result = await _service.createEnrollmentIntent(
       courseId: courseId,
       couponCode: couponCode,
+      bundleIds: bundleIds,
     );
     if (isClosed) return;
     await result.when(

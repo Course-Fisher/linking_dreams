@@ -86,6 +86,14 @@ class HomeServiceImpl implements HomeService {
   }
 
   @override
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id) {
+    return _apiClient.get<List<CourseBundleModel>>(
+      '/courses/$id/modules/bundles',
+      parser: (json) => parseJsonList(json, CourseBundleModel.fromJson),
+    );
+  }
+
+  @override
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,

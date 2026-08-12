@@ -12,6 +12,7 @@ class PaymentServiceImpl implements PaymentService {
     required int courseId,
     String mode = 'full',
     List<int>? sectionIds,
+    List<int>? bundleIds,
     String? couponCode,
     String provider = 'esewa_sdk',
   }) {
@@ -20,8 +21,11 @@ class PaymentServiceImpl implements PaymentService {
       data: {
         'courseId': courseId,
         // Section-only (partial) purchases send `sectionIds` and omit `mode`.
+        // Bundle purchases send `bundleIds` and omit `mode`.
         if (sectionIds != null && sectionIds.isNotEmpty)
           'sectionIds': sectionIds
+        else if (bundleIds != null && bundleIds.isNotEmpty)
+          'bundleIds': bundleIds
         else
           'mode': mode,
         if (couponCode != null && couponCode.isNotEmpty)
