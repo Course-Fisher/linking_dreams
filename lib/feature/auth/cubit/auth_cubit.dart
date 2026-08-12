@@ -23,6 +23,18 @@ class AuthCubit extends AppCubit<AuthState> {
         name: 'AUTH',
       );
       safeEmit(const AuthState(status: AuthStatus.unauthenticated));
+      // Resolving as signed out has to mean signed out *everywhere*. Emitting
+      // alone left the token on disk, and the router used to read that token to
+      // decide who may be in the app — so the app let the user in while every
+      // login-gated screen showed its signed-out gate, and the login screen
+      // itself bounced back to home. The router no longer trusts the token over
+      // this cubit, but the two must not drift apart in the first place.
+      try {
+        await _userCache.clear();
+        await _service.clearSession();
+      } catch (e) {
+        AppLogger.e('Bootstrap cleanup failed: $e', name: 'AUTH');
+      }
     }
   }
 

@@ -33,6 +33,8 @@ class MainNavigationScreen extends StatelessWidget {
     final wishlistCubit = locator<WishlistCubit>()..ensureLoaded();
     // Load the Home dashboard once, up here, so the Home and Explore tabs read
     // the same categories (and everything else) without a duplicate fetch.
+    // This relies on HomeCubit being a *singleton*: `build` re-runs on every
+    // router refresh, so a per-call instance would restart the fetch each time.
     final homeCubit = locator<HomeCubit>()..ensureLoaded();
     // Opens the notification session: first page + unread count, the SSE feed
     // and the device's FCM registration. Also a no-op for guests.

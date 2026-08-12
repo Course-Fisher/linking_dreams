@@ -343,11 +343,15 @@ abstract final class AppRouter {
       token = null;
     }
 
+    final auth = locator<AuthCubit>().state;
+
     return resolveRedirect(
       location: state.matchedLocation,
       onboardingLoaded: onboarding.loaded,
       onboardingCompleted: onboarding.completed,
-      isGuest: locator<AuthCubit>().state.isGuest,
+      isGuest: auth.isGuest,
+      isAuthenticated: auth.isAuthenticated,
+      sessionResolved: auth.isResolved,
       hasToken: token != null && token.isNotEmpty,
       preferencesPending: locator<PreferencesPromptGate>().pending,
     );
@@ -365,6 +369,8 @@ abstract final class AppRouter {
     required bool onboardingLoaded,
     required bool onboardingCompleted,
     required bool isGuest,
+    required bool isAuthenticated,
+    required bool sessionResolved,
     required bool hasToken,
     required bool preferencesPending,
   }) {
@@ -391,7 +397,25 @@ abstract final class AppRouter {
       return (onSplash || onOnboarding) ? AppRoutes.homePath : null;
     }
 
-    if (hasToken) {
+    // Which session does the router trust — the cubit, or the token on disk?
+    //
+    // Only until the cubit has answered. While it's still resolving (status
+    // `unknown`, i.e. the launch path) the stored token is the only signal
+    // available, and using it is what keeps a returning user off a flash of the
+    // login screen. The moment the cubit HAS resolved, it becomes the only
+    // signal that counts.
+    //
+    // Reading `hasToken` unconditionally is what caused the reported bug. Every
+    // screen gates its content on the *cubit* (`AuthState.isAuthenticated`),
+    // while this gated app access on the *token*, so any drift between the two
+    // — a token still on disk after a sign-out whose delete failed, or a session
+    // the cubit rejected without the storage wipe landing — put the app in a
+    // state where the tabs all showed the "Log in" gate but `/login` itself was
+    // an auth-flow path with `hasToken` true, and so bounced straight back to
+    // `/home`. Tapping Log in could never reach the login screen.
+    final signedIn = sessionResolved ? isAuthenticated : hasToken;
+
+    if (signedIn) {
       if (preferencesPending && location != AppRoutes.preferencesPath) {
         return '${AppRoutes.preferencesPath}?onboarding=true';
       }
@@ -405,15 +429,21 @@ abstract final class AppRouter {
       return onOnboarding ? null : AppRoutes.onboardingPath;
     }
 
-    // Onboarding is done and there's no session: land them on Login — from the
-    // splash screen especially, which otherwise has nothing to move it along.
+    // Onboarding is done and there's no session. The auth flow is the only
+    // place a signed-out non-guest belongs, so let them move freely inside it
+    // (Sign up, Forgot password, OTP and Reset password all live there) and
+    // send them to Login from anywhere else.
     //
-    // Only from splash/onboarding, though. `onAuthFlow` used to be in this
-    // condition, which meant Sign up, Forgot password, OTP and Reset password
-    // each bounced straight back to Login the moment they were pushed. A
-    // signed-out user *belongs* in the auth flow — let them move around it.
-    if (onSplash || onOnboarding) return AppRoutes.loginPath;
-    return null;
+    // "Anywhere else" is not just splash/onboarding: it's also every in-app
+    // screen they can be sitting on when the session ends — the Profile tab
+    // they just logged out from, or whatever screen a 401 expired the session
+    // under. Those used to return null, which left the user parked inside the
+    // tab shell in a signed-out state, staring at a login gate that the guard
+    // was supposed to have moved them past.
+    //
+    // Guests never reach here (they return above), so this can't strand
+    // someone who deliberately chose to browse without an account.
+    return onAuthFlow ? null : AppRoutes.loginPath;
   }
 }
 

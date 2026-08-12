@@ -13,6 +13,11 @@ class HomeCubit extends AppCubit<HomeState> {
 
   final HomeService _service;
 
+  /// Drops the dashboard back to `initial` so the next [ensureLoaded] refetches.
+  /// Called on sign-out: this cubit is a singleton, and `recommended` is
+  /// personalised, so the next account must not inherit the previous one's feed.
+  void reset() => safeEmit(const HomeState());
+
   /// Loads the dashboard only the first time. Idempotent, so it's safe to call
   /// on every navigation-shell rebuild — mirrors [WishlistCubit.ensureLoaded].
   /// This is what lets the Home and Explore tabs share one fetched dataset

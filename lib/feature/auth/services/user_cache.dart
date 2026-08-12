@@ -41,6 +41,14 @@ class SecureAuthUserCache implements AuthUserCache {
 
   static const String _userKey = 'session_user';
 
+  /// Same cap, and for the same reason, as `SecureTokenStorage._readTimeout`:
+  /// this read sits on the launch path too, between the token read and
+  /// `AuthCubit`'s first emit. A wedged Keystore channel *blocks* rather than
+  /// throwing, so without a deadline the cubit would never leave
+  /// `AuthStatus.unknown` — an app that lets you in on the stored token while
+  /// every login-gated screen renders its signed-out gate.
+  static const Duration _readTimeout = Duration(seconds: 3);
+
   final FlutterSecureStorage _storage;
   AuthUser? _cached;
   bool _loaded = false;
@@ -49,7 +57,7 @@ class SecureAuthUserCache implements AuthUserCache {
   Future<AuthUser?> read() async {
     if (_loaded) return _cached;
     try {
-      final raw = await _storage.read(key: _userKey);
+      final raw = await _storage.read(key: _userKey).timeout(_readTimeout);
       _cached = raw == null
           ? null
           : AuthUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);

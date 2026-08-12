@@ -6,6 +6,7 @@ import 'package:course_fisher/feature/webview/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../home/index.dart';
 import '../../../notification/index.dart';
 import '../../../wishlist/index.dart';
 import '../../cubit/index.dart';
@@ -75,9 +76,11 @@ class _ProfileView extends StatelessWidget {
     // anything else persisted). The router's auth guard sees the state flip to
     // signed-out and routes to the login screen automatically.
     await locator<AuthCubit>().signOut();
-    // Drop the singleton caches so the next account starts clean.
+    // Drop the singleton caches so the next account starts clean — the Home
+    // dashboard included, since `recommended` is personalised.
     locator<ProfileCubit>().reset();
     locator<WishlistCubit>().reset();
+    locator<HomeCubit>().reset();
   }
 
   @override

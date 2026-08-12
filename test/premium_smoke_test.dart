@@ -1350,6 +1350,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Regression: HomeCubit was a `registerFactory`, so every resolution handed
+  // back a fresh `initial` cubit. The nav shell resolves it inside `build`, so
+  // each router refresh (any auth-state change) and each return from a
+  // non-shell route restarted the whole dashboard fetch — Home and Explore
+  // dropping to skeletons — and leaked the previous instance.
+  test('HomeCubit is shared, so ensureLoaded only fetches once', () async {
+    final first = locator<HomeCubit>();
+    expect(identical(locator<HomeCubit>(), first), isTrue);
+
+    await first.ensureLoaded();
+    expect(first.state.status, HomeStatus.success);
+    // A second resolution must not re-enter `initial` and refetch.
+    await locator<HomeCubit>().ensureLoaded();
+    expect(locator<HomeCubit>().state.status, HomeStatus.success);
+
+    // Sign-out drops it back so the next account doesn't inherit the feed.
+    locator<HomeCubit>().reset();
+    expect(locator<HomeCubit>().state.status, HomeStatus.initial);
+  });
+
   testWidgets('Explore renders top searches and browse categories', (
     tester,
   ) async {
@@ -2029,11 +2049,18 @@ void main() {
       bool isGuest = false,
       bool hasToken = false,
       bool preferencesPending = false,
+      // The normal case is a cubit that agrees with storage, so these default
+      // to "resolved, and authenticated iff a token exists". The tests that
+      // matter here are the ones that pass them apart deliberately.
+      bool sessionResolved = true,
+      bool? isAuthenticated,
     }) => AppRouter.resolveRedirect(
       location: location,
       onboardingLoaded: onboardingLoaded,
       onboardingCompleted: onboardingCompleted,
       isGuest: isGuest,
+      isAuthenticated: isAuthenticated ?? hasToken,
+      sessionResolved: sessionResolved,
       hasToken: hasToken,
       preferencesPending: preferencesPending,
     );
@@ -2099,6 +2126,73 @@ void main() {
       expect(at(AppRoutes.onboardingPath, isGuest: true), AppRoutes.homePath);
       expect(at(AppRoutes.homePath, isGuest: true), isNull);
       expect(at(AppRoutes.loginPath, isGuest: true), isNull);
+    });
+
+    // Regression: this returned null, so signing out of the Profile tab (or a
+    // 401 killing the session mid-screen) left the user parked inside the tab
+    // shell, signed out, looking at a login gate the guard never moved past.
+    test('a signed-out user is pulled out of the app back to login', () {
+      for (final path in [
+        AppRoutes.profilePath,
+        AppRoutes.myLearningPath,
+        AppRoutes.wishlistPath,
+        AppRoutes.homePath,
+      ]) {
+        expect(at(path), AppRoutes.loginPath, reason: path);
+      }
+    });
+
+    // Regression, and the one the user actually hit: a token left on disk that
+    // the cubit has already rejected. Every screen gates on the cubit, so the
+    // tabs correctly showed the "Log in" gate — but the guard gated app access
+    // on the token, so /login (an auth-flow path) redirected straight back to
+    // /home. Tapping Log in could never reach the login screen; it just
+    // reloaded the dashboard.
+    test('a rejected session is not resurrected by a token left on disk', () {
+      String? stale(String path) =>
+          at(path, hasToken: true, isAuthenticated: false);
+
+      expect(stale(AppRoutes.loginPath), isNull);
+      expect(stale(AppRoutes.signupPath), isNull);
+      expect(stale(AppRoutes.forgotPasswordPath), isNull);
+      // ...and the tabs it was showing the gate on send them to login.
+      expect(stale(AppRoutes.profilePath), AppRoutes.loginPath);
+      expect(stale(AppRoutes.wishlistPath), AppRoutes.loginPath);
+      expect(stale(AppRoutes.myLearningPath), AppRoutes.loginPath);
+      // A stale token must not drag them through the preferences prompt either.
+      expect(
+        at(
+          AppRoutes.loginPath,
+          hasToken: true,
+          isAuthenticated: false,
+          preferencesPending: true,
+        ),
+        isNull,
+      );
+    });
+
+    // The flip side: while the cubit is still resolving (status `unknown` on
+    // the launch path) the token IS the only signal, and must still be used —
+    // otherwise a returning user gets a flash of the login screen.
+    test('an unresolved session still trusts the stored token at launch', () {
+      expect(
+        at(
+          AppRoutes.splashPath,
+          hasToken: true,
+          isAuthenticated: false,
+          sessionResolved: false,
+        ),
+        AppRoutes.homePath,
+      );
+      expect(
+        at(
+          AppRoutes.splashPath,
+          hasToken: false,
+          isAuthenticated: false,
+          sessionResolved: false,
+        ),
+        AppRoutes.loginPath,
+      );
     });
 
     test('the browser and video player are reachable in every auth state', () {

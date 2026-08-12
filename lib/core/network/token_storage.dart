@@ -98,7 +98,7 @@ class SecureTokenStorage implements TokenStorage {
     AppLogger.e('Token CLEARED', name: 'AUTH', stackTrace: StackTrace.current);
     _cached = null;
     _loaded = true;
-    await _storage.delete(key: _tokenKey);
+    await _delete(() => _storage.delete(key: _tokenKey));
   }
 
   @override
@@ -110,6 +110,25 @@ class SecureTokenStorage implements TokenStorage {
     );
     _cached = null;
     _loaded = true;
-    await _storage.deleteAll();
+    await _delete(_storage.deleteAll);
+  }
+
+  /// Both clears run on the sign-out path, where the caller has already decided
+  /// the session is over. An unguarded platform failure here used to escape all
+  /// the way out of `AuthCubit.signOut()` / `onSessionExpired()`, aborting the
+  /// rest of the sign-out mid-way — and, because the in-memory copy above is
+  /// dropped first, leaving the cubit signed out while the token stayed on disk
+  /// for the next launch to find. Swallow it: the fields are already cleared, so
+  /// this session is genuinely signed out either way, and a token that survives
+  /// on disk is reconciled at next launch by `get-session`.
+  Future<void> _delete(Future<void> Function() delete) async {
+    try {
+      await delete().timeout(_readTimeout);
+    } catch (e) {
+      AppLogger.e(
+        'Token delete FAILED (storage error/timeout): $e',
+        name: 'AUTH',
+      );
+    }
   }
 }

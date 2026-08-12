@@ -118,7 +118,14 @@ Future<void> setupLocator() async {
     ..registerLazySingleton<HomeService>(
       () => HomeServiceImpl(locator<ApiClient>()),
     )
-    ..registerFactory<HomeCubit>(() => HomeCubit(locator<HomeService>()))
+    // Singleton, like the wishlist/profile cubits: the navigation shell resolves
+    // it once and hands the same instance to the Home and Explore tabs, so
+    // `ensureLoaded()` can actually be a no-op after the first fetch. As a
+    // factory this handed out a fresh, `initial` cubit on every shell rebuild —
+    // so every auth-state change (and every return from a non-shell route like
+    // /login) re-ran the whole dashboard fetch and dropped Home back to
+    // skeletons, while the previous instance leaked.
+    ..registerLazySingleton<HomeCubit>(() => HomeCubit(locator<HomeService>()))
     ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
     ..registerFactory<InstructorCubit>(
       () => InstructorCubit(locator<HomeService>()),
