@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+// Theme barrel only (not `config/index.dart`) — the sheet needs `AppColors`,
+// not the router/app graph the full barrel drags in.
+import '../../../../config/theme/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../../../feature/home/models/index.dart';
@@ -10,9 +13,21 @@ enum _PaymentMethod { esewa, manual }
 /// Purchase option: either full course or a specific installment bundle.
 enum _PurchaseOption { full, bundle }
 
+/// Cards and grouped rows round one step softer than interactive controls.
+/// Derived from the token so the app's single radius knob still governs it.
+const double _cardRadius = AppConstants.radius + 4;
+
+/// How long the payment step takes to fade/expand in or out.
+const Duration _sectionSwapDuration = Duration(milliseconds: 240);
+
 /// Bottom sheet opened by "Enroll now" for a paid course — lets the student
 /// pick a purchase option (full course or individual installment bundles) and
 /// payment method (eSewa or manual/QR), plus an optional coupon code.
+///
+/// The two choices are deliberately drawn as *different* UI patterns so they
+/// never read as one long list of look-alike radios: plans are standalone
+/// cards (what you buy), payment methods are a single grouped list (how you
+/// pay). A running total sits in a fixed footer above the CTA.
 class PaymentMethodSheet extends StatefulWidget {
   const PaymentMethodSheet({
     super.key,
@@ -79,6 +94,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   CourseBundleModel? _selectedBundle;
   _PaymentMethod _method = _PaymentMethod.esewa;
   late final TextEditingController _couponController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
@@ -110,10 +126,54 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   /// (`requiresPayment == false`), whichever provider it names.
   bool get _isFreeSelection => _effectivePrice == 0;
 
+  /// What the bundles cost bought one by one — buying everything up front is
+  /// usually cheaper, and the difference is worth showing rather than asking
+  /// the student to add the installments up themselves.
+  double? get _fullCourseSaving {
+    final piecemeal = widget.bundles.fold<double>(
+      0,
+      (sum, bundle) => sum + bundle.priceValue,
+    );
+    final saving = piecemeal - widget.displayPrice;
+    return saving > 0 ? saving : null;
+  }
+
   @override
   void dispose() {
     _couponController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  /// Applies a plan change and, when it turns a free selection into a paid one,
+  /// scrolls the freshly revealed payment step into view — it mounts below the
+  /// fold on a long plan list, and a checkout that silently grows a required
+  /// step off-screen is how people end up staring at a "Continue" they don't
+  /// trust.
+  void _selectPlan(VoidCallback apply) {
+    final wasFree = _isFreeSelection;
+    setState(apply);
+    if (!wasFree || _isFreeSelection) return;
+
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // Let the section finish expanding first, otherwise we'd scroll to an
+    // extent that's still growing.
+    Future<void>.delayed(
+      reduceMotion ? Duration.zero : _sectionSwapDuration,
+      () {
+        if (!mounted || !_scrollController.hasClients) return;
+        final target = _scrollController.position.maxScrollExtent;
+        if (reduceMotion) {
+          _scrollController.jumpTo(target);
+        } else {
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      },
+    );
   }
 
   void _continue() {
@@ -148,234 +208,588 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final media = MediaQuery.of(context);
+    final bottomInset = media.viewInsets.bottom;
     final hasBundles = widget.bundles.isNotEmpty;
     final isFullCourse = _purchaseOption == _PurchaseOption.full;
     final isFree = _isFreeSelection;
+    // Header and footer stay put; only the choices scroll. Leaves room for the
+    // keyboard when the coupon field is focused.
+    final maxHeight = (media.size.height * 0.9) - bottomInset;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppConstants.spacingLg,
-        AppConstants.spacingMd,
-        AppConstants.spacingLg,
-        AppConstants.spacingLg + bottomInset,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: maxHeight.clamp(280, double.infinity),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetHeader(courseTitle: widget.courseTitle),
+          Flexible(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.spacingLg,
+                AppConstants.spacingXs,
+                AppConstants.spacingLg,
+                AppConstants.spacingLg,
               ),
-            ),
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              'Checkout',
-              style: context.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            // Header tracks the selected option, so the total never
-            // contradicts the highlighted card. The discount badge and struck
-            // original belong to the full course only — bundles are priced
-            // outright.
-            _PriceDisplay(
-              displayPrice: _effectivePrice,
-              originalPrice: isFullCourse ? widget.originalPrice : null,
-              hasDiscount: isFullCourse && widget.hasDiscount,
-              discountPercent: isFullCourse ? widget.discountPercent : null,
-            ),
-            const SizedBox(height: AppConstants.spacingLg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasBundles) ...[
+                    FadeSlideIn(
+                      child: _StepLabel(
+                        step: 1,
+                        title: 'Choose your plan',
+                        caption:
+                            'Unlock everything at once, or pay by installment.',
+                      ),
+                    ),
+                    const SizedBox(height: AppConstants.spacingMd),
+                    FadeSlideIn(
+                      delay: const Duration(milliseconds: 70),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _PlanCard(
+                            title: 'Full course',
+                            subtitle:
+                                'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
+                            price: widget.displayPrice,
+                            originalPrice: widget.originalPrice,
+                            badge: _fullCourseSaving == null
+                                ? null
+                                : 'Save Rs. ${_fullCourseSaving!.toStringAsFixed(0)}',
+                            isSelected: isFullCourse,
+                            onTap: () => _selectPlan(() {
+                              _purchaseOption = _PurchaseOption.full;
+                              _selectedBundle = null;
+                            }),
+                          ),
+                          for (final bundle in widget.bundles) ...[
+                            const SizedBox(height: AppConstants.spacingSm),
+                            _PlanCard(
+                              title: bundle.displayTitle,
+                              subtitle:
+                                  '${bundle.moduleIds.length} module${bundle.moduleIds.length > 1 ? 's' : ''}',
+                              price: bundle.priceValue,
+                              badge: bundle.priceValue == 0
+                                  ? 'Free trial'
+                                  : null,
+                              badgeIsPositive: true,
+                              isSelected:
+                                  _purchaseOption == _PurchaseOption.bundle &&
+                                  _selectedBundle?.id == bundle.id,
+                              onTap: () => _selectPlan(() {
+                                _purchaseOption = _PurchaseOption.bundle;
+                                _selectedBundle = bundle;
+                              }),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppConstants.spacingLg),
+                  ],
 
-            if (hasBundles) ...[
-              Text(
-                'Purchase option',
-                style: context.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              _PurchaseOptionCard(
-                title: 'Full course',
-                subtitle:
-                    'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
-                price: widget.displayPrice,
-                originalPrice: widget.originalPrice,
-                isSelected: _purchaseOption == _PurchaseOption.full,
-                onTap: () => setState(() {
-                  _purchaseOption = _PurchaseOption.full;
-                  _selectedBundle = null;
-                }),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              ...widget.bundles.map(
-                (bundle) => Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: AppConstants.spacingSm,
+                  // Nothing to pay for a Rs. 0 option — a gateway picker and a
+                  // coupon field would both be dead controls, so state the
+                  // outcome instead. They come back the moment a paid option
+                  // is selected.
+                  AnimatedSize(
+                    duration: media.disableAnimations
+                        ? Duration.zero
+                        : _sectionSwapDuration,
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedContentSwitcher(
+                      child: isFree
+                          ? _FreeNotice(
+                              key: const ValueKey('free'),
+                              bundleTitle: _selectedBundle?.displayTitle,
+                            )
+                          : Column(
+                              key: const ValueKey('paid'),
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _StepLabel(
+                                  step: hasBundles ? 2 : null,
+                                  title: 'How you\'ll pay',
+                                ),
+                                const SizedBox(height: AppConstants.spacingMd),
+                                _PaymentMethodList(
+                                  selected: _method,
+                                  onChanged: (method) =>
+                                      setState(() => _method = method),
+                                ),
+                                const SizedBox(height: AppConstants.spacingMd),
+                                CustomTextField(
+                                  controller: _couponController,
+                                  labelText: 'Coupon code (optional)',
+                                  hintText: 'e.g. WELCOME10',
+                                ),
+                              ],
+                            ),
+                    ),
                   ),
-                  child: _PurchaseOptionCard(
-                    title: bundle.displayTitle,
-                    subtitle:
-                        '${bundle.moduleIds.length} module${bundle.moduleIds.length > 1 ? 's' : ''}',
-                    price: bundle.priceValue,
-                    isSelected:
-                        _purchaseOption == _PurchaseOption.bundle &&
-                        _selectedBundle?.id == bundle.id,
-                    onTap: () => setState(() {
-                      _purchaseOption = _PurchaseOption.bundle;
-                      _selectedBundle = bundle;
-                    }),
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(height: AppConstants.spacingLg),
-            ],
-
-            // Nothing to pay for a Rs. 0 option — a gateway picker and a
-            // coupon field would both be dead controls, so state the outcome
-            // instead. They come back the moment a paid option is selected.
-            if (isFree)
-              _FreeNotice(bundleTitle: _selectedBundle?.displayTitle)
-            else ...[
-              Text(
-                'Payment method',
-                style: context.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              _MethodTile(
-                selected: _method == _PaymentMethod.esewa,
-                icon: Icons.account_balance_wallet_outlined,
-                title: 'Pay with eSewa',
-                subtitle: 'Instant — verified automatically',
-                onTap: () => setState(() => _method = _PaymentMethod.esewa),
-              ),
-              const SizedBox(height: AppConstants.spacingSm),
-              _MethodTile(
-                selected: _method == _PaymentMethod.manual,
-                icon: Icons.qr_code_scanner_rounded,
-                title: 'Manual transaction (pay via QR)',
-                subtitle: 'Scan, upload proof — an admin reviews it shortly',
-                onTap: () => setState(() => _method = _PaymentMethod.manual),
-              ),
-              const SizedBox(height: AppConstants.spacingLg),
-              CustomTextField(
-                controller: _couponController,
-                labelText: 'Coupon code (optional)',
-                hintText: 'e.g. WELCOME10',
-              ),
-            ],
-            const SizedBox(height: AppConstants.spacingLg),
-            CustomButton(
-              text: isFree ? 'Start a free trial' : 'Continue',
-              onPressed: _continue,
             ),
-          ],
-        ),
+          ),
+          _CheckoutFooter(
+            total: _effectivePrice,
+            originalPrice: isFullCourse ? widget.originalPrice : null,
+            hasDiscount: isFullCourse && widget.hasDiscount,
+            discountPercent: isFullCourse ? widget.discountPercent : null,
+            isFree: isFree,
+            bottomInset: bottomInset,
+            onContinue: _continue,
+          ),
+        ],
       ),
     );
   }
 }
 
-class _PriceDisplay extends StatelessWidget {
-  const _PriceDisplay({
-    required this.displayPrice,
-    this.originalPrice,
-    this.hasDiscount = false,
-    this.discountPercent,
-  });
+// ─── Header ─────────────────────────────────────────────────────────────────
 
-  final double displayPrice;
-  final double? originalPrice;
-  final bool hasDiscount;
-  final int? discountPercent;
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.courseTitle});
+
+  final String courseTitle;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: AppConstants.spacingSm,
-      runSpacing: 2,
-      children: [
-        Text(
-          'Rs. ${displayPrice.toStringAsFixed(0)}',
-          style: context.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        if (hasDiscount && originalPrice != null) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 3),
-            child: Text(
-              'Rs. ${originalPrice!.toStringAsFixed(0)}',
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-                decoration: TextDecoration.lineThrough,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingMd,
+        AppConstants.spacingSm,
+        AppConstants.spacingMd,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colors.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
-          if (discountPercent != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppConstants.spacingSm,
-                  vertical: 2,
+          const SizedBox(height: AppConstants.spacingMd),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Checkout',
+                      style: context.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // Which course this is for — the sheet can be opened from a
+                    // scrolled-away CTA, so the item shouldn't be implicit.
+                    Text(
+                      courseTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded),
+                iconSize: 22,
+                color: colors.onSurfaceVariant,
+                tooltip: 'Close',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Numbered section heading. The step chip only appears when there is more
+/// than one decision to make (i.e. the course has bundles).
+class _StepLabel extends StatelessWidget {
+  const _StepLabel({this.step, required this.title, this.caption});
+
+  final int? step;
+  final String title;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (step != null) ...[
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppConstants.radius),
+                  color: colors.primary,
+                  shape: BoxShape.circle,
                 ),
                 child: Text(
-                  '$discountPercent% off',
+                  '$step',
                   style: context.textTheme.labelSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
+                    color: colors.onPrimary,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
+              const SizedBox(width: AppConstants.spacingSm),
+            ],
+            Text(
+              title,
+              style: context.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
+          ],
+        ),
+        if (caption != null) ...[
+          const SizedBox(height: 2),
+          Padding(
+            padding: EdgeInsets.only(
+              left: step == null ? 0 : 20 + AppConstants.spacingSm,
+            ),
+            child: Text(
+              caption!,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
         ],
       ],
     );
   }
 }
 
-/// Stands in for the payment-method picker when the selected option is Rs. 0 —
-/// there's no gateway round-trip, the intent call enrols on the spot.
+// ─── Step 1: plans ──────────────────────────────────────────────────────────
+
+/// A purchase option drawn as a standalone card: leading radio, name + what it
+/// contains, price on the right. Deliberately chunkier than the payment rows
+/// below it — this is the "what am I buying" decision.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.title,
+    required this.subtitle,
+    required this.price,
+    this.originalPrice,
+    this.badge,
+    this.badgeIsPositive = false,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final double price;
+  final double? originalPrice;
+  final String? badge;
+
+  /// Positive badges (a free trial) read in the success colour; neutral ones
+  /// (a saving on the full course) stay on brand pink.
+  final bool badgeIsPositive;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final accent = badgeIsPositive
+        ? AppColors.successColor(context)
+        : colors.primary;
+    return Material(
+      color: isSelected
+          ? colors.primary.withValues(alpha: 0.06)
+          : colors.surface,
+      borderRadius: BorderRadius.circular(_cardRadius),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(_cardRadius),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(AppConstants.spacingMd),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_cardRadius),
+            border: Border.all(
+              color: isSelected ? colors.primary : colors.outlineVariant,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isSelected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 22,
+                color: isSelected ? colors.primary : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppConstants.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (badge != null) ...[
+                          const SizedBox(width: AppConstants.spacingSm),
+                          _Pill(label: badge!, color: accent),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppConstants.spacingSm),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Rs. ${price.toStringAsFixed(0)}',
+                    style: context.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: isSelected ? colors.primary : colors.onSurface,
+                    ),
+                  ),
+                  if (originalPrice != null && originalPrice! > price)
+                    Text(
+                      'Rs. ${originalPrice!.toStringAsFixed(0)}',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingSm,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+      ),
+      child: Text(
+        label,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Step 2: payment ────────────────────────────────────────────────────────
+
+/// The gateways as one grouped, hairline-divided list — a different shape from
+/// the plan cards above, so "how you pay" never reads as another plan.
+class _PaymentMethodList extends StatelessWidget {
+  const _PaymentMethodList({required this.selected, required this.onChanged});
+
+  final _PaymentMethod selected;
+  final ValueChanged<_PaymentMethod> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          _MethodRow(
+            selected: selected == _PaymentMethod.esewa,
+            icon: Icons.account_balance_wallet_rounded,
+            title: 'Pay with eSewa',
+            subtitle: 'Instant — verified automatically',
+            onTap: () => onChanged(_PaymentMethod.esewa),
+          ),
+          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+          _MethodRow(
+            selected: selected == _PaymentMethod.manual,
+            icon: Icons.qr_code_scanner_rounded,
+            title: 'Manual transaction (pay via QR)',
+            subtitle: 'Scan, upload proof — an admin reviews it shortly',
+            onTap: () => onChanged(_PaymentMethod.manual),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MethodRow extends StatelessWidget {
+  const _MethodRow({
+    required this.selected,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Material(
+      color: selected ? colors.primary.withValues(alpha: 0.06) : colors.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppConstants.spacingMd),
+          child: Row(
+            children: [
+              // Logo-style tile: the payment rows lead with a filled badge
+              // where the plans lead with a radio.
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? colors.primary.withValues(alpha: 0.12)
+                      : colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(AppConstants.radius),
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: AppConstants.spacingMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: context.textTheme.bodyMedium?.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppConstants.spacingSm),
+              // Check-on-selection only — no empty circles, so the list stays
+              // visually quieter than the plan radios above.
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                size: 20,
+                color: selected ? colors.primary : colors.outlineVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stands in for the payment step when the selected plan is Rs. 0 — there's no
+/// gateway round-trip, the intent call enrols on the spot.
 class _FreeNotice extends StatelessWidget {
-  const _FreeNotice({this.bundleTitle});
+  const _FreeNotice({super.key, this.bundleTitle});
 
   final String? bundleTitle;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final success = AppColors.successColor(context);
     return Container(
       padding: const EdgeInsets.all(AppConstants.spacingMd),
       decoration: BoxDecoration(
-        color: colors.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.4)),
+        color: success.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: success.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.check_circle_outline_rounded,
-            size: 22,
-            color: colors.primary,
-          ),
+          Icon(Icons.check_circle_rounded, size: 22, color: success),
           const SizedBox(width: AppConstants.spacingMd),
           Expanded(
             child: Column(
@@ -405,175 +819,97 @@ class _FreeNotice extends StatelessWidget {
   }
 }
 
-class _PurchaseOptionCard extends StatelessWidget {
-  const _PurchaseOptionCard({
-    required this.title,
-    required this.subtitle,
-    required this.price,
-    this.originalPrice,
-    required this.isSelected,
-    required this.onTap,
+// ─── Footer ─────────────────────────────────────────────────────────────────
+
+/// Pinned summary + CTA. Keeping the total next to the button (rather than at
+/// the top of the sheet) means the amount is always in view, however far the
+/// plan list scrolls.
+class _CheckoutFooter extends StatelessWidget {
+  const _CheckoutFooter({
+    required this.total,
+    required this.originalPrice,
+    required this.hasDiscount,
+    required this.discountPercent,
+    required this.isFree,
+    required this.bottomInset,
+    required this.onContinue,
   });
 
-  final String title;
-  final String subtitle;
-  final double price;
+  final double total;
   final double? originalPrice;
-  final bool isSelected;
-  final VoidCallback onTap;
+  final bool hasDiscount;
+  final int? discountPercent;
+  final bool isFree;
+  final double bottomInset;
+  final VoidCallback onContinue;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Material(
-      color: isSelected
-          ? colors.primary.withValues(alpha: 0.08)
-          : colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(AppConstants.spacingMd),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.outlineVariant,
-              width: isSelected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                isSelected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                size: 22,
-                color: isSelected ? colors.primary : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppConstants.spacingMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: context.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Rs. ${price.toStringAsFixed(0)}',
-                    style: context.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: isSelected ? colors.primary : colors.onSurface,
-                    ),
-                  ),
-                  if (originalPrice != null && originalPrice! > price)
-                    Text(
-                      'Rs. ${originalPrice!.toStringAsFixed(0)}',
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        decoration: TextDecoration.lineThrough,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
+    final showStrike = hasDiscount && originalPrice != null;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.outlineVariant)),
       ),
-    );
-  }
-}
-
-class _MethodTile extends StatelessWidget {
-  const _MethodTile({
-    required this.selected,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Material(
-      color: selected
-          ? colors.primary.withValues(alpha: 0.08)
-          : colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(AppConstants.spacingMd),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-            border: Border.all(
-              color: selected ? colors.primary : colors.outlineVariant,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
+      padding: EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingMd,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg + bottomInset,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Icon(
-                icon,
-                size: 22,
-                color: selected ? colors.primary : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppConstants.spacingMd),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: context.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Total',
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-              const SizedBox(width: AppConstants.spacingSm),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                size: 20,
-                color: selected ? colors.primary : colors.onSurfaceVariant,
+              if (showStrike) ...[
+                Text(
+                  'Rs. ${originalPrice!.toStringAsFixed(0)}',
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    decoration: TextDecoration.lineThrough,
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingSm),
+              ],
+              Text(
+                'Rs. ${total.toStringAsFixed(0)}',
+                style: context.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isFree
+                      ? AppColors.successColor(context)
+                      : colors.onSurface,
+                ),
               ),
             ],
           ),
-        ),
+          if (showStrike && discountPercent != null) ...[
+            const SizedBox(height: AppConstants.spacingXs),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _Pill(
+                label: '$discountPercent% off applied',
+                color: colors.primary,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppConstants.spacingMd),
+          CustomButton(
+            text: isFree ? 'Start a free trial' : 'Continue',
+            onPressed: onContinue,
+          ),
+        ],
       ),
     );
   }

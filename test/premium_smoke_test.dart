@@ -1057,49 +1057,57 @@ void main() {
     // "Unlocks after enrollment" panel that used to sit here isn't asserted —
     // the whole Explore block is currently commented out in `_Sheet`.)
     expect(find.text('Ratings & reviews'), findsNothing);
-    // Curriculum tabs follow the /modules order, so the promo card is tab 1
-    // ("Offer") and the classes are numbered around it.
-    expect(find.text('Offer'), findsOneWidget);
-    expect(find.text('Day 1'), findsOneWidget);
-    expect(find.text('Day 2'), findsOneWidget);
-    expect(find.text('Day 3'), findsNothing);
+    // Curriculum now renders vertically: offer card + expandable day modules.
+    // No more "Offer", "Day 1", "Day 2" tab labels.
+    expect(find.text('Offer'), findsNothing);
+    expect(find.text('Day 1'), findsNothing);
+    expect(find.text('Day 2'), findsNothing);
 
-    // The Offer tab is open first, showing the ad rather than a class.
+    // Offer card is visible inline with OFFER tag and CTA.
     expect(
       find.text('You will get first 2 live classes for free'),
       findsOneWidget,
     );
+    // OFFER tag appears when the offer module is expanded.
+    await tester.ensureVisible(find.text('You will get first 2 live classes for free'));
+    await tester.pump();
+    await tester.tap(find.text('You will get first 2 live classes for free').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('OFFER'), findsOneWidget);
     expect(find.text('Info'), findsOneWidget); // CTA from offerData.layout
-    expect(find.text('HTML5 & Semantic Markup'), findsNothing);
 
-    await tester.ensureVisible(find.text('Day 1'));
+    // Day modules are listed with their titles (not "Day N" labels).
+    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
+    expect(find.text('MongoDB & NoSQL Data Modeling'), findsOneWidget);
+
+    // Expand Day 1 (first regular module) to see its content.
+    await tester.ensureVisible(find.text('HTML5 & Semantic Markup'));
     await tester.pump();
-    await tester.tap(find.text('Day 1'));
+    await tester.tap(find.text('HTML5 & Semantic Markup').first);
     await tester.pump();
-    // Two settles: the tab animation has to finish before the content load
-    // fires, then the fetched notes/resources replace the skeleton.
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
 
     // Day 1 is unlocked and has a recording, so its actions are offered.
-    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
     expect(find.text('Watch recording'), findsOneWidget);
     expect(find.text('Your notes or query'), findsOneWidget);
-    expect(find.text('MongoDB & NoSQL Data Modeling'), findsNothing);
-    expect(find.text('Info'), findsNothing); // offer panel swapped out
 
-    await tester.ensureVisible(find.text('Day 2'));
+    // Collapse Day 1 before expanding Day 2 (vertical layout allows multiple
+    // expanded, but test checks locked state in isolation).
+    await tester.tap(find.text('HTML5 & Semantic Markup').first);
     await tester.pump();
-    await tester.tap(find.text('Day 2'));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Expand Day 2 (locked for guest) to see lock notice.
+    await tester.ensureVisible(find.text('MongoDB & NoSQL Data Modeling'));
+    await tester.pump();
+    await tester.tap(find.text('MongoDB & NoSQL Data Modeling').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('MongoDB & NoSQL Data Modeling'), findsOneWidget);
-    expect(find.text('HTML5 & Semantic Markup'), findsNothing);
-    // Day 2 is locked for this guest — actions give way to the enroll hint.
-    expect(find.text('Watch recording'), findsNothing);
     expect(find.textContaining('Log in and enroll to unlock'), findsOneWidget);
+    expect(find.text('Watch recording'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -1116,6 +1124,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
+      // Expand the offer module first (vertical layout).
+      await tester.ensureVisible(find.text('You will get first 2 live classes for free'));
+      await tester.pump();
+      await tester.tap(find.text('You will get first 2 live classes for free').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
       await tester.ensureVisible(find.text('Info'));
       await tester.pump();
       await tester.tap(find.text('Info'));
@@ -1124,9 +1139,9 @@ void main() {
 
       // POST /courses/1/modules/27/respond fired exactly once…
       expect(home.offerResponses, [(courseId: 1, moduleId: 27)]);
-      // …and the CTA is replaced by the responded state.
+      // …and the CTA is replaced by the responded state (check icon in compact mode).
       expect(find.text('Info'), findsNothing);
-      expect(find.text('Requested'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
