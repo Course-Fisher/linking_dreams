@@ -14,8 +14,9 @@ import '../widgets/index.dart';
 
 /// The course player. `Live Classes` = the rich module player (video + Notes/
 /// Resources/Assignments/Announcements + progress); `Course Content` = a
-/// section→lesson video browser. Both share the pinned player and the
-/// "Course content" picker sheet.
+/// section→lesson video browser. Both share the pinned player; classes are
+/// picked from the day tab strip, which is why there's no "Course content"
+/// sheet button up here duplicating it.
 class LearnScreen extends StatelessWidget {
   const LearnScreen({
     super.key,
@@ -69,26 +70,29 @@ class _LearnView extends StatelessWidget {
           c.status == LearnStatus.success &&
           (p.selectedModuleId != c.selectedModuleId || p.status != c.status),
       listener: (context, state) {
-        final id = state.selectedModuleId;
-        if (id != null) context.read<ModuleContentCubit>().load(id);
+        final module = state.selectedModule;
+        if (module == null) return;
+        final content = context.read<ModuleContentCubit>();
+        // A locked class has no notes/resources/assignments/announcements to
+        // give this student, and a promo card renders its own layout instead of
+        // the sub-tabs — neither is worth five requests.
+        if (module.isLocked || module.isOffer) {
+          content.showEmpty(module.id, locked: module.isLocked);
+        } else {
+          content.load(module.id);
+        }
       },
       child: BlocBuilder<LearnCubit, LearnState>(
         builder: (context, state) {
           return Scaffold(
             backgroundColor: context.colors.surface,
             appBar: _buildAppBar(context, state),
-            floatingActionButton: state.status == LearnStatus.success
-                ? FloatingActionButton.extended(
-                    onPressed: () => ModuleListSheet.show(
-                      context,
-                      context.read<LearnCubit>(),
-                    ),
-                    backgroundColor: context.colors.primary,
-                    foregroundColor: context.colors.onPrimary,
-                    icon: const Icon(Icons.playlist_play_rounded),
-                    label: const Text('Course content'),
-                  )
-                : null,
+            floatingActionButton: _LearnActionsFab(
+              courseId: courseId,
+              courseTitle: state.courseTitle.isNotEmpty
+                  ? state.courseTitle
+                  : courseTitle,
+            ),
             body: AnimatedContentSwitcher(
               expand: true,
               child: switch (state.status) {
@@ -138,46 +142,104 @@ class _LearnView extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
-      actions: [
-        IconButton(
-          tooltip: 'Discussions',
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.forum_outlined),
-          onPressed: () => context.pushNamed(
-            AppRoutes.courseForum,
-            pathParameters: {'courseId': '$courseId'},
-            extra: state.courseTitle.isNotEmpty
-                ? state.courseTitle
-                : courseTitle,
-          ),
-        ),
-        IconButton(
-          tooltip: 'Course chat',
-          visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.chat_bubble_outline_rounded),
-          onPressed: () => context.pushNamed(
-            AppRoutes.courseChat,
-            pathParameters: {'courseId': '$courseId'},
-            extra: state.courseTitle.isNotEmpty
-                ? state.courseTitle
-                : courseTitle,
-          ),
-        ),
-        // Moved to a FloatingActionButton for higher-priority, easier access —
-        // see `floatingActionButton` in `_LearnView.build`.
-        // if (state.status == LearnStatus.success)
-        //   IconButton(
-        //     tooltip: 'Course content',
-        //     visualDensity: VisualDensity.compact,
-        //     icon: const Icon(Icons.playlist_play_rounded),
-        //     onPressed: () =>
-        //         ModuleListSheet.show(context, context.read<LearnCubit>()),
-        //   ),
-        const SizedBox(width: AppConstants.spacingXs),
-      ],
+      // Discussions and Course chat now live in the floating action pill (see
+      // `_LearnActionsFab`), within thumb reach while a class plays.
       bottom: (progress != null && progress.totalModules > 0)
           ? _ProgressStrip(progress: progress)
           : null,
+    );
+  }
+}
+
+/// The screen's two peer actions — Discussions and Course chat — docked
+/// together as one floating pill instead of a pair of app-bar icons, so they
+/// stay in thumb reach while a class plays.
+///
+/// One [Material] rather than two [FloatingActionButton]s: the pair reads as a
+/// single control, and a lone widget sidesteps the duplicate-hero-tag clash two
+/// FABs on one route would cause. Colour, corner shape and elevation come from
+/// [FloatingActionButtonThemeData] so this still looks like the app's FAB.
+class _LearnActionsFab extends StatelessWidget {
+  const _LearnActionsFab({required this.courseId, required this.courseTitle});
+
+  final int courseId;
+  final String? courseTitle;
+
+  static const double _side = 56;
+
+  void _open(BuildContext context, String route) => context.pushNamed(
+    route,
+    pathParameters: {'courseId': '$courseId'},
+    extra: courseTitle,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fab = Theme.of(context).floatingActionButtonTheme;
+    final foreground = fab.foregroundColor ?? colors.onPrimary;
+    return Padding(
+      // Lifted clear of the screen's bottom edge — the default float sits low
+      // enough to crowd the tab body's last row.
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingMd),
+      child: Material(
+        color: fab.backgroundColor ?? colors.primary,
+        shape: fab.shape ?? const StadiumBorder(),
+        elevation: fab.elevation ?? 0,
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _FabAction(
+              icon: Icons.forum_outlined,
+              tooltip: 'Discussions',
+              color: foreground,
+              onTap: () => _open(context, AppRoutes.courseForum),
+            ),
+            SizedBox(
+              width: 1,
+              height: AppConstants.spacingLg,
+              child: ColoredBox(color: foreground.withValues(alpha: 0.24)),
+            ),
+            _FabAction(
+              icon: Icons.chat_bubble_outline_rounded,
+              tooltip: 'Course chat',
+              color: foreground,
+              onTap: () => _open(context, AppRoutes.courseChat),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One half of [_LearnActionsFab] — a square tap target the size of a standard
+/// FAB, so each half is comfortably thumb-sized on its own.
+class _FabAction extends StatelessWidget {
+  const _FabAction({
+    required this.icon,
+    required this.tooltip,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: _LearnActionsFab._side,
+          child: Icon(icon, size: 23, color: color),
+        ),
+      ),
     );
   }
 }
@@ -803,6 +865,11 @@ class _LiveClassTabs extends StatelessWidget {
           Expanded(
             child: BlocBuilder<ModuleContentCubit, ModuleContentState>(
               builder: (context, content) {
+                // A locked class was never fetched, so say why its tabs are
+                // bare rather than claiming the class has nothing in it.
+                String emptyText(String note) => content.locked
+                    ? 'This class unlocks when your enrollment is active.'
+                    : note;
                 return AnimatedContentSwitcher(
                   expand: true,
                   child:
@@ -826,17 +893,21 @@ class _LiveClassTabs extends StatelessWidget {
                           key: const ValueKey('tab-content'),
                           children: [
                             _TabList(
-                              empty: 'No notes for this class yet.',
+                              empty: emptyText('No notes for this class yet.'),
                               items: content.notes,
                               builder: (n) => ModuleNoteTile(note: n),
                             ),
                             _TabList(
-                              empty: 'No resources for this class yet.',
+                              empty: emptyText(
+                                'No resources for this class yet.',
+                              ),
                               items: content.resources,
                               builder: (r) => ModuleResourceTile(resource: r),
                             ),
                             _TabList(
-                              empty: 'No assignments for this class yet.',
+                              empty: emptyText(
+                                'No assignments for this class yet.',
+                              ),
                               items: content.assignments,
                               builder: (a) => ModuleAssignmentTile(
                                 assignment: a,
@@ -845,7 +916,9 @@ class _LiveClassTabs extends StatelessWidget {
                               ),
                             ),
                             _TabList(
-                              empty: 'No announcements for this class yet.',
+                              empty: emptyText(
+                                'No announcements for this class yet.',
+                              ),
                               items: content.announcements,
                               builder: (a) =>
                                   ModuleAnnouncementTile(announcement: a),

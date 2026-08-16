@@ -373,6 +373,11 @@ class _FakeProfileService implements ProfileService {
 class _FakeLearnService implements LearnService {
   final List<({int courseId, int moduleId})> offerResponses = [];
 
+  /// Every module whose sub-tab content was fetched. The learn screen requests
+  /// notes/resources/assignments/announcements/progress as one fan-out, so any
+  /// id landing here means that module went to the network.
+  final List<int> contentFetches = [];
+
   @override
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
@@ -477,16 +482,18 @@ class _FakeLearnService implements LearnService {
       );
 
   @override
-  Future<Result<List<ModuleNoteModel>>> fetchModuleNotes(int moduleId) async =>
-      Result.success([
-        ModuleNoteModel.fromJson({
-          'id': 8,
-          'moduleId': moduleId,
-          'title': 'Debugging with the console',
-          'content': '<p>Use <code>console.table</code>.</p>',
-          'files': [],
-        }),
-      ]);
+  Future<Result<List<ModuleNoteModel>>> fetchModuleNotes(int moduleId) async {
+    contentFetches.add(moduleId);
+    return Result.success([
+      ModuleNoteModel.fromJson({
+        'id': 8,
+        'moduleId': moduleId,
+        'title': 'Debugging with the console',
+        'content': '<p>Use <code>console.table</code>.</p>',
+        'files': [],
+      }),
+    ]);
+  }
 
   @override
   Future<Result<List<ModuleResourceModel>>> fetchModuleResources(
@@ -517,14 +524,17 @@ class _FakeLearnService implements LearnService {
   @override
   Future<Result<List<ModuleAnnouncementModel>>> fetchModuleAnnouncements(
     int moduleId,
-  ) async => Result.success([
-    ModuleAnnouncementModel.fromJson({
-      'id': 3,
-      'title': 'Recording + starter repo posted',
-      'content': 'Clone it first.',
-      'publishedAt': '2026-07-23T15:57:49.449Z',
-    }),
-  ]);
+  ) async {
+    contentFetches.add(moduleId);
+    return Result.success([
+      ModuleAnnouncementModel.fromJson({
+        'id': 3,
+        'title': 'Recording + starter repo posted',
+        'content': 'Clone it first.',
+        'publishedAt': '2026-07-23T15:57:49.449Z',
+      }),
+    ]);
+  }
 
   @override
   Future<Result<ModuleProgressModel>> fetchModuleProgress(int moduleId) async =>
@@ -1808,6 +1818,41 @@ void main() {
       expect(find.text('Join class link not available yet'), findsOneWidget);
       expect(find.text('Join class'), findsNothing);
       expect(find.text('Watch recording'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Learn screen leaves a locked class unfetched and says so in its tabs',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final learn = locator<LearnService>() as _FakeLearnService;
+      learn.contentFetches.clear();
+
+      await tester.pumpWidget(
+        _host(
+          const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Opens on module 16 (unlocked) — that one does go to the network.
+      expect(learn.contentFetches, contains(16));
+
+      // D2 is module 17, `isUnlocked: false`.
+      await tester.tap(find.text('D2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(learn.contentFetches, isNot(contains(17)));
+      // The Notes tab explains the lock rather than claiming the class is empty.
+      expect(find.text('No notes for this class yet.'), findsNothing);
+      expect(
+        find.text('This class unlocks when your enrollment is active.'),
+        findsWidgets,
+      );
       expect(tester.takeException(), isNull);
     },
   );

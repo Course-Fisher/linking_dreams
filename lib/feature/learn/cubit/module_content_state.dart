@@ -11,6 +11,7 @@ class ModuleContentState {
   const ModuleContentState({
     this.status = ModuleContentStatus.idle,
     this.moduleId,
+    this.locked = false,
     this.notes = const [],
     this.resources = const [],
     this.assignments = const [],
@@ -21,6 +22,10 @@ class ModuleContentState {
 
   final ModuleContentStatus status;
   final int? moduleId;
+
+  /// This module was never fetched because it's locked to the student — the
+  /// empty lists below mean "not yours yet", not "the class has nothing".
+  final bool locked;
   final List<ModuleNoteModel> notes;
   final List<ModuleResourceModel> resources;
   final List<ModuleAssignmentModel> assignments;
@@ -40,6 +45,7 @@ class ModuleContentState {
   ModuleContentState copyWith({
     ModuleContentStatus? status,
     int? moduleId,
+    bool? locked,
     List<ModuleNoteModel>? notes,
     List<ModuleResourceModel>? resources,
     List<ModuleAssignmentModel>? assignments,
@@ -50,6 +56,7 @@ class ModuleContentState {
     return ModuleContentState(
       status: status ?? this.status,
       moduleId: moduleId ?? this.moduleId,
+      locked: locked ?? this.locked,
       notes: notes ?? this.notes,
       resources: resources ?? this.resources,
       assignments: assignments ?? this.assignments,

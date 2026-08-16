@@ -17,10 +17,13 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
   /// caller can render submit state without a `LearnCubit`. Pass [force] to
   /// refetch a module that is already loaded (a retry).
   Future<void> load(int moduleId, {int? courseId, bool force = false}) async {
-    // Already showing this module — don't refetch on a rebuild.
+    // Already showing this module — don't refetch on a rebuild. A slot left by
+    // [showEmpty] is the exception: it holds no fetched content, so a module
+    // that has since unlocked must still go to the network.
     if (!force &&
         state.moduleId == moduleId &&
-        state.status == ModuleContentStatus.success) {
+        state.status == ModuleContentStatus.success &&
+        !state.locked) {
       return;
     }
     emit(
@@ -35,6 +38,22 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
     if (state.moduleId != moduleId) return;
     safeEmit(content);
   }
+
+  /// Hands [moduleId] an empty slot without touching the network — for modules
+  /// whose content the student can't have (a locked class) or that don't have
+  /// any (a promo `offer` card, which renders its own card instead of the
+  /// sub-tabs). Without this the previous module's notes would sit under the
+  /// new selection.
+  ///
+  /// [locked] tells the UI *why* the lists are empty, and lets a later [load]
+  /// see past the dedupe if the class unlocks.
+  void showEmpty(int moduleId, {bool locked = false}) => safeEmit(
+    ModuleContentState(
+      status: ModuleContentStatus.success,
+      moduleId: moduleId,
+      locked: locked,
+    ),
+  );
 
   /// Fetches everything attached to [moduleId] and *returns* it without
   /// touching this cubit's state.
