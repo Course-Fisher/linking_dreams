@@ -208,6 +208,8 @@ abstract final class ApiEndpoints {
       '/payments/$provider/initiate';
 
   static const String myTransactions = '/transactions/my';
+  static String transactionForCourse(Object courseId) =>
+      '/transactions/course-$courseId';
   static String transaction(Object id) => '/transactions/$id';
   static String transactionInvoice(Object id) => '/transactions/$id/invoice';
   static String transactionReceipt(Object id) => '/transactions/$id/receipt';

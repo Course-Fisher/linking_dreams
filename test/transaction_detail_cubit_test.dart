@@ -19,6 +19,15 @@ class _FakePaymentService implements PaymentService {
   int listCalls = 0;
 
   @override
+  Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
+    int courseId,
+  ) async {
+    final matches = mine.where((t) => t.courseId == courseId).toList();
+    if (matches.isNotEmpty) return Result.success(matches.first);
+    return fetchTransaction(courseId);
+  }
+
+  @override
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id) async {
     fetchByIdCalls++;
     final transaction = byId[id];

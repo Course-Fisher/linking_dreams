@@ -34,7 +34,8 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     final relatedFuture = _service.fetchRelatedCourses(courseId);
     final modulesFuture = _service.fetchCourseModules(courseId);
     final bundlesFuture = _service.fetchCourseBundles(courseId);
-    final txFuture = loggedIn ? _paymentService.fetchMyTransactions() : null;
+    final txFuture =
+        loggedIn ? _paymentService.fetchTransactionForCourse(courseId) : null;
 
     final result = await detailFuture;
     final relatedResult = await relatedFuture;
@@ -53,12 +54,7 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
       return;
     }
 
-    final transactions = txResult?.dataOrNull ?? <PaymentTransactionModel>[];
-    final txList = transactions
-        .where((t) => t.courseId == courseId)
-        .toList()
-      ..sort((a, b) => b.id.compareTo(a.id));
-    final match = txList.isNotEmpty ? txList.first : null;
+    final match = txResult?.dataOrNull;
 
     safeEmit(
       CourseDetailState(

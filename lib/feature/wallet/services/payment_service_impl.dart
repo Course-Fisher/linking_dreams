@@ -86,6 +86,40 @@ class PaymentServiceImpl implements PaymentService {
   }
 
   @override
+  Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
+    int courseId,
+  ) async {
+    // 1. Try GET /transactions/course-$courseId
+    final res1 = await _apiClient.get<PaymentTransactionModel>(
+      ApiEndpoints.transactionForCourse(courseId),
+      parser: (json) {
+        final map = json as Map<String, dynamic>;
+        final row = map['data'] is Map<String, dynamic>
+            ? map['data'] as Map<String, dynamic>
+            : map;
+        return PaymentTransactionModel.fromJson(row);
+      },
+    );
+    if (res1.isSuccess) return res1;
+
+    // 2. Fallback to GET /transactions/course/$courseId
+    final res2 = await _apiClient.get<PaymentTransactionModel>(
+      '/transactions/course/$courseId',
+      parser: (json) {
+        final map = json as Map<String, dynamic>;
+        final row = map['data'] is Map<String, dynamic>
+            ? map['data'] as Map<String, dynamic>
+            : map;
+        return PaymentTransactionModel.fromJson(row);
+      },
+    );
+    if (res2.isSuccess) return res2;
+
+    // 3. Fallback to GET /transactions/$courseId
+    return fetchTransaction(courseId);
+  }
+
+  @override
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id) {
     return _apiClient.get<PaymentTransactionModel>(
       ApiEndpoints.transaction(id),

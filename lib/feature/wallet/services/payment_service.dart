@@ -55,6 +55,11 @@ abstract interface class PaymentService {
     String? status,
   });
 
+  /// `GET /transactions/course-:courseId` — order for a given course.
+  Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
+    int courseId,
+  );
+
   /// `GET /transactions/:id` — one order, by id. 404s if it isn't the caller's.
   ///
   /// This is what a `transaction`-targeted notification opens

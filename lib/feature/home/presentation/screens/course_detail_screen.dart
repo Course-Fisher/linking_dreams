@@ -405,20 +405,17 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
       });
     }
     final paymentService = locator<PaymentService>();
-    final result = await paymentService.fetchMyTransactions();
+    final result = await paymentService.fetchTransactionForCourse(
+      widget.courseId,
+    );
     if (!mounted) return;
 
     result.when(
-      success: (transactions) {
-        final matches =
-            transactions.where((t) => t.courseId == widget.courseId).toList()
-              ..sort((a, b) => b.id.compareTo(a.id));
+      success: (transaction) {
         setState(() {
           _isLoading = false;
-          _transaction = matches.isNotEmpty ? matches.first : _transaction;
-          if (matches.isEmpty && _transaction == null) {
-            _errorMessage = 'No bill or transaction found for this course.';
-          }
+          _transaction = transaction;
+          _errorMessage = null;
         });
       },
       failure: (failure) {
@@ -430,6 +427,17 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
         });
       },
     );
+  }
+
+  Future<void> _openTransactionWebUrl(int courseId, int? txId) async {
+    final target = txId ?? 'course-$courseId';
+    final url =
+        'https://linking-dreams-backend.onrender.com/transactions/$target';
+    final uri = Uri.parse(url);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      context.showSnackBar('Could not open transaction URL');
+    }
   }
 
   @override
@@ -506,17 +514,31 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
             isPendingVerification: tx.isAwaitingReview,
           ),
           const SizedBox(height: AppConstants.spacingLg),
-          CustomButton.outlined(
-            text: 'View full order details',
-            icon: const Icon(Icons.receipt_outlined, size: 18),
-            isFullWidth: true,
-            onPressed: () {
-              Navigator.of(context).pop();
-              context.pushNamed(
-                AppRoutes.transactionForCourse,
-                pathParameters: {'courseId': '${widget.courseId}'},
-              );
-            },
+          Row(
+            children: [
+              Expanded(
+                child: CustomButton(
+                  text: 'Download Transaction',
+                  icon: const Icon(Icons.file_download_outlined, size: 18),
+                  onPressed: () =>
+                      _openTransactionWebUrl(widget.courseId, tx.id),
+                ),
+              ),
+              const SizedBox(width: AppConstants.spacingSm),
+              Expanded(
+                child: CustomButton.outlined(
+                  text: 'Full Details',
+                  icon: const Icon(Icons.receipt_outlined, size: 18),
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    context.pushNamed(
+                      AppRoutes.transactionForCourse,
+                      pathParameters: {'courseId': '${widget.courseId}'},
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppConstants.spacingLg),
         ],
