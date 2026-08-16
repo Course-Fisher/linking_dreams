@@ -35,6 +35,14 @@ extension DateTimeExtensions on DateTime {
   /// 09:41 AM
   String get hhmma => DateFormat('hh:mm a').format(this);
 
+  /// Whether both fall on the same calendar day — compared in whatever zone
+  /// they carry, so convert to local first if that's the day you mean.
+  bool isSameDayAs(DateTime other) =>
+      year == other.year && month == other.month && day == other.day;
+
+  /// Whether this is today, locally.
+  bool get isToday => toLocal().isSameDayAs(DateTime.now());
+
   /// Elapsed time since this date, e.g. "3hrs 4min".
   String formatTimeDifference() {
     final Duration difference = DateTime.now().difference(this);

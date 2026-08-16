@@ -121,6 +121,8 @@ class CourseModuleModel {
     this.recordedClassUrl,
     this.startTime,
     this.endTime,
+    this.liveStartedAt,
+    this.liveEndedAt,
     this.isPublished = true,
     this.status = ModuleStatus.unknown,
     this.isAdminCreated = false,
@@ -147,8 +149,23 @@ class CourseModuleModel {
 
   /// Recording (YouTube) for a [ModuleStatus.completed] module.
   final String? recordedClassUrl;
+
+  /// When the class is *scheduled* to run.
   final DateTime? startTime;
   final DateTime? endTime;
+
+  /// When the class *actually* ran. The backend fills these as the class opens
+  /// and closes, so a finished module can carry `liveEndedAt` with no
+  /// `endTime` — read the schedule through [startsAt]/[endsAt], never these
+  /// fields directly.
+  final DateTime? liveStartedAt;
+  final DateTime? liveEndedAt;
+
+  /// The class's start/end as the student should see it: the real times once
+  /// they exist, the planned ones until then.
+  DateTime? get startsAt => liveStartedAt ?? startTime;
+  DateTime? get endsAt => liveEndedAt ?? endTime;
+
   final bool isPublished;
   final ModuleStatus status;
   final bool isAdminCreated;
@@ -193,6 +210,8 @@ class CourseModuleModel {
       recordedClassUrl: recordedClassUrl,
       startTime: startTime,
       endTime: endTime,
+      liveStartedAt: liveStartedAt,
+      liveEndedAt: liveEndedAt,
       isPublished: isPublished,
       status: status,
       isAdminCreated: isAdminCreated,
@@ -216,6 +235,8 @@ class CourseModuleModel {
       recordedClassUrl: json['recordedClassUrl'] as String?,
       startTime: DateTime.tryParse(json['startTime'] as String? ?? ''),
       endTime: DateTime.tryParse(json['endTime'] as String? ?? ''),
+      liveStartedAt: DateTime.tryParse(json['liveStartedAt'] as String? ?? ''),
+      liveEndedAt: DateTime.tryParse(json['liveEndedAt'] as String? ?? ''),
       isPublished: json['isPublished'] as bool? ?? true,
       status: ModuleStatus.fromJson(json['status'] as String?),
       isAdminCreated: json['isAdminCreated'] as bool? ?? false,

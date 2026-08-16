@@ -1857,6 +1857,67 @@ void main() {
     },
   );
 
+  testWidgets('ClassCountdown only counts a class down on the day itself', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final now = DateTime.now();
+
+    // Later today → a live countdown.
+    await tester.pumpWidget(
+      _host(
+        Scaffold(
+          body: ClassCountdown(startsAt: now.add(const Duration(minutes: 2))),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('Starts in'), findsOneWidget);
+
+    // Under way → counts towards the end instead.
+    await tester.pumpWidget(
+      _host(
+        Scaffold(
+          body: ClassCountdown(
+            startsAt: now.subtract(const Duration(minutes: 5)),
+            endsAt: now.add(const Duration(minutes: 20)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('Ends in'), findsOneWidget);
+
+    // Another day, and a class already finished, both render nothing.
+    await tester.pumpWidget(
+      _host(
+        Scaffold(
+          body: ClassCountdown(startsAt: now.add(const Duration(days: 1))),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('Starts in'), findsNothing);
+
+    await tester.pumpWidget(
+      _host(
+        Scaffold(
+          body: ClassCountdown(
+            startsAt: now.subtract(const Duration(hours: 2)),
+            endsAt: now.subtract(const Duration(hours: 1)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('in'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Tear the widget down so its ticker is cancelled with it.
+    await tester.pumpWidget(_host(const Scaffold()));
+    await tester.pump();
+  });
+
   test(
     'LearnCubit selects first unlocked module and reflects a submission',
     () async {

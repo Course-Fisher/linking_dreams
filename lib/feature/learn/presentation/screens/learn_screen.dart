@@ -54,6 +54,11 @@ class LearnScreen extends StatelessWidget {
   }
 }
 
+/// Everything the learn screen's chrome needs from [LearnState]. A record so
+/// [BlocSelector] can compare it by value and skip the rebuild when neither
+/// half moved.
+typedef _LearnChrome = ({String? title, CourseProgressModel? progress});
+
 class _LearnView extends StatelessWidget {
   const _LearnView({required this.courseId, this.courseTitle});
 
@@ -82,40 +87,50 @@ class _LearnView extends StatelessWidget {
           content.load(module.id);
         }
       },
-      child: BlocBuilder<LearnCubit, LearnState>(
-        builder: (context, state) {
+      // The chrome (app bar, progress strip, action pill) is driven by a
+      // two-field projection, so the frequent emissions — picking a class,
+      // recording a submission — rebuild the body alone and leave the shell
+      // untouched.
+      child: BlocSelector<LearnCubit, LearnState, _LearnChrome>(
+        selector: (state) => (
+          title: state.courseTitle.isNotEmpty ? state.courseTitle : courseTitle,
+          progress: state.progress,
+        ),
+        builder: (context, chrome) {
           return Scaffold(
             backgroundColor: context.colors.surface,
-            appBar: _buildAppBar(context, state),
+            appBar: _buildAppBar(context, chrome),
             floatingActionButton: _LearnActionsFab(
               courseId: courseId,
-              courseTitle: state.courseTitle.isNotEmpty
-                  ? state.courseTitle
-                  : courseTitle,
+              courseTitle: chrome.title,
             ),
-            body: AnimatedContentSwitcher(
-              expand: true,
-              child: switch (state.status) {
-                LearnStatus.loading => const LearnSkeleton(
-                  key: ValueKey('loading'),
-                ),
-                // Refresh is offered on the failure state only. The success
-                // state is a video player above a TabBarView, and a
-                // screen-wide vertical drag there would compete with both the
-                // player and the tabs' own scrollables — the "Course content"
-                // sheet is the way back to a fresh module list.
-                LearnStatus.failure => RefreshIndicator(
-                  key: const ValueKey('failure'),
-                  onRefresh: cubit.retry,
-                  child: AppErrorView(
-                    failure: state.failure!,
-                    onRetry: cubit.retry,
-                  ),
-                ),
-                LearnStatus.success => _LearnContent(
-                  key: const ValueKey('success'),
-                  state: state,
-                ),
+            body: BlocBuilder<LearnCubit, LearnState>(
+              builder: (context, state) {
+                return AnimatedContentSwitcher(
+                  expand: true,
+                  child: switch (state.status) {
+                    LearnStatus.loading => const LearnSkeleton(
+                      key: ValueKey('loading'),
+                    ),
+                    // Refresh is offered on the failure state only. The success
+                    // state is a video player above a TabBarView, and a
+                    // screen-wide vertical drag there would compete with both
+                    // the player and the tabs' own scrollables — the "Course
+                    // content" sheet is the way back to a fresh module list.
+                    LearnStatus.failure => RefreshIndicator(
+                      key: const ValueKey('failure'),
+                      onRefresh: cubit.retry,
+                      child: AppErrorView(
+                        failure: state.failure!,
+                        onRetry: cubit.retry,
+                      ),
+                    ),
+                    LearnStatus.success => _LearnContent(
+                      key: const ValueKey('success'),
+                      state: state,
+                    ),
+                  },
+                );
               },
             ),
           );
@@ -124,8 +139,8 @@ class _LearnView extends StatelessWidget {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context, LearnState state) {
-    final progress = state.progress;
+  PreferredSizeWidget _buildAppBar(BuildContext context, _LearnChrome chrome) {
+    final progress = chrome.progress;
     return AppBar(
       backgroundColor: context.colors.surface,
       elevation: 0,
@@ -135,7 +150,7 @@ class _LearnView extends StatelessWidget {
         onPressed: () => context.pop(),
       ),
       title: Text(
-        state.courseTitle.isNotEmpty ? state.courseTitle : 'Course',
+        chrome.title?.isNotEmpty == true ? chrome.title! : 'Course',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: context.textTheme.titleSmall?.copyWith(
@@ -799,10 +814,10 @@ class _ModuleMeta extends StatelessWidget {
             ),
           ),
         ),
-        if (module.startTime != null) ...[
+        if (module.startsAt != null) ...[
           const SizedBox(width: AppConstants.spacingSm),
           Text(
-            DateFormat.yMMMd().format(module.startTime!.toLocal()),
+            DateFormat.yMMMd().format(module.startsAt!.toLocal()),
             style: context.textTheme.labelSmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -1130,17 +1145,25 @@ class _HeroCard extends StatelessWidget {
   final CourseModuleModel module;
   final String? dayLabel;
 
-  /// "Mon, Aug 19 · 8:00 – 9:00 PM", degrading to whichever half we have.
+  /// "Mon, Aug 19 · 8:00 – 9:00 PM", degrading to whichever half we have —
+  /// "Today" replaces the date for a class running today, and a class that only
+  /// reported when it finished reads "Ended …".
   String? get _schedule {
-    final start = module.startTime?.toLocal();
-    if (start == null) return null;
-    final end = module.endTime?.toLocal();
+    final start = module.startsAt?.toLocal();
+    final end = module.endsAt?.toLocal();
     final time = DateFormat.jm();
+    if (start == null) {
+      if (end == null) return null;
+      return 'Ended ${_day(end)} · ${time.format(end)}';
+    }
     final clock = end == null
         ? time.format(start)
         : '${time.format(start)} – ${time.format(end)}';
-    return '${DateFormat.MMMEd().format(start)} · $clock';
+    return '${_day(start)} · $clock';
   }
+
+  String _day(DateTime at) =>
+      at.isToday ? 'Today' : DateFormat.MMMEd().format(at);
 
   Future<void> _join(BuildContext context) async {
     final opened = await openExternalUrl(module.joinClassUrl);
@@ -1214,6 +1237,9 @@ class _HeroCard extends StatelessWidget {
               ],
             ),
           ],
+          // Only earns its slot on the day itself — it hides otherwise, and it
+          // owns its own ticker so the second hand stops at this row.
+          ClassCountdown(startsAt: module.startsAt, endsAt: module.endsAt),
           if (description != null && description.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingSm),
             Text(
