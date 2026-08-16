@@ -139,6 +139,31 @@ class SendVerificationOtpRequest {
   Map<String, dynamic> toJson() => {'email': email, 'type': type};
 }
 
+/// `POST /api/auth/change-password` — session-protected, for a user who knows
+/// their password (the forgot-password OTP flow is for those who don't).
+///
+/// [revokeOtherSessions] signs every other device out. Better Auth implements
+/// that by dropping *all* of the user's sessions — this one included — and
+/// minting a fresh one, so the response carries a replacement token that has to
+/// take over from the stored one (see `AuthServiceImpl.changePassword`).
+class ChangePasswordRequest {
+  const ChangePasswordRequest({
+    required this.currentPassword,
+    required this.newPassword,
+    this.revokeOtherSessions = true,
+  });
+
+  final String currentPassword;
+  final String newPassword;
+  final bool revokeOtherSessions;
+
+  Map<String, dynamic> toJson() => {
+    'currentPassword': currentPassword,
+    'newPassword': newPassword,
+    'revokeOtherSessions': revokeOtherSessions,
+  };
+}
+
 /// `POST /api/auth/email-otp/verify-email` — verifies the sign-up [otp].
 class VerifyEmailOtpRequest {
   const VerifyEmailOtpRequest({required this.email, required this.otp});

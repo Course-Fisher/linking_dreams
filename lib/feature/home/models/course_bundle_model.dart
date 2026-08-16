@@ -35,7 +35,8 @@ class CourseBundleModel {
       title: json['title'] as String?,
       price: json['price'] as String? ?? '0',
       order: json['order'] as int? ?? 0,
-      moduleIds: (json['moduleIds'] as List<dynamic>?)
+      moduleIds:
+          (json['moduleIds'] as List<dynamic>?)
               ?.map((e) => e as int)
               .toList() ??
           const [],

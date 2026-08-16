@@ -119,10 +119,7 @@ class _LearnPlayerState extends State<LearnPlayer> {
   Widget build(BuildContext context) {
     return AspectRatio(
       aspectRatio: 16 / 9,
-      child: ColoredBox(
-        color: Colors.black,
-        child: _buildContent(),
-      ),
+      child: ColoredBox(color: Colors.black, child: _buildContent()),
     );
   }
 

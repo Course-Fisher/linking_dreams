@@ -48,16 +48,6 @@ class AuthServiceImpl implements AuthService {
     }
   }
 
-  /// Shared sign-in/up path: POST credentials, parse the session, and persist
-  /// the body token as a belt-and-braces backup to the interceptor's header
-  /// capture (some flows only return it in one place).
-  ///
-  /// The header capture must WIN over the body copy. Better Auth's bearer
-  /// plugin documents `set-auth-token` as *the* client token, and it can be a
-  /// signed variant (`token.signature`) of the raw body `token`. The
-  /// interceptor persists the header before this method resumes, so writing
-  /// the body copy unconditionally would replace the signed token with one the
-  /// server may refuse — a session that dies the moment it's minted.
   Future<Result<AuthSession>> _authenticate(
     String path,
     Map<String, dynamic> body,
@@ -119,14 +109,33 @@ class AuthServiceImpl implements AuthService {
     );
   }
 
+  static const Duration _revokeTimeout = Duration(seconds: 5);
+
   @override
   Future<Result<void>> signOut() async {
     // Best-effort server revoke; all local storage is wiped regardless so the
-    // user is fully signed out even if the network call fails.
-    final result = await _api.post<void>(ApiEndpoints.signOut, parser: (_) {});
+    // user is fully signed out even if the network call fails. The request is
+    // NOT cancelled on timeout — it may still land and revoke the session; we
+    // just stop waiting for it.
+    final result = await _api
+        .post<void>(ApiEndpoints.signOut, parser: (_) {})
+        .timeout(
+          _revokeTimeout,
+          onTimeout: () {
+            AppLogger.i(
+              'sign-out revoke timed out after ${_revokeTimeout.inSeconds}s — '
+              'continuing with the local wipe',
+              name: 'AUTH',
+            );
+            return const Result.failure(
+              Failure.timeout('The sign-out request timed out.'),
+            );
+          },
+        );
     // Drop the native Google session too, or the next tap silently re-uses the
-    // same account instead of showing the picker.
-    await _google.signOut();
+    // same account instead of showing the picker. Bounded for the same reason:
+    // it swallows its own errors but not a hung platform channel.
+    await _google.signOut().timeout(_revokeTimeout, onTimeout: () {});
     await _tokens.clearAll();
     return result;
   }
@@ -170,6 +179,56 @@ class AuthServiceImpl implements AuthService {
   }
 
   @override
+  Future<Result<PasswordChangeOutcome>> changePassword(
+    ChangePasswordRequest request,
+  ) async {
+    final tokenBefore = await _tokens.read();
+    final result = await _api.post<String?>(
+      ApiEndpoints.changePassword,
+      data: request.toJson(),
+      parser: (json) =>
+          json is Map<String, dynamic> ? json['token'] as String? : null,
+    );
+
+    if (result case ResultFailure(:final failure)) {
+      return Result.failure(failure);
+    }
+    final tokenAfter = await _tokens.read();
+    if (tokenAfter != tokenBefore) {
+      AppLogger.i(
+        'change-password: session rotated via set-auth-token header',
+        name: 'AUTH',
+      );
+      return const Result.success(PasswordChangeOutcome.sessionKept);
+    }
+
+    final bodyToken = result.dataOrNull;
+    if (bodyToken != null && bodyToken.isNotEmpty) {
+      await _tokens.write(bodyToken);
+      AppLogger.i('change-password: session rotated via body', name: 'AUTH');
+      return const Result.success(PasswordChangeOutcome.sessionKept);
+    }
+
+    if (!request.revokeOtherSessions) {
+      // Nothing was revoked, so the token we arrived with is still the session.
+      return const Result.success(PasswordChangeOutcome.sessionKept);
+    }
+    AppLogger.i(
+      'change-password: no replacement token — probing get-session',
+      name: 'AUTH',
+    );
+    final probe = await currentUser();
+    if (probe case ResultFailure(failure: UnauthorizedFailure())) {
+      AppLogger.i(
+        'change-password: this session was revoked too',
+        name: 'AUTH',
+      );
+      return const Result.success(PasswordChangeOutcome.sessionEnded);
+    }
+    return const Result.success(PasswordChangeOutcome.sessionKept);
+  }
+
+  @override
   Future<Result<void>> sendVerificationOtp(SendVerificationOtpRequest request) {
     return _api.post<void>(
       ApiEndpoints.emailOtpSendVerification,
@@ -180,8 +239,6 @@ class AuthServiceImpl implements AuthService {
 
   @override
   Future<Result<AuthSession>> verifyEmailOtp(VerifyEmailOtpRequest request) {
-    // verify-email returns `{ status, token, user }` — parse + persist the token
-    // exactly like a sign-in so the user is signed in on success.
     return _authenticate(ApiEndpoints.emailOtpVerifyEmail, request.toJson());
   }
 

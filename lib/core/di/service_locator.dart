@@ -81,6 +81,9 @@ Future<void> setupLocator() async {
     ..registerFactory<ForgotPasswordCubit>(
       () => ForgotPasswordCubit(locator<AuthService>()),
     )
+    ..registerFactory<ChangePasswordCubit>(
+      () => ChangePasswordCubit(locator<AuthService>()),
+    )
     // One OTP cubit per screen, parameterised by the email + purpose the caller
     // (sign-up / forgot-password) hands over.
     ..registerFactoryParam<OtpVerificationCubit, OtpVerificationArgs, void>(
@@ -215,6 +218,11 @@ Future<void> setupLocator() async {
         locator<PaymentService>(),
         locator<ManualPaymentService>(),
       ),
+    )
+    // Factory: one fetch per opened screen — the row's status is exactly what
+    // the notification that opened it is about, so it must always be fresh.
+    ..registerFactory<TransactionDetailCubit>(
+      () => TransactionDetailCubit(locator<PaymentService>()),
     );
 
   // Wishlist — the cubit is a singleton so its state is shared app-wide

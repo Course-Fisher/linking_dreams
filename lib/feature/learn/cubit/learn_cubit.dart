@@ -16,7 +16,14 @@ class LearnCubit extends AppCubit<LearnState> {
   final LearnService _service;
   int? _courseId;
 
-  Future<void> load(int courseId, {String courseTitle = ''}) async {
+  /// Loads the course player. [initialModuleId] opens a specific live class —
+  /// it comes from a notification deep link and is honoured only when the
+  /// course actually contains that module.
+  Future<void> load(
+    int courseId, {
+    String courseTitle = '',
+    int? initialModuleId,
+  }) async {
     _courseId = courseId;
     emit(LearnState(status: LearnStatus.loading, courseTitle: courseTitle));
 
@@ -59,7 +66,11 @@ class LearnCubit extends AppCubit<LearnState> {
       return;
     }
 
-    final firstModule = _firstPlayableModule(modules);
+    // A deep-linked module wins over the auto-pick, but only if it's really in
+    // this course — a stale or cross-course link falls back to the first
+    // playable class rather than opening on nothing.
+    final deepLinked = _moduleById(modules, initialModuleId);
+    final firstModule = deepLinked ?? _firstPlayableModule(modules);
     final (firstSectionId, firstLessonId) = _firstLesson(sections);
 
     safeEmit(
@@ -84,6 +95,16 @@ class LearnCubit extends AppCubit<LearnState> {
         selectedLessonId: firstLessonId,
       ),
     );
+  }
+
+  /// The deep-linked module, when [id] is set and names a real class in this
+  /// course. Promo cards are excluded so a stale link can't open on an ad.
+  CourseModuleModel? _moduleById(List<CourseModuleModel> all, int? id) {
+    if (id == null) return null;
+    for (final m in all) {
+      if (m.id == id && !m.isOffer) return m;
+    }
+    return null;
   }
 
   /// Prefer the first unlocked class that actually has a recording, then the

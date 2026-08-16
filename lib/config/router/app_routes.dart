@@ -100,9 +100,20 @@ abstract final class AppRoutes {
   static const String preferences = 'preferences';
   static const String preferencesPath = '/profile/preferences';
 
+  /// Signed-in password change (Profile → Account). Deliberately *not* one of
+  /// [authFlowPaths]: it needs a live session, and the guard sends a signed-out
+  /// user to login the moment the change ends this device's session.
+  static const String changePassword = 'change-password';
+  static const String changePasswordPath = '/profile/change-password';
+
   /// The notifications list (bell → here, and where a push tap lands).
   static const String notifications = 'notifications';
   static const String notificationsPath = '/notifications';
+
+  /// Read-only order/payment view — where `transaction`-targeted notifications
+  /// land (`transaction_initiated`, `refund_approved`, `refund_rejected`).
+  static const String transactionDetail = 'transaction-detail';
+  static const String transactionDetailPath = '/transactions/:id';
 
   /// Push preference switches, reachable from Profile → Notifications and from
   /// the tune action on the notifications list.

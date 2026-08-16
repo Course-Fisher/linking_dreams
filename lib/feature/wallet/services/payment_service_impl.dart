@@ -78,4 +78,19 @@ class PaymentServiceImpl implements PaymentService {
       parser: (json) => parseJsonList(json, PaymentTransactionModel.fromJson),
     );
   }
+
+  @override
+  Future<Result<PaymentTransactionModel>> fetchTransaction(int id) {
+    return _apiClient.get<PaymentTransactionModel>(
+      ApiEndpoints.transaction(id),
+      parser: (json) {
+        // Tolerate both the flat row and a `{ data: {...} }` envelope.
+        final map = json as Map<String, dynamic>;
+        final row = map['data'] is Map<String, dynamic>
+            ? map['data'] as Map<String, dynamic>
+            : map;
+        return PaymentTransactionModel.fromJson(row);
+      },
+    );
+  }
 }

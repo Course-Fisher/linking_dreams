@@ -1,5 +1,6 @@
 import '../../../core/index.dart';
 import '../models/index.dart';
+import 'notification_payload_log.dart';
 import 'notification_service.dart';
 
 class NotificationServiceImpl implements NotificationService {
@@ -16,7 +17,12 @@ class NotificationServiceImpl implements NotificationService {
     return _apiClient.get<NotificationPage>(
       ApiEndpoints.notifications,
       queryParameters: query.toQueryParameters(page: page, limit: limit),
-      parser: NotificationPage.fromJson,
+      // Capture the payload before parsing — the Dio logger truncates, and the
+      // deep-link fields are the first thing to check when a tap goes nowhere.
+      parser: (json) {
+        NotificationPayloadLog.page(json);
+        return NotificationPage.fromJson(json);
+      },
     );
   }
 
@@ -24,8 +30,10 @@ class NotificationServiceImpl implements NotificationService {
   Future<Result<NotificationModel>> fetchNotification(int id) {
     return _apiClient.get<NotificationModel>(
       ApiEndpoints.notification(id),
-      parser: (json) =>
-          NotificationModel.fromJson(json as Map<String, dynamic>),
+      parser: (json) {
+        NotificationPayloadLog.row(json, source: 'GET /notifications/$id');
+        return NotificationModel.fromJson(json as Map<String, dynamic>);
+      },
     );
   }
 

@@ -1,10 +1,10 @@
+import 'package:course_fisher/feature/index.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:course_fisher/feature/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -142,7 +142,16 @@ class _CourseDetailContent extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: _BottomCta(state: state),
+      // `bottomNavigationBar` is pinned to the scaffold's physical bottom, so
+      // anything placed there hides under an open keyboard. `_BottomCta` brings
+      // its own chrome and safe area; this only lifts it clear. (Same reason as
+      // [KeyboardAwareFooter], which the plainer footers use.)
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: _BottomCta(state: state),
+      ),
     );
   }
 }

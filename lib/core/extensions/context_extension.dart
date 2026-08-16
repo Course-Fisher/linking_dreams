@@ -15,6 +15,20 @@ extension BuildContextX on BuildContext {
   EdgeInsets get viewInsets => MediaQuery.viewInsetsOf(this);
   bool get isKeyboardOpen => viewInsets.bottom > 0;
 
+  /// Bottom padding a bottom sheet's own content needs so its last row — a CTA,
+  /// usually — clears both the keyboard and the device's gesture bar.
+  ///
+  /// `showModalBottomSheet` adds neither: it doesn't pad for the keyboard, and
+  /// `useSafeArea` defaults to false. Padding by only `viewInsets.bottom` (the
+  /// common shortcut) leaves the button under the home indicator on every
+  /// device that has one.
+  ///
+  /// The two terms can't double up: `MediaQuery.padding` is what's left of
+  /// `viewPadding` *after* `viewInsets`, so the safe-area term collapses to
+  /// zero exactly when the keyboard covers it.
+  double get sheetBottomInset =>
+      MediaQuery.viewInsetsOf(this).bottom + MediaQuery.paddingOf(this).bottom;
+
   void showSnackBar(String message, {bool isError = false}) {
     ScaffoldMessenger.of(this)
       ..hideCurrentSnackBar()

@@ -17,19 +17,32 @@ import '../widgets/index.dart';
 /// section→lesson video browser. Both share the pinned player and the
 /// "Course content" picker sheet.
 class LearnScreen extends StatelessWidget {
-  const LearnScreen({super.key, required this.courseId, this.courseTitle});
+  const LearnScreen({
+    super.key,
+    required this.courseId,
+    this.courseTitle,
+    this.initialModuleId,
+  });
 
   final int courseId;
   final String? courseTitle;
+
+  /// The live class to open on, when arriving from a notification deep link
+  /// (`linking_dreams://module/88?courseId=12`). Ignored if the course doesn't
+  /// contain it; otherwise the screen picks the first playable module.
+  final int? initialModuleId;
 
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
         BlocProvider<LearnCubit>(
-          create: (_) =>
-              locator<LearnCubit>()
-                ..load(courseId, courseTitle: courseTitle ?? ''),
+          create: (_) => locator<LearnCubit>()
+            ..load(
+              courseId,
+              courseTitle: courseTitle ?? '',
+              initialModuleId: initialModuleId,
+            ),
         ),
         BlocProvider<ModuleContentCubit>(
           create: (_) => locator<ModuleContentCubit>(),

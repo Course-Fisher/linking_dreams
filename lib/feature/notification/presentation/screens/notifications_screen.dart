@@ -7,6 +7,7 @@ import '../../../../core/index.dart';
 import '../../../auth/cubit/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
+import '../notification_deep_link.dart';
 import '../widgets/index.dart';
 
 /// The notifications screen: the student's own notifications, newest first,
@@ -80,11 +81,12 @@ class _NotificationsViewState extends State<_NotificationsView> {
     }
   }
 
-  /// Opening a notification marks it read and, when its type points somewhere
-  /// the app can go, deep-links there off `relatedId`.
+  /// Opening a notification marks it read and follows the server's computed
+  /// `deepLink`/`target`. A notification with no destination just marks itself
+  /// read — the user is already looking at the list it would fall back to.
   void _open(NotificationModel notification) {
     context.read<NotificationCubit>().markAsRead(notification.id);
-    openNotificationTarget(context, notification);
+    NotificationDeepLink.open(notification);
   }
 
   /// A stable key per visual state so the switcher cross-fades skeleton →

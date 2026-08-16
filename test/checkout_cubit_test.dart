@@ -101,6 +101,12 @@ class _FakePaymentService implements PaymentService {
     pendingLookups++;
     return Result.success(pending);
   }
+
+  @override
+  Future<Result<PaymentTransactionModel>> fetchTransaction(int id) async {
+    // Unused by checkout — it exists for the transaction detail screen.
+    return Result.success(PaymentTransactionModel(id: id, status: 'pending'));
+  }
 }
 
 /// Opens no real sheet — the test drives the success callback by calling

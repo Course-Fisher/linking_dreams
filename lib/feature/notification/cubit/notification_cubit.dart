@@ -25,8 +25,9 @@ part 'notification_state.dart';
 ///    inserts arrivals straight into the list. It's in-process per server
 ///    instance, so on every reconnect the list is re-fetched to catch whatever
 ///    was missed while it was down.
-///  * **Push** wakes the app from the background. Its payload carries only a
-///    title and body, so a tap just refreshes and opens the list.
+///  * **Push** wakes the app from the background. Its `data` block carries the
+///    server-computed `deepLink`, so a tap refreshes *and* routes to whatever
+///    the notification is about — see [onPushOpened].
 ///
 /// The session (stream + device token + first load) starts on
 /// [ensureLoaded] and is torn down by [reset]; it also tears itself down if the
@@ -57,11 +58,29 @@ class NotificationCubit extends AppCubit<NotificationState> {
   StreamSubscription<PushMessage>? _openedSubscription;
   late final AppLifecycleListener _lifecycle;
 
-  /// Emits when the user taps a push notification. The payload carries no
-  /// routing data, so listeners just open the notifications screen — the list
-  /// itself has already been refreshed by the time this fires.
-  final StreamController<void> _pushOpened = StreamController<void>.broadcast();
-  Stream<void> get onPushOpened => _pushOpened.stream;
+  /// Emits when the user taps a push notification, carrying the payload so the
+  /// listener can follow its `deepLink`. The list has already been re-fetched
+  /// by the time this fires, so landing on the notifications screen (the
+  /// fallback for a push with no destination) shows the up-to-date feed.
+  final StreamController<PushMessage> _pushOpened =
+      StreamController<PushMessage>.broadcast();
+  Stream<PushMessage> get onPushOpened => _pushOpened.stream;
+
+  /// The tap that launched the app from a terminated state, held until someone
+  /// asks for it.
+  ///
+  /// A broadcast stream drops anything emitted before the first subscriber, and
+  /// on a cold start `getInitialMessage()` can resolve before the widget tree
+  /// that listens is mounted. Parking it here makes the ordering irrelevant:
+  /// the listener drains this on subscribe and receives later taps live.
+  PushMessage? _pendingPushOpen;
+
+  /// Takes the launch tap, if one is still waiting. Returns null once consumed.
+  PushMessage? takePendingPushOpen() {
+    final pending = _pendingPushOpen;
+    _pendingPushOpen = null;
+    return pending;
+  }
 
   /// The FCM token currently registered with the server, so sign-out can
   /// unregister exactly that one and a refresh can skip a redundant POST.
@@ -122,6 +141,8 @@ class NotificationCubit extends AppCubit<NotificationState> {
     bool deleteFcmToken = false,
   }) async {
     _sessionStarted = false;
+    // A tap that never got routed must not fire against the next account.
+    _pendingPushOpen = null;
 
     await _streamSubscription?.cancel();
     _streamSubscription = null;
@@ -165,9 +186,12 @@ class NotificationCubit extends AppCubit<NotificationState> {
       if (!_stream.isConnected) unawaited(reconcile());
     });
 
-    // Tapping a push (from background, or the one that launched the app).
-    _openedSubscription = _push.onMessageOpened.listen((_) => _onPushOpened());
-    if (await _push.initialMessage() != null) _onPushOpened();
+    // Tapping a push from the background.
+    _openedSubscription = _push.onMessageOpened.listen(_onPushOpened);
+    // …and the one that launched the app from a terminated state, which only
+    // ever resolves once.
+    final launchMessage = await _push.initialMessage();
+    if (launchMessage != null) _onPushOpened(launchMessage);
 
     if (token != null) await _syncDeviceToken(token);
   }
@@ -192,9 +216,18 @@ class NotificationCubit extends AppCubit<NotificationState> {
     );
   }
 
-  void _onPushOpened() {
+  void _onPushOpened(PushMessage message) {
+    AppLogger.i(
+      'Push tapped → ${message.deepLink ?? 'no deep link'}',
+      name: 'NOTIFY',
+    );
     unawaited(reconcile());
-    if (!_pushOpened.isClosed) _pushOpened.add(null);
+    if (_pushOpened.hasListener && !_pushOpened.isClosed) {
+      _pushOpened.add(message);
+    } else {
+      // Nobody is listening yet (cold start) — hold it for the first listener.
+      _pendingPushOpen = message;
+    }
   }
 
   // ── Loading ───────────────────────────────────────────────────────────────

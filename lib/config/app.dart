@@ -16,8 +16,6 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> {
-  late final AppLifecycleListener _lifecycle;
-
   @override
   void initState() {
     super.initState();
@@ -32,12 +30,6 @@ class _AppState extends State<App> {
     // foreground. This listener was declared but never constructed, so neither
     // the resume refresh nor `dispose()` actually worked.
     locator<AuthCubit>().refreshSession();
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
   }
 
   @override
@@ -56,10 +48,45 @@ class _AppState extends State<App> {
           // rebranded yet, so we don't want the OS dark setting to show it.
           themeMode: ThemeMode.light,
           routerConfig: AppRouter.router,
-          builder: (context, child) =>
-              DebugToolsHost(child: child ?? const SizedBox.shrink()),
+          builder: (context, child) => DebugToolsHost(
+            child: DismissKeyboardOnTap(
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         );
       },
+    );
+  }
+}
+
+/// Tapping anywhere outside a focused field dismisses the keyboard, app-wide.
+///
+/// Flutter only unfocuses on an outside tap on desktop; on mobile a `TextField`
+/// keeps focus until something else claims it, so without this every form in
+/// the app would need its own `GestureDetector` — and the ones that lacked it
+/// trapped the user behind a keyboard they couldn't dismiss.
+///
+/// Sitting inside `MaterialApp.builder` puts it above the `Navigator`, so it
+/// covers every route, dialog and bottom sheet in one place.
+///
+/// [HitTestBehavior.translucent] lets the tap continue on to whatever is under
+/// it. Both this recognizer and any inner one (a button, a list row) enter the
+/// gesture arena, and the arena resolves in favour of the *innermost* — so
+/// controls keep working, and only taps on inert space dismiss the keyboard.
+/// Drags and scrolls never trigger it, because this listens for taps alone.
+class DismissKeyboardOnTap extends StatelessWidget {
+  const DismissKeyboardOnTap({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      // `primaryFocus` rather than `FocusScope.of(context)`: this context sits
+      // above the Navigator, so its own scope isn't the one holding the field.
+      onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: child,
     );
   }
 }

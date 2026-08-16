@@ -103,7 +103,16 @@ abstract final class AppRouter {
           // Optional course title passed via `extra` so the app bar reads right
           // before any data loads.
           final title = state.extra is String ? state.extra as String : null;
-          return LearnScreen(courseId: courseId, courseTitle: title);
+          // `?moduleId=` comes from a notification deep link
+          // (`linking_dreams://module/88?courseId=12`) and opens that live class
+          // instead of the first playable one.
+          return LearnScreen(
+            courseId: courseId,
+            courseTitle: title,
+            initialModuleId: int.tryParse(
+              state.uri.queryParameters['moduleId'] ?? '',
+            ),
+          );
         },
       ),
       GoRoute(
@@ -233,6 +242,11 @@ abstract final class AppRouter {
           ),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.changePasswordPath,
+        name: AppRoutes.changePassword,
+        builder: (context, state) => const ChangePasswordScreen(),
+      ),
       // Notifications live outside the tab shell: the bell, a push tap and the
       // Profile menu all push them on top of whatever tab is showing.
       GoRoute(
@@ -247,6 +261,15 @@ abstract final class AppRouter {
         path: AppRoutes.notificationSettingsPath,
         name: AppRoutes.notificationSettings,
         builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.transactionDetailPath,
+        name: AppRoutes.transactionDetail,
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          if (id == null) return const _RouteErrorScreen();
+          return TransactionDetailScreen(transactionId: id);
+        },
       ),
       GoRoute(
         path: AppRoutes.webViewPath,

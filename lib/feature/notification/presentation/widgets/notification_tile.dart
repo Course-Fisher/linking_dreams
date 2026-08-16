@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/index.dart';
 import '../../models/index.dart';
+import '../notification_deep_link.dart';
+import 'notification_debug_inspector.dart';
 import 'notification_visuals.dart';
 
 /// One row in the notifications list.
@@ -35,7 +37,12 @@ class NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final row = _Row(notification: notification, onTap: onTap);
+    // Long-press reveals the raw payload + why it does or doesn't route.
+    // Debug builds only — a no-op wrapper in release.
+    final Widget row = NotificationDebugInspectable(
+      notification: notification,
+      child: _Row(notification: notification, onTap: onTap),
+    );
     if (notification.isRead || onMarkRead == null) return row;
 
     return Dismissible(
@@ -132,8 +139,11 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
-              if (notification.type.isDeepLinkable &&
-                  notification.relatedId != null) ...[
+              // The chevron promises a destination, so it asks the router the
+              // same question the tap will: a target the app can't actually
+              // reach (a `lesson` with no `courseId`, say) shows no chevron
+              // rather than a tap that appears to do nothing.
+              if (NotificationDeepLink.canOpen(notification.target)) ...[
                 const SizedBox(width: AppConstants.spacingSm),
                 Padding(
                   padding: const EdgeInsets.only(top: 2),

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/index.dart';
 import '../models/index.dart';
+import 'notification_payload_log.dart';
 
 /// The live in-app feed: `GET /notifications/stream`, a Server-Sent Events
 /// stream scoped to the signed-in caller.
@@ -199,6 +200,9 @@ class NotificationStreamServiceImpl implements NotificationStreamService {
     try {
       final json = jsonDecode(data);
       if (json is! Map<String, dynamic>) return;
+      // Dio never logs a body for this request — the response is a raw byte
+      // stream — so this is the only place an SSE payload is visible.
+      NotificationPayloadLog.row(json, source: 'SSE event: notification');
       final notification = NotificationModel.fromJson(json);
       if (!_notifications.isClosed) _notifications.add(notification);
     } catch (e) {

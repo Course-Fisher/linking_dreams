@@ -54,7 +54,6 @@ class _OfferCardState extends State<OfferCard> {
     final image = offerData?.image;
     final videoUrl = offerData?.videoUrl;
 
-
     return Container(
       margin: EdgeInsets.only(
         bottom: widget.compact ? 0 : AppConstants.spacingMd,
@@ -81,8 +80,9 @@ class _OfferCardState extends State<OfferCard> {
           : _FullLayout(
               state: this,
               image: (image != null && image.isNotEmpty) ? image : null,
-              videoUrl:
-                  (videoUrl != null && videoUrl.isNotEmpty) ? videoUrl : null,
+              videoUrl: (videoUrl != null && videoUrl.isNotEmpty)
+                  ? videoUrl
+                  : null,
             ),
     );
   }
@@ -90,11 +90,7 @@ class _OfferCardState extends State<OfferCard> {
 
 /// Artwork / video on top, then copy, then a full-width CTA.
 class _FullLayout extends StatelessWidget {
-  const _FullLayout({
-    required this.state,
-    required this.image,
-    this.videoUrl,
-  });
+  const _FullLayout({required this.state, required this.image, this.videoUrl});
 
   final _OfferCardState state;
   final String? image;
@@ -110,11 +106,7 @@ class _FullLayout extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (videoUrl != null || image != null)
-          _OfferMedia(
-            videoUrl: videoUrl,
-            imageUrl: image,
-            title: module.title,
-          ),
+          _OfferMedia(videoUrl: videoUrl, imageUrl: image, title: module.title),
         Padding(
           padding: const EdgeInsets.all(AppConstants.spacingMd),
           child: Column(
@@ -330,14 +322,11 @@ class _RespondedRow extends StatelessWidget {
 ///
 /// Both keep the 16:9 aspect ratio so the card height is consistent.
 class _OfferMedia extends StatelessWidget {
-  const _OfferMedia({
-    required this.title,
-    this.videoUrl,
-    this.imageUrl,
-  }) : assert(
-          videoUrl != null || imageUrl != null,
-          '_OfferMedia needs at least one of videoUrl or imageUrl',
-        );
+  const _OfferMedia({required this.title, this.videoUrl, this.imageUrl})
+    : assert(
+        videoUrl != null || imageUrl != null,
+        '_OfferMedia needs at least one of videoUrl or imageUrl',
+      );
 
   /// YouTube or Google Drive URL — shown as a tappable player thumbnail.
   final String? videoUrl;

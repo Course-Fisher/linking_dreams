@@ -77,5 +77,24 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<!-- The app's own URL scheme, `linking_dreams://`. Claimed here so iOS
+	     hands the app back the payment gateway's return URL, and so the
+	     notification deep links the API mints
+	     (`linking_dreams://module/88?courseId=12`) open this app when they're
+	     followed from outside it. Push *taps* don't go through the scheme —
+	     FCM hands `data.deepLink` straight to Dart. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.linkingdreams.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>linking_dreams</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

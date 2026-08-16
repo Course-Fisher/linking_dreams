@@ -347,7 +347,9 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
             hasDiscount: isFullCourse && widget.hasDiscount,
             discountPercent: isFullCourse ? widget.discountPercent : null,
             isFree: isFree,
-            bottomInset: bottomInset,
+            // Footer padding must clear the gesture bar too, not just the
+            // keyboard — `bottomInset` above is only used for sizing.
+            bottomInset: context.sheetBottomInset,
             onContinue: _continue,
           ),
         ],
@@ -377,17 +379,8 @@ class _SheetHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppConstants.spacingMd),
+          // The framework draws the drag handle (theme sets
+          // `showDragHandle: true`); a second one here read as two.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

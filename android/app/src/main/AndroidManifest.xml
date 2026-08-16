@@ -34,6 +34,19 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Keep Flutter's built-in deep-link handling OFF, explicitly, so
+                 the framework default can't change it under us. It would feed
+                 an incoming `linking_dreams://` intent to go_router as an
+                 initial route, but it forwards only the path and query — and in
+                 a custom-scheme URL the target type lives in the *authority*
+                 (`linking_dreams://module/88` → host `module`), so go_router
+                 would receive `/88` and land on the error screen. The VIEW
+                 filter below still lets the OS launch the app; routing stays
+                 with `NotificationDeepLink`. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -44,6 +57,18 @@
             <intent-filter>
                 <action android:name="FLUTTER_NOTIFICATION_CLICK"/>
                 <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <!-- The app's own URL scheme, `linking_dreams://`. Claimed so the
+                 payment gateway's return URL comes back to this app, and so the
+                 notification deep links the API mints
+                 (`linking_dreams://module/88?courseId=12`) open it when they're
+                 followed from outside. Push *taps* don't use the scheme — FCM
+                 hands `data.deepLink` straight to Dart. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="linking_dreams"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

@@ -6,13 +6,25 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/index.dart';
 import '../../../firebase_options.dart';
+import '../models/index.dart';
+import 'notification_payload_log.dart';
 
 /// A push message, stripped of Firebase types so cubits and widgets never
 /// import `firebase_messaging`.
 ///
 /// The server sends an FCM `notification` block with a fixed [title]
 /// ("Linking Dreams") and the notification's `message` as [body]; anything the
-/// backend attaches for routing arrives in [data].
+/// backend attaches for routing arrives in [data]:
+///
+/// ```json
+/// { "notificationId": "1042", "type": "class_reminder",
+///   "targetType": "module", "targetId": "88", "courseId": "12",
+///   "deepLink": "linking_dreams://module/88?courseId=12" }
+/// ```
+///
+/// Every value is a **string** — FCM allows nothing else in a data block — so
+/// the ids are parsed rather than cast. `targetType`/`targetId`/`deepLink` are
+/// omitted entirely when the notification has no natural destination.
 class PushMessage {
   const PushMessage({this.title, this.body, this.data = const {}});
 
@@ -27,6 +39,16 @@ class PushMessage {
     if (raw is num) return raw.toInt();
     return int.tryParse('$raw');
   }
+
+  /// The raw `linking_dreams://…` URL, for logging. Route with [target].
+  String? get deepLink {
+    final value = data['deepLink']?.toString().trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  /// Where tapping this push should land, straight from the payload — null when
+  /// the push carries no destination, in which case the tap opens the list.
+  NotificationTarget? get target => NotificationTarget.fromPushData(data);
 }
 
 /// Wraps FCM: permission, the registration token, and the three ways a message
@@ -71,8 +93,18 @@ abstract interface class PushService {
 /// message at all.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Intentionally empty: the app reconciles against `GET /notifications` when
-  // it next opens.
+  // Nothing to *do* — the server already persisted the notification and FCM
+  // renders the tray entry itself; the app reconciles against
+  // `GET /notifications` when it next opens.
+  //
+  // It's still worth printing the payload: this isolate is the only place a
+  // push that arrives while the app is backgrounded can be observed at all.
+  // `AppLogger` is unusable here (the isolate never ran DI, so `AppConfig` is
+  // uninitialised and it would silently no-op), hence `debugPrint` guarded on
+  // the build mode.
+  if (kDebugMode) {
+    debugPrint('[NOTIFY-RAW] push[background] data → ${message.data}');
+  }
 }
 
 class FirebasePushService implements PushService {
@@ -112,9 +144,11 @@ class FirebasePushService implements PushService {
         _messaging = messaging;
 
         FirebaseMessaging.onMessage.listen((message) {
+          NotificationPayloadLog.push(message.data, phase: 'foreground');
           if (!_foreground.isClosed) _foreground.add(_toPushMessage(message));
         });
         FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          NotificationPayloadLog.push(message.data, phase: 'opened');
           if (!_opened.isClosed) _opened.add(_toPushMessage(message));
         });
         _initialized = true;
@@ -148,7 +182,9 @@ class FirebasePushService implements PushService {
   Future<PushMessage?> initialMessage() async {
     try {
       final message = await _messaging?.getInitialMessage();
-      return message == null ? null : _toPushMessage(message);
+      if (message == null) return null;
+      NotificationPayloadLog.push(message.data, phase: 'launch');
+      return _toPushMessage(message);
     } catch (e) {
       AppLogger.e('Reading initial push message failed: $e', name: 'NOTIFY');
       return null;

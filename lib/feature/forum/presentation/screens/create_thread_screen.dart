@@ -130,8 +130,11 @@ class _CreateThreadScreenState extends State<CreateThreadScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(AppConstants.spacingMd),
+      // Rides above the keyboard — a bare `bottomNavigationBar` is pinned to the
+      // physical bottom of the scaffold and ends up underneath it, which made
+      // "Post" untappable exactly when the form was filled in.
+      bottomNavigationBar: KeyboardAwareFooter(
+        showTopBorder: true,
         child: CustomButton(
           text: 'Post',
           isLoading: _submitting,

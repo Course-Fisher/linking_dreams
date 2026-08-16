@@ -42,15 +42,8 @@ class ModuleListSheet extends StatelessWidget {
             final cubit = context.read<LearnCubit>();
             return Column(
               children: [
-                const SizedBox(height: AppConstants.spacingSm),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+                // The framework draws the drag handle (theme sets
+                // `showDragHandle: true`); a second one here read as two.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppConstants.spacingLg,
@@ -126,11 +119,12 @@ class _ModuleList extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView.builder(
       controller: controller,
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         0,
         AppConstants.spacingXs,
         0,
-        AppConstants.spacingXl,
+        // Plus the gesture bar, so the last class isn't half under it.
+        AppConstants.spacingXl + context.sheetBottomInset,
       ),
       itemCount: modules.length,
       itemBuilder: (context, index) {
@@ -261,7 +255,10 @@ class _CurriculumList extends StatelessWidget {
     final colors = context.colors;
     return ListView(
       controller: controller,
-      padding: const EdgeInsets.only(bottom: AppConstants.spacingXl),
+      padding: EdgeInsets.only(
+        // Plus the gesture bar, so the last lesson isn't half under it.
+        bottom: AppConstants.spacingXl + context.sheetBottomInset,
+      ),
       children: [
         for (final section in sections) ...[
           Padding(

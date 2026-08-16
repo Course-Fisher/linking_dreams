@@ -43,4 +43,11 @@ abstract interface class PaymentService {
   /// `transactionId` isn't in the 409 body, so this finds that order — then
   /// checkout resumes on it via [initiatePayment].
   Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
+
+  /// `GET /transactions/:id` — one order, by id. 404s if it isn't the caller's.
+  ///
+  /// This is what a `transaction`-targeted notification opens
+  /// (`transaction_initiated`, `refund_approved`, `refund_rejected`) — the id
+  /// arrives as `target.id` on the notification row.
+  Future<Result<PaymentTransactionModel>> fetchTransaction(int id);
 }

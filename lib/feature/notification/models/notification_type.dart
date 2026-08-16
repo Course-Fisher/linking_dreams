@@ -1,34 +1,65 @@
-/// Every `type` the notifications API can put on a student notification
-/// (mirrors the server's `notificationTypeEnum`).
+/// Every `type` the notifications API can put on a notification (mirrors the
+/// server's `notification_type` enum).
+///
+/// Most values are instructor/admin-only and will never reach a student
+/// account; they're listed anyway so a filter chip or a log line reads properly
+/// if one ever does. See [studentFacing] for the set a student actually gets.
 ///
 /// Parsed leniently: an unrecognised wire value maps to [NotificationType.unknown]
 /// rather than throwing, so the app keeps rendering a notification the server
 /// added after this build shipped — the message is still shown, it just gets a
-/// generic icon and no deep link.
+/// generic icon. Routing is unaffected either way, because the destination
+/// comes from the server's `target`/`deepLink`, never from the type.
 enum NotificationType {
+  // ── Reaches a student account ───────────────────────────────────────────
   welcome('welcome'),
   enrollment('enrollment'),
   transactionInitiated('transaction_initiated'),
   transactionCompleted('transaction_completed'),
-  refundRequested('refund_requested'),
   refundApproved('refund_approved'),
   refundRejected('refund_rejected'),
-  announcement('announcement'),
-  review('review'),
+  coursePublished('course_published'),
+  courseUnpublished('course_unpublished'),
   courseCompleted('course_completed'),
   certificateIssued('certificate_issued'),
   quizPassed('quiz_passed'),
-  qaQuestion('qa_question'),
+  announcement('announcement'),
   qaAnswer('qa_answer'),
-  modulePublished('module_published'),
   moduleAssignment('module_assignment'),
   moduleNote('module_note'),
   moduleResource('module_resource'),
   moduleAnnouncement('module_announcement'),
   moduleQuery('module_query'),
-  coursePublished('course_published'),
-  courseUnpublished('course_unpublished'),
+  forumReply('forum_reply'),
+  classReminder('class_reminder'),
+  classCancelled('class_cancelled'),
+
+  /// Admin promotional/discount broadcast. Its target is a course when the
+  /// admin scoped the promo to one, and null otherwise — never assume either
+  /// from the type alone.
+  promotion('promotion'),
+
+  /// No automatic trigger — reaches a student only via the dashboard's manual
+  /// "Send a notification" tool. Handled because nothing prevents it.
+  review('review'),
+
+  // ── Instructor / admin only ─────────────────────────────────────────────
+  refundRequested('refund_requested'),
+  courseRejected('course_rejected'),
+  courseReviewReply('course_review_reply'),
+  courseReviewSubmitted('course_review_submitted'),
+  qaQuestion('qa_question'),
+  forumThread('forum_thread'),
+  forumReported('forum_reported'),
+  forumModerated('forum_moderated'),
+  modulePublished('module_published'),
+  moduleAssignmentSubmitted('module_assignment_submitted'),
+  offerResponded('offer_responded'),
+  studentCheckedIn('student_checked_in'),
+  instructorApplication('instructor_application'),
   instructorApproved('instructor_approved'),
+  payoutReleased('payout_released'),
+
   unknown('unknown');
 
   const NotificationType(this.wire);
@@ -43,6 +74,34 @@ enum NotificationType {
     }
     return NotificationType.unknown;
   }
+
+  /// The types a **student** account actually receives. Used to keep the filter
+  /// sheet from offering chips that can only ever come back empty.
+  static const Set<NotificationType> studentFacing = {
+    NotificationType.welcome,
+    NotificationType.enrollment,
+    NotificationType.transactionInitiated,
+    NotificationType.transactionCompleted,
+    NotificationType.refundApproved,
+    NotificationType.refundRejected,
+    NotificationType.coursePublished,
+    NotificationType.courseUnpublished,
+    NotificationType.courseCompleted,
+    NotificationType.certificateIssued,
+    NotificationType.quizPassed,
+    NotificationType.announcement,
+    NotificationType.qaAnswer,
+    NotificationType.moduleAssignment,
+    NotificationType.moduleNote,
+    NotificationType.moduleResource,
+    NotificationType.moduleAnnouncement,
+    NotificationType.moduleQuery,
+    NotificationType.forumReply,
+    NotificationType.classReminder,
+    NotificationType.classCancelled,
+    NotificationType.promotion,
+    NotificationType.review,
+  };
 
   /// Title-cased label built from the wire value ("certificate_issued" →
   /// "Certificate issued"). Only a fallback — prefer the label the server
@@ -83,10 +142,15 @@ enum NotificationCategory {
 /// The three push preference switches, and the types each one gates.
 ///
 /// Push for a type covered by a switch is only sent when that switch is on.
-/// Types under no switch (welcome, enrollment, instructor status, reviews) are
-/// account-critical one-offs and always push while `pushEnabled` is on. This
-/// mirroring of the server's table is what lets the settings screen tell the
-/// user *which* notifications a switch actually silences.
+/// Everything else a student receives — `welcome`, `enrollment`,
+/// `course_completed`, `quiz_passed`, the `module_*` family, `class_reminder`
+/// and `class_cancelled` — always pushes while `pushEnabled` is on: the server
+/// treats those as one-off or account-critical rather than an opt-out content
+/// stream. Mirroring the server's table here is what lets the settings screen
+/// tell the user *which* notifications a switch actually silences.
+///
+/// These gate **push only**: a muted notification is still stored, still
+/// arrives on the SSE stream and still shows in the in-app list.
 enum NotificationPreferenceKey {
   courseUpdates(
     'courseUpdates',
@@ -102,20 +166,19 @@ enum NotificationPreferenceKey {
   transactionUpdates(
     'transactionUpdates',
     'Payments & refunds',
-    'Payment confirmations and refund decisions',
+    'Checkout, payment confirmations and refund decisions',
     {
       NotificationType.transactionInitiated,
       NotificationType.transactionCompleted,
-      NotificationType.refundRequested,
       NotificationType.refundApproved,
       NotificationType.refundRejected,
     },
   ),
   qaUpdates(
     'qaUpdates',
-    'Q&A activity',
-    'New questions and answers on your courses',
-    {NotificationType.qaQuestion, NotificationType.qaAnswer},
+    'Q&A and forum replies',
+    'Answers to your questions and replies to your forum posts',
+    {NotificationType.qaAnswer, NotificationType.forumReply},
   );
 
   const NotificationPreferenceKey(

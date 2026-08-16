@@ -1,6 +1,22 @@
 import '../../../core/index.dart';
 import 'auth_user.dart';
 
+/// What a successful password change did to *this* device's session.
+///
+/// `change-password` with `revokeOtherSessions` revokes every session the user
+/// has, so the caller only stays signed in if the server hands back a
+/// replacement token. Which of the two happened decides whether the app can
+/// carry on or has to send the user back to the login screen.
+enum PasswordChangeOutcome {
+  /// The session survived — either it was never revoked, or a fresh token
+  /// arrived and was persisted in place of the old one.
+  sessionKept,
+
+  /// This device's session was revoked and no replacement token arrived, so the
+  /// user must sign in again with their new password.
+  sessionEnded,
+}
+
 /// A resolved authentication session: the bearer [token] plus the [user] it
 /// belongs to.
 ///

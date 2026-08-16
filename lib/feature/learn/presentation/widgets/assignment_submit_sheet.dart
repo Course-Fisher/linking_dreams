@@ -82,29 +82,23 @@ class _AssignmentSubmitSheetState extends State<AssignmentSubmitSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         AppConstants.spacingLg,
         AppConstants.spacingMd,
         AppConstants.spacingLg,
-        AppConstants.spacingLg + bottomInset,
+        // Clears the keyboard *and* the gesture bar — `viewInsets` alone left
+        // the Submit button under the home indicator.
+        AppConstants.spacingLg + context.sheetBottomInset,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.colors.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppConstants.spacingMd),
+          // No hand-rolled drag handle here: `bottomSheetThemeData` sets
+          // `showDragHandle: true`, so the framework already draws one — a
+          // second Container below it read as two handles, and only the
+          // framework's is actually draggable.
           Text(
             widget.assignment.title,
             style: context.textTheme.titleMedium?.copyWith(

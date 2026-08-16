@@ -42,36 +42,169 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+/// Asks the user to confirm signing out, then runs [onConfirm] — the actual
+/// teardown — while this dialog is still on screen.
+///
+/// Keeping the work inside the dialog is the point: signing out makes two
+/// network calls, and dismissing first left the user tapping "Log out" and then
+/// staring at an unchanged Profile screen until the router finally moved. Here
+/// the button becomes a spinner the moment it's tapped and the dialog closes
+/// only once the session is really gone, with the router's auth guard taking
+/// over from there.
+///
+/// Top-level (rather than a method on the private view) so it can be pumped in
+/// a widget test without the whole Profile screen behind it.
+Future<void> showLogoutConfirmation(
+  BuildContext context, {
+  required Future<void> Function() onConfirm,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _LogoutDialog(onConfirm: onConfirm),
+  );
+}
+
+class _LogoutDialog extends StatefulWidget {
+  const _LogoutDialog({required this.onConfirm});
+
+  final Future<void> Function() onConfirm;
+
+  @override
+  State<_LogoutDialog> createState() => _LogoutDialogState();
+}
+
+class _LogoutDialogState extends State<_LogoutDialog> {
+  bool _signingOut = false;
+
+  Future<void> _confirm() async {
+    setState(() => _signingOut = true);
+    try {
+      await widget.onConfirm();
+    } catch (e, stackTrace) {
+      // Logged, not rethrown: this runs from a tap handler, so letting it fly
+      // would surface as an unhandled async error with no one to catch it. The
+      // sign-out path wipes local state regardless of what failed, so the user
+      // is signed out either way — the log is for us, not them.
+      AppLogger.e('Sign-out failed: $e', name: 'AUTH', stackTrace: stackTrace);
+    } finally {
+      // Always close, even if the teardown threw: a dialog stranded over the
+      // login screen would be the worse failure. `mounted` covers the case
+      // where the router already tore this route down.
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return PopScope(
+      // Mid-sign-out there is nothing to go back to — the session is already
+      // being dismantled. This also blocks the barrier tap and the system back
+      // gesture, not just the Cancel button.
+      canPop: !_signingOut,
+      child: AlertDialog(
+        title: const Text('Log out?'),
+        content: Text(
+          _signingOut
+              ? 'Signing you out of this device…'
+              : 'You can sign back in anytime.',
+        ),
+        actions: [
+          // IntrinsicHeight + stretch, because the text and filled button themes
+          // carry different padding: left to centre themselves the two would sit
+          // on the same line at visibly different heights, and Cancel's tap
+          // target would be shorter than the button beside it. This sizes the
+          // row to the taller one and fills both to it, with no hardcoded height
+          // to drift from the theme.
+          //
+          // The Row itself is what keeps them on one line at all: the theme
+          // gives the filled button an infinite *minimum width*
+          // (`Size.fromHeight`), which an AlertDialog's OverflowBar — measuring
+          // against loose constraints — can never fit alongside anything, so it
+          // stacks them. Expanded hands each a tight width, clamping that
+          // minimum.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: _signingOut
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _signingOut ? null : _confirm,
+                    // Disabled-while-busy would otherwise grey the button out
+                    // (M3's default disabled fill), which reads as "broken"
+                    // rather than "working". Keep the brand fill, dimmed.
+                    style: FilledButton.styleFrom(
+                      disabledBackgroundColor: colors.primary.withValues(
+                        alpha: 0.7,
+                      ),
+                      disabledForegroundColor: colors.onPrimary,
+                    ),
+                    child: _signingOut
+                        ? SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: colors.onPrimary,
+                            ),
+                          )
+                        : const Text('Log out'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProfileView extends StatelessWidget {
   const _ProfileView();
 
   void _comingSoon(BuildContext context, String label) =>
       context.showSnackBar('$label is coming soon');
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text('You can sign back in anytime.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
+  Future<void> _confirmLogout(BuildContext context) =>
+      showLogoutConfirmation(context, onConfirm: _signOut);
 
+  /// How long the push-unregister leg gets before the sign-out moves on without
+  /// it. It is a courtesy to the *server* (stop pushing to this device), not
+  /// something the user should wait on — and it must never be the reason a
+  /// sign-out stalls.
+  static const Duration _pushUnregisterBudget = Duration(seconds: 5);
+
+  Future<void> _signOut() async {
     // Unregister this device's FCM token FIRST — that's a session-protected
     // request, so it has to go out while the bearer token is still valid.
     // Otherwise the device keeps receiving the previous account's push.
-    await locator<NotificationCubit>().reset();
+    //
+    // Bounded *and* guarded: this used to be an unprotected await, so a throw
+    // here (or a request inheriting Dio's 3-minute timeout) abandoned the rest
+    // of the sign-out entirely — leaving the user signed in with push already
+    // torn down.
+    try {
+      await locator<NotificationCubit>().reset().timeout(
+        _pushUnregisterBudget,
+        onTimeout: () => AppLogger.i(
+          'Push unregister timed out — continuing the sign-out',
+          name: 'AUTH',
+        ),
+      );
+    } catch (e) {
+      AppLogger.e('Push unregister failed during sign-out: $e', name: 'AUTH');
+    }
+
     // Revoke the session server-side and wipe all local storage (token +
     // anything else persisted). The router's auth guard sees the state flip to
     // signed-out and routes to the login screen automatically.
@@ -143,6 +276,12 @@ class _ProfileView extends StatelessWidget {
                 title: 'Learning preferences',
                 subtitle: 'Personalize your recommendations',
                 onTap: () => context.pushNamed(AppRoutes.preferences),
+              ),
+              ProfileMenuTile(
+                icon: Icons.lock_outline_rounded,
+                title: 'Change password',
+                subtitle: 'Signs you out on other devices',
+                onTap: () => context.pushNamed(AppRoutes.changePassword),
               ),
             ],
           ),

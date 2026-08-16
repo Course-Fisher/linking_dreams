@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -21,21 +20,37 @@ extension NotificationVisuals on NotificationType {
     NotificationType.refundRequested => Icons.assignment_return_rounded,
     NotificationType.refundApproved => Icons.price_check_rounded,
     NotificationType.refundRejected => Icons.money_off_rounded,
+    NotificationType.payoutReleased => Icons.account_balance_wallet_rounded,
     NotificationType.announcement ||
     NotificationType.moduleAnnouncement => Icons.campaign_rounded,
-    NotificationType.review => Icons.star_rounded,
+    NotificationType.review ||
+    NotificationType.courseReviewSubmitted => Icons.star_rounded,
+    NotificationType.courseReviewReply => Icons.reviews_rounded,
     NotificationType.courseCompleted => Icons.verified_rounded,
     NotificationType.certificateIssued => Icons.workspace_premium_rounded,
     NotificationType.quizPassed => Icons.quiz_rounded,
     NotificationType.qaQuestion => Icons.help_outline_rounded,
     NotificationType.qaAnswer ||
     NotificationType.moduleQuery => Icons.forum_rounded,
+    NotificationType.forumReply ||
+    NotificationType.forumThread => Icons.chat_bubble_outline_rounded,
+    NotificationType.forumReported => Icons.flag_rounded,
+    NotificationType.forumModerated => Icons.gavel_rounded,
     NotificationType.modulePublished ||
     NotificationType.coursePublished => Icons.play_circle_rounded,
     NotificationType.courseUnpublished => Icons.pause_circle_rounded,
-    NotificationType.moduleAssignment => Icons.assignment_rounded,
+    NotificationType.courseRejected => Icons.error_outline_rounded,
+    NotificationType.moduleAssignment ||
+    NotificationType.moduleAssignmentSubmitted => Icons.assignment_rounded,
     NotificationType.moduleNote => Icons.sticky_note_2_rounded,
     NotificationType.moduleResource => Icons.folder_rounded,
+    // The live-class pair: a class about to start, and one called off.
+    NotificationType.classReminder => Icons.alarm_rounded,
+    NotificationType.classCancelled => Icons.event_busy_rounded,
+    NotificationType.studentCheckedIn => Icons.how_to_reg_rounded,
+    NotificationType.promotion ||
+    NotificationType.offerResponded => Icons.local_offer_rounded,
+    NotificationType.instructorApplication ||
     NotificationType.instructorApproved => Icons.badge_rounded,
     NotificationType.unknown => Icons.notifications_rounded,
   };
@@ -44,58 +59,34 @@ extension NotificationVisuals on NotificationType {
     final colors = context.colors;
     return switch (this) {
       NotificationType.transactionCompleted ||
-      NotificationType.refundApproved => AppColors.successColor(context),
-      NotificationType.refundRejected => colors.error,
+      NotificationType.refundApproved ||
+      NotificationType.payoutReleased => AppColors.successColor(context),
+      // The two things a student needs to notice at a glance in a long list:
+      // money that didn't come back, and a class that isn't happening.
+      NotificationType.refundRejected ||
+      NotificationType.classCancelled ||
+      NotificationType.courseRejected => colors.error,
       NotificationType.transactionInitiated ||
-      NotificationType.refundRequested => AppColors.ratingText,
+      NotificationType.refundRequested ||
+      NotificationType.classReminder => AppColors.ratingText,
       NotificationType.review ||
+      NotificationType.courseReviewSubmitted ||
+      NotificationType.courseReviewReply ||
       NotificationType.qaQuestion ||
       NotificationType.qaAnswer ||
-      NotificationType.moduleQuery => AppColors.ratingStar,
+      NotificationType.moduleQuery ||
+      NotificationType.forumReply ||
+      NotificationType.forumThread => AppColors.ratingStar,
       NotificationType.welcome ||
+      NotificationType.instructorApplication ||
       NotificationType.instructorApproved ||
+      NotificationType.forumReported ||
+      NotificationType.forumModerated ||
+      NotificationType.studentCheckedIn ||
       NotificationType.unknown => colors.onSurfaceVariant,
       _ => colors.primary,
     };
   }
-
-  /// Whether tapping a notification of this type can open something. Types the
-  /// student app has no destination for (payments, Q&A threads, account
-  /// notices) just mark themselves read.
-  bool get isDeepLinkable => switch (this) {
-    NotificationType.enrollment ||
-    NotificationType.announcement ||
-    NotificationType.review ||
-    NotificationType.courseCompleted ||
-    NotificationType.certificateIssued ||
-    NotificationType.quizPassed ||
-    NotificationType.coursePublished ||
-    NotificationType.courseUnpublished ||
-    NotificationType.modulePublished ||
-    NotificationType.moduleAssignment ||
-    NotificationType.moduleNote ||
-    NotificationType.moduleResource ||
-    NotificationType.moduleAnnouncement => true,
-    _ => false,
-  };
-}
-
-/// Opens whatever a notification points at, using `relatedId` interpreted
-/// through `type` (a `certificate_issued` carries the course id, a
-/// `transaction_completed` the transaction id, and so on).
-///
-/// Only course-shaped notifications have a screen to land on today; the rest
-/// are no-ops here and are handled by the caller marking them read.
-void openNotificationTarget(
-  BuildContext context,
-  NotificationModel notification,
-) {
-  final relatedId = notification.relatedId;
-  if (relatedId == null || !notification.type.isDeepLinkable) return;
-  context.pushNamed(
-    AppRoutes.courseDetail,
-    pathParameters: {'id': '$relatedId'},
-  );
 }
 
 /// Compact age label for a list row: "now", "5m", "3h", "2d", then a date.

@@ -73,12 +73,20 @@ class MainNavigationScreen extends StatelessWidget {
   }
 }
 
-/// Opens the notifications screen when the user taps a push notification.
+/// Routes a tapped push notification to whatever it points at.
 ///
-/// The push payload carries only a title and body, so there's nothing finer to
-/// route to — the cubit has already re-fetched the list and unread count by the
-/// time this fires, so the screen shows the up-to-date feed. Lives here, inside
-/// the shell, because it needs a [BuildContext] under the router.
+/// The payload's `data` block carries the server-computed `deepLink`, so a tap
+/// lands on the actual course/module/thread rather than a generic inbox. When
+/// the notification has no destination — or names one this build has no screen
+/// for — it falls back to the notifications list, which the cubit has already
+/// re-fetched by the time this fires.
+///
+/// Covers all three delivery states: foreground and background taps arrive on
+/// [NotificationCubit.onPushOpened], while the tap that launched the app from a
+/// terminated state is parked on the cubit and drained here on subscribe (it
+/// can resolve before this widget exists).
+///
+/// Lives inside the shell so it's mounted for the whole signed-in session.
 class _PushTapListener extends StatefulWidget {
   const _PushTapListener({required this.cubit, required this.child});
 
@@ -90,18 +98,30 @@ class _PushTapListener extends StatefulWidget {
 }
 
 class _PushTapListenerState extends State<_PushTapListener> {
-  StreamSubscription<void>? _subscription;
+  StreamSubscription<PushMessage>? _subscription;
 
   @override
   void initState() {
     super.initState();
-    _subscription = widget.cubit.onPushOpened.listen((_) {
-      if (!mounted) return;
-      // Don't stack a second copy if the user is already looking at the list.
-      final location = GoRouterState.of(context).uri.path;
-      if (location == AppRoutes.notificationsPath) return;
-      context.pushNamed(AppRoutes.notifications);
-    });
+    _subscription = widget.cubit.onPushOpened.listen(_handle);
+
+    final pending = widget.cubit.takePendingPushOpen();
+    if (pending != null) {
+      // Wait for the first frame: on a cold start the router is still settling
+      // its redirect, and pushing a route into that races the guard.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handle(pending));
+    }
+  }
+
+  void _handle(PushMessage message) {
+    if (!mounted) return;
+    if (NotificationDeepLink.openPush(message.data)) return;
+
+    // No destination — open the list, unless it's already on screen.
+    if (NotificationDeepLink.currentLocation == AppRoutes.notificationsPath) {
+      return;
+    }
+    context.pushNamed(AppRoutes.notifications);
   }
 
   @override

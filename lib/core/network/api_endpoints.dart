@@ -19,6 +19,11 @@ abstract final class ApiEndpoints {
   static const String sendVerificationEmail =
       '/api/auth/send-verification-email';
 
+  /// Session-protected: change the signed-in user's password. Takes the current
+  /// password (re-authentication) and, with `revokeOtherSessions`, rotates the
+  /// caller's own session — the response carries the replacement token.
+  static const String changePassword = '/api/auth/change-password';
+
   // ── Password reset via email OTP (mobile) ───────────────────────────────────
   // Step 1: email a 6-digit code. Step 2: verify the code + set a new password.
   static const String emailOtpRequestPasswordReset =

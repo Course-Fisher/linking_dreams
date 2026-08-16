@@ -26,10 +26,13 @@ live signal in the app therefore ends in a reconcile against
 |---|---|
 | Endpoint paths | `core/network/api_endpoints.dart` |
 | Models (type enum, page, filters, preferences, query) | `feature/notification/models/` |
+| Deep-link target parsing | `feature/notification/models/notification_target.dart` |
+| Deep-link → route mapping | `feature/notification/presentation/notification_deep_link.dart` |
 | REST calls | `feature/notification/services/notification_service_impl.dart` |
 | SSE feed + reconnect | `feature/notification/services/notification_stream_service.dart` |
 | FCM wrapper (permission, token, taps) | `feature/notification/services/push_service.dart` |
 | App-wide state (badge, list, paging, session) | `feature/notification/cubit/notification_cubit.dart` |
+| Push-tap routing | `feature/navigation/.../main_navigation_screen.dart` (`_PushTapListener`) |
 | Settings state | `feature/notification/cubit/notification_preferences_cubit.dart` |
 | Screens + bell | `feature/notification/presentation/` |
 
@@ -70,9 +73,28 @@ simply gets no push; the notification is still stored and shown in the list.
 ### Handling a push payload
 
 Push messages are sent as an FCM `notification` with `title` (always
-`"Linking Dreams"`) and `body` (the notification's `message`). There is no
-routing data, so a tap just refreshes the list + unread count and opens the
-notifications screen (`_PushTapListener` in `feature/navigation`).
+`"Linking Dreams"`) and `body` (the notification's `message`), plus a `data`
+block carrying the routing info. **Every `data` value is a string** — FCM
+allows nothing else:
+
+```jsonc
+{
+  "notificationId": "1042",
+  "type": "class_reminder",
+  "targetType": "module",
+  "targetId": "88",
+  "courseId": "12",                                    // only when there's course context
+  "deepLink": "linking_dreams://module/88?courseId=12"
+}
+```
+
+`targetType` / `targetId` / `deepLink` are omitted entirely when the
+notification has no natural destination. On tap the app reads that block and
+navigates (§7); with no destination it falls back to the notifications screen.
+Handled for all three states in `_PushTapListener`: foreground and background
+taps arrive on `NotificationCubit.onPushOpened`, and the tap that *launched* the
+app is parked on the cubit (`takePendingPushOpen`) because `getInitialMessage()`
+can resolve before the listener is mounted.
 
 ---
 
@@ -116,25 +138,41 @@ encodes a `List` as `type=a&type=b` — see `NotificationQuery.toQueryParameters
 {
   "data": [
     {
-      "id": 1287,
-      "type": "certificate_issued",
-      "relatedId": 42,          // id of the related entity; may be null
-      "message": "You earned a certificate for Flutter Basics 🎉",
+      "id": 1042,
+      "type": "class_reminder",
+      "relatedId": 88,           // meaning depends on `type`; display/log only
+      "message": "Your class \"Intro to Algebra\" starts in 60 minutes.",
       "imageUrl": null,          // optional thumbnail
       "isRead": false,
-      "createdAt": "2026-07-24T08:15:00.000Z"
+      "targetType": null,        // RAW column — almost always null, never route on it
+      "targetCourseId": null,    // RAW column — ditto
+      "createdAt": "2026-08-16T09:00:00.000Z",
+      "target": { "type": "module", "id": 88, "courseId": 12 },   // COMPUTED
+      "deepLink": "linking_dreams://module/88?courseId=12"        // COMPUTED
     }
   ],
-  "meta": { "page": 1, "limit": 10, "hasNextPage": true }
+  "page": 1,
+  "limit": 10,
+  "hasMore": true
 }
 ```
+
+Paging is **top-level** (`page` / `limit` / `hasMore`). `NotificationPage` also
+still accepts the older `meta: { …, hasNextPage }` nesting, and infers "there's
+more" from a full page if neither flag is sent — defaulting to `false` would
+silently cap the list at page one.
 
 `GET notifications/:id` — a single notification (same shape). `404` if it isn't
 the caller's.
 
+> `PATCH /:id/read` returns the **raw row**, without `target`/`deepLink`.
+> `NotificationCubit` only uses it to confirm the optimistic flip, so the
+> in-memory row keeps the target it already had.
+
 An unrecognised `type` parses to `NotificationType.unknown` rather than
 throwing, so a type the server adds after a build ships still renders — it just
-gets a generic icon and no deep link.
+gets a generic icon. Routing is unaffected either way, because the destination
+comes from `target`, not from `type`.
 
 ### Filter menu
 
@@ -185,17 +223,18 @@ toggles can't clobber each other.
 
 **How preferences gate push:** `pushEnabled: false` blocks all push. Otherwise a
 notification whose type falls under a category switch is only pushed when that
-switch is on. Types **not** covered by any switch (welcome, enrollment,
-instructor status, reviews) are always pushed while `pushEnabled` is on — they're
-account-critical one-offs, not a recurring stream. Preferences affect **push
+switch is on. Types **not** covered by any switch — `welcome`, `enrollment`,
+`course_completed`, `quiz_passed`, the whole `module_*` family, `class_reminder`
+and `class_cancelled` — are always pushed while `pushEnabled` is on: they're
+account-critical or one-off, not a recurring stream. Preferences affect **push
 only**: the notification is still stored and appears in the list and SSE stream
 regardless.
 
 | Preference | Gates these types |
 |---|---|
 | `courseUpdates` | `announcement`, `course_published`, `course_unpublished`, `certificate_issued` |
-| `transactionUpdates` | `transaction_initiated`, `transaction_completed`, `refund_requested`, `refund_approved`, `refund_rejected` |
-| `qaUpdates` | `qa_question`, `qa_answer` |
+| `transactionUpdates` | `transaction_initiated`, `transaction_completed`, `refund_approved`, `refund_rejected` |
+| `qaUpdates` | `qa_answer`, `forum_reply` |
 
 That table is mirrored in `NotificationPreferenceKey` so the settings screen can
 tell the user which notifications each switch actually silences.
@@ -204,21 +243,100 @@ tell the user which notifications each switch actually silences.
 
 ## 6. Notification types a student sees
 
-Grouped by the `category` bundle (full set in `NotificationType`):
+The DB enum has ~35 values, but most are instructor/admin-only. These are the
+ones a **student** account actually receives (mirrored as
+`NotificationType.studentFacing`), with the target the server resolves each to
+— per the *Notification Types — Mobile Screen Mapping* doc revision:
 
-- **commerce** — `enrollment`, `transaction_initiated`, `transaction_completed`,
-  `refund_requested`, `refund_approved`, `refund_rejected`
-- **content** — `announcement`, `review`, `course_completed`,
-  `certificate_issued`, `quiz_passed`, `qa_question`, `qa_answer`,
-  `module_published`, `module_assignment`, `module_note`, `module_resource`,
-  `module_announcement`, `module_query`
-- **account** — `welcome`, `instructor_approved`
+| `type` | Fires when | `target.type` |
+|---|---|---|
+| `welcome` | Account created | `profile` |
+| `enrollment` | Enrolled in a free course | `course` |
+| `transaction_initiated` | Paid checkout started | `transaction` |
+| `transaction_completed` | Payment confirmed or rejected | `course` |
+| `refund_approved` / `refund_rejected` | Admin ruled on a refund | `transaction` |
+| `course_published` / `course_unpublished` | An enrolled course changed state | `course` |
+| `course_completed` | Finished all content | `course` |
+| `certificate_issued` | Certificate auto-generated | `certificate` |
+| `quiz_passed` | Scored at/above the pass mark | `course` |
+| `announcement` | Instructor posted a course/lesson announcement | `course` (no announcement screen in the target vocabulary) |
+| `promotion` | Admin promotional broadcast | `course` if scoped to one course, else **null** |
+| `review` | Manual admin send only — no automatic trigger | `course` |
+| `qa_answer` | Someone answered the student's question | `qa_question` |
+| `module_assignment` | New assignment in a live-class module | `assignment` |
+| `module_note` / `module_resource` / `module_announcement` | Instructor posted to a module | `module` |
+| `module_query` | Staff replied to the student's module query | `module` |
+| `forum_reply` | Someone replied to the student's thread/post | `forum_thread` |
+| `class_reminder` | 60 min before / at start of an enrolled live class | `course` (reminders fire off the course's recurring `startHour`, not one module) |
+| `class_cancelled` | A scheduled live class was cancelled | `module` (cancels one specific `course_modules` row) |
 
-`relatedId` + `type` drive deep-linking: `certificate_issued` → `relatedId` is
-the course id, `transaction_completed` → the transaction id. The app only
-deep-links course-shaped types today (see `NotificationVisuals.isDeepLinkable`)
-— there's no transaction or Q&A-thread screen to land on yet, so those
-notifications just mark themselves read.
+The rest (`refund_requested`, `course_rejected`, `course_review_*`,
+`instructor_*`, `payout_released`, `student_checked_in`, `forum_thread`,
+`forum_reported`, `forum_moderated`, `module_published`,
+`module_assignment_submitted`, `offer_responded`) only ever go to instructors or
+admins. They're still in `NotificationType` so a stray one renders with a proper
+label rather than as "unknown" — and, like any unexpected type, routes purely by
+its `target` (or falls back to the list).
+
+---
+
+## 7. Screen routing (in-app: `target` only — no deep linking)
+
+Per the screen-mapping doc, **in-app rows are routed exclusively from the
+`target` object** (`{ type, id, courseId }`) on `GET /notifications`,
+`GET /notifications/:id` and the SSE event. The `deepLink` field is **ignored
+for rows** — it exists for a different consumer (FCM push `data.deepLink`) and
+is kept on `NotificationModel` only for the debug inspector. If `target` is
+`null`, there is no destination: open the notification list, don't navigate.
+
+**Never re-derive a screen from `type` + `relatedId`.** The mapping isn't
+guessable and already drifted once server-side before being fixed centrally:
+
+- `quiz_passed`'s `relatedId` is a *quiz* id, but there is no quiz screen — it
+  resolves to `target.type: "course"`.
+- `transaction_completed` targets the **course**, while `transaction_initiated`
+  targets the transaction.
+- `announcement`'s `target.id` is the **course** id, not the announcement id.
+- `class_reminder` targets the **course** even though the message reads like
+  "a class" — reminders are scoped to the recurring schedule, not one session.
+- `promotion` sometimes has no target at all and sometimes targets a course —
+  depends entirely on how the admin composed that broadcast.
+- The raw `targetType` / `targetCourseId` **columns** are null for everything
+  except `class_cancelled`; the effective target comes from a server-side
+  fallback table.
+
+`NotificationDeepLink` (`presentation/notification_deep_link.dart`) is the only
+place that turns a target into a route, and it switches on `target.type` alone.
+It navigates through `AppRouter.router` rather than a `BuildContext`, so the
+same call works from a list tap and from a push tap that arrives before any
+notification screen is mounted. Each entry point returns `false` when there's
+nothing to open, and the caller falls back to the list.
+
+| `target.type` | Where it lands |
+|---|---|
+| `course` | Course detail (`target.id` is the course id; `courseId` always equals it) |
+| `module` | Course player (`/courses/:courseId/learn?moduleId=`), opening that live class |
+| `assignment`, `lesson` | Course player — assignments live in the module tabs, and a lesson target carries no section id. (`lesson` isn't currently produced by any student-facing type; handled for completeness) |
+| `transaction` | **Transaction detail** (`/transactions/:id`) — `target.id` is the order id; `courseId` is always null here |
+| `forum_thread` | Forum thread |
+| `profile` | Profile tab (`go`, not `push` — it's a shell branch) |
+| `qa_question` | Its course — no dedicated Q&A thread screen yet |
+| `certificate` | Its course, or My Learning — no certificate viewer yet |
+| unknown type / missing id | Its course when `courseId` is present, else the notification list |
+
+Give `qa_question`/`certificate` real routes as those screens ship; nothing
+else changes.
+
+### FCM push (`data.deepLink`) — the *other* consumer
+
+Push payloads carry `targetType`/`targetId`/`courseId` plus a
+`deepLink` URL; `NotificationTarget.fromPushData` prefers the explicit fields
+and falls back to parsing the URL.
+
+> **`Uri.parse` cannot read these URLs whole.** RFC 3986 forbids `_` in a
+> scheme, so `Uri.tryParse` returns null for `linking_dreams://…`.
+> `tryParseDeepLink` strips the prefix by hand — and accepts **both** spellings
+> the docs have used (`linking_dreams://` and `linkingdreams://`).
 
 ---
 
@@ -229,10 +347,11 @@ notifications just mark themselves read.
    and first page.
 2. **While foregrounded:** `event: notification` from the stream is applied to
    the list and badge live.
-3. **While backgrounded/closed:** FCM push; on tap, the app opens, reconciles
-   and shows the notifications screen.
+3. **While backgrounded/closed:** FCM push; on tap the app opens, reconciles,
+   and follows `data.deepLink` to the course/module/thread — or the
+   notifications screen when the push carries no destination.
 4. **On the notifications screen:** filter chips, infinite scroll, tap to mark
-   read (and deep-link where possible), "Mark all read" in the app bar.
+   read and open the row's `target` (§7), "Mark all read" in the app bar.
 5. **In settings:** Profile → Notifications reads/patches the preferences.
 6. **On logout / token rotation:** `DELETE notifications/device-tokens/:token`.
 
@@ -243,9 +362,23 @@ notifications just mark themselves read.
 Firebase (`course-fisher-2f8f2`) is wired for both platforms:
 
 - **Android** — `google-services.json`, the FlutterFire Gradle plugin, the
-  `POST_NOTIFICATIONS` runtime permission (API 33+) and the
-  `FLUTTER_NOTIFICATION_CLICK` intent filter that routes taps back into Dart.
-- **iOS** — `GoogleService-Info.plist` and the `remote-notification` background
-  mode. The visible alert additionally needs the **Push Notifications**
-  capability on the Runner target and an APNs key uploaded to the Firebase
-  console; both are Xcode/console steps, not repo changes.
+  `POST_NOTIFICATIONS` runtime permission (API 33+), the
+  `FLUTTER_NOTIFICATION_CLICK` intent filter that routes taps back into Dart,
+  and a `VIEW` intent filter claiming `android:scheme="linking_dreams"`.
+- **iOS** — `GoogleService-Info.plist`, the `remote-notification` background
+  mode, and `CFBundleURLTypes` claiming the `linking_dreams` scheme. The visible
+  alert additionally needs the **Push Notifications** capability on the Runner
+  target and an APNs key uploaded to the Firebase console; both are
+  Xcode/console steps, not repo changes.
+
+The scheme registration is what lets the OS hand this app a `linking_dreams://`
+URL opened from *outside* it (the payment gateway's return URL, a link in an
+email). Push **taps don't use it** — FCM hands `data.deepLink` straight to Dart,
+which is why in-app deep linking works without any URL-scheme plugin.
+
+> Receiving an externally-opened `linking_dreams://` URL *inside Dart* would
+> additionally need a plugin such as `app_links`: Flutter's built-in deep-link
+> handling forwards only the path and query, and for a custom scheme the target
+> type sits in the authority (`linking_dreams://module/88` → host `module`), so
+> it would be dropped. `NotificationDeepLink.openUrl` is ready for that URL the
+> moment such a plugin is added.

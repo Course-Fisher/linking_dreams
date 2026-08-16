@@ -156,16 +156,8 @@ class _CareSheet extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: AppConstants.spacingMd),
-            // Drag handle
-            Container(
-              height: 4,
-              width: 40,
-              decoration: BoxDecoration(
-                color: colors.onSurfaceVariant.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+            // No drag handle here: the theme's `showDragHandle: true` already
+            // draws one above this content, and a second read as two.
             const SizedBox(height: AppConstants.spacingLg),
             // Icon + title
             Container(
