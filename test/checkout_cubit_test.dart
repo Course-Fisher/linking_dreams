@@ -46,6 +46,7 @@ class _FakePaymentService implements PaymentService {
     required int courseId,
     String mode = 'full',
     List<int>? sectionIds,
+    List<int>? bundleIds,
     String? couponCode,
     String provider = 'esewa_sdk',
   }) async {

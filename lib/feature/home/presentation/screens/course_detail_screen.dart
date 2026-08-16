@@ -2149,6 +2149,13 @@ class _BottomCta extends StatelessWidget {
     final colors = context.colors;
     final course = state.course!;
     final display = course.displayPrice;
+    // A course can be free outright, or priced but with a free bundle among its
+    // purchase options (e.g. a Rs. 250 course whose first installment is Rs. 0).
+    // Either way there's a way in at no cost, so the bar advertises "Free"
+    // rather than the full price — the paid options are still one tap away in
+    // the checkout sheet.
+    final hasFreeOption =
+        course.isFree || state.bundles.any((bundle) => bundle.priceValue == 0);
     return MultiBlocListener(
       listeners: [
         BlocListener<CheckoutCubit, CheckoutState>(
@@ -2194,7 +2201,7 @@ class _BottomCta extends StatelessWidget {
                               state.isPaymentPending ||
                               state.isPendingVerification
                           ? 'Status'
-                          : course.isFree
+                          : hasFreeOption
                           ? 'Price'
                           : 'Total',
                       style: context.textTheme.labelSmall?.copyWith(
@@ -2225,7 +2232,7 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if (course.isFree || display == null)
+                    else if (hasFreeOption || display == null)
                       Text(
                         'Free',
                         style: context.textTheme.titleMedium?.copyWith(
@@ -2311,7 +2318,7 @@ class _BottomCta extends StatelessWidget {
                                     ? 'Payment under review'
                                     : state.isPaymentPending
                                     ? 'Check payment status'
-                                    : course.isFree
+                                    : hasFreeOption
                                     ? 'Enroll for free'
                                     : 'Enroll now',
                               ),

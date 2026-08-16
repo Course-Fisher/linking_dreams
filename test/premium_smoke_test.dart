@@ -200,9 +200,31 @@ class _FakeHomeService implements HomeService {
     int limit = 10,
   }) async => const Result.success([]);
 
+  /// Course 3 stands in for a *priced* course that still has a free way in —
+  /// a Rs. 0 first installment alongside paid ones. Every other course keeps an
+  /// empty bundle list so the plain "Enroll now" cases are unaffected.
   @override
-  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id) async =>
-      const Result.success([]);
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id) async {
+    if (id != 3) return const Result.success([]);
+    return Result.success([
+      CourseBundleModel.fromJson({
+        'id': 31,
+        'courseId': 3,
+        'title': 'FREE',
+        'price': '0',
+        'order': 0,
+        'moduleIds': [1, 2, 3],
+      }),
+      CourseBundleModel.fromJson({
+        'id': 32,
+        'courseId': 3,
+        'title': 'CORE',
+        'price': '200',
+        'order': 1,
+        'moduleIds': [4, 5],
+      }),
+    ]);
+  }
 }
 
 class _FakeLearningService implements LearningService {
@@ -1153,6 +1175,74 @@ void main() {
       expect(find.text('Coupon code (optional)'), findsOneWidget);
       expect(find.text('Pay with eSewa'), findsOneWidget);
       expect(find.text('Manual transaction (pay via QR)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Course detail: a priced course with a Rs. 0 bundle advertises "Free" '
+    'instead of its total',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 3)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // The bar reads Price/Free + "Enroll for free", not Total/Rs. 999 +
+      // "Enroll now" — there is a way into this course at no cost.
+      expect(find.text('Price'), findsOneWidget);
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.text('Enroll for free'), findsOneWidget);
+      expect(find.text('Enroll now'), findsNothing);
+      expect(find.text('Total'), findsNothing);
+
+      // The paid options are still reachable: this is a priced course, so the
+      // CTA must open the picker rather than enrolling outright.
+      await tester.tap(find.text('Enroll for free'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Checkout'), findsOneWidget);
+      expect(find.text('CORE'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Checkout sheet: the Rs. 0 bundle is preselected — header reads Rs. 0, the '
+    'gateway picker is replaced by a free notice and the CTA offers the trial',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 3)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.text('Enroll for free'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // FREE is the default selection, so the header totals Rs. 0 (not the
+      // course's own price) and nothing asks how to pay.
+      expect(find.text('Rs. 0'), findsWidgets);
+      expect(find.text('No payment needed'), findsOneWidget);
+      expect(find.textContaining("You'll be enrolled in FREE"), findsOneWidget);
+      expect(find.text('Start a free trial'), findsOneWidget);
+      expect(find.text('Pay with eSewa'), findsNothing);
+      expect(find.text('Coupon code (optional)'), findsNothing);
+
+      // Selecting a paid bundle brings the payment step back and the header
+      // follows the selection.
+      await tester.tap(find.text('CORE'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Rs. 200'), findsWidgets);
+      expect(find.text('Pay with eSewa'), findsOneWidget);
+      expect(find.text('Coupon code (optional)'), findsOneWidget);
+      expect(find.text('Continue'), findsOneWidget);
+      expect(find.text('Start a free trial'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
