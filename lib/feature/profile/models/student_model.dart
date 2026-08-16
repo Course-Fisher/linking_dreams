@@ -1,3 +1,5 @@
+import '../../auth/models/auth_user.dart';
+
 /// The signed-in student's profile, from `GET /students/me`.
 ///
 /// Field names beyond the documented `name`/`email`/`phoneNumber`/`bio` aren't
@@ -27,6 +29,26 @@ class StudentModel {
     if (parts.isEmpty) return '?';
     final letters = parts.take(2).map((p) => p[0].toUpperCase()).join();
     return letters.isEmpty ? '?' : letters;
+  }
+
+  /// Builds a profile from the signed-in session's user.
+  ///
+  /// `AuthUser` already carries every field this app renders in the profile
+  /// header — name, email, image, accountType, bio — and `AuthCubit` restores
+  /// it from the secure on-disk cache at launch, *before* any network call. So
+  /// the header can paint immediately from this and refine itself when
+  /// `GET /students/me` lands, instead of showing a shimmer for the length of a
+  /// round trip that mostly returns what we already had.
+  factory StudentModel.fromAuthUser(AuthUser user) {
+    return StudentModel(
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      bio: user.bio,
+      accountType: user.accountType,
+      avatarUrl: user.image,
+    );
   }
 
   factory StudentModel.fromJson(Map<String, dynamic> json) {

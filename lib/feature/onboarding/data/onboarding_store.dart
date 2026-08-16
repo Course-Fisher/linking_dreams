@@ -36,17 +36,7 @@ class InMemoryOnboardingStore implements OnboardingStore {
 /// deliberate "start fresh" action.)
 class SecureOnboardingStore implements OnboardingStore {
   SecureOnboardingStore({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            aOptions: AndroidOptions(
-              encryptedSharedPreferences: true,
-              sharedPreferencesName: 'ld_onboarding',
-            ),
-            iOptions: IOSOptions(
-              accessibility: KeychainAccessibility.first_unlock,
-            ),
-          );
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _completedKey = 'onboarding_completed';
 

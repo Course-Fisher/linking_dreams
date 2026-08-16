@@ -271,8 +271,10 @@ Future<void> setupLocator() async {
     ..registerLazySingleton<ProfileService>(
       () => ProfileServiceImpl(locator<ApiClient>()),
     )
+    // Takes AuthCubit so the header can paint from the cached session user
+    // while `GET /students/me` refreshes behind it.
     ..registerLazySingleton<ProfileCubit>(
-      () => ProfileCubit(locator<ProfileService>()),
+      () => ProfileCubit(locator<ProfileService>(), locator<AuthCubit>()),
     )
     ..registerFactory<PreferencesCubit>(
       () => PreferencesCubit(locator<HomeService>()),

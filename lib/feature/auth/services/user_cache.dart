@@ -30,14 +30,7 @@ abstract interface class AuthUserCache {
 /// launch path don't pay a platform-channel round-trip.
 class SecureAuthUserCache implements AuthUserCache {
   SecureAuthUserCache({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            iOptions: IOSOptions(
-              accessibility: KeychainAccessibility.first_unlock,
-            ),
-          );
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _userKey = 'session_user';
 
