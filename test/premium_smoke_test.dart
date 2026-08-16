@@ -1083,10 +1083,10 @@ void main() {
     // the whole Explore block is currently commented out in `_Sheet`.)
     expect(find.text('Ratings & reviews'), findsNothing);
     // Curriculum now renders vertically: offer card + expandable day modules.
-    // No more "Offer", "Day 1", "Day 2" tab labels.
+    // No more "Offer", "D1", "D2" tab labels.
     expect(find.text('Offer'), findsNothing);
-    expect(find.text('Day 1'), findsNothing);
-    expect(find.text('Day 2'), findsNothing);
+    expect(find.text('D1'), findsNothing);
+    expect(find.text('D2'), findsNothing);
 
     // Offer card is visible inline with OFFER tag and CTA.
     expect(
@@ -1750,12 +1750,12 @@ void main() {
     expect(find.text('Debugging with the console'), findsOneWidget);
 
     // Tabs follow the /modules order — the promo card is tab 1 ("Offer"), the
-    // two classes are Day 1 and Day 2. The screen still opens on a class, not
-    // the ad.
+    // two classes are D1 and D2. The screen still opens on a class, not the ad.
     expect(find.text('Offer'), findsOneWidget);
-    expect(find.text('Day 1'), findsOneWidget);
-    expect(find.text('Day 2'), findsOneWidget);
-    expect(find.text('Day 3'), findsNothing);
+    // D1 twice: the tab plus the hero badge echoing the selected class.
+    expect(find.text('D1'), findsNWidgets(2));
+    expect(find.text('D2'), findsOneWidget);
+    expect(find.text('D3'), findsNothing);
     expect(
       find.text('You will get first 2 live classes for free'),
       findsNothing,
@@ -1773,7 +1773,7 @@ void main() {
     );
     expect(find.text('JavaScript Fundamentals & the DOM'), findsNothing);
 
-    await tester.tap(find.text('Day 2'));
+    await tester.tap(find.text('D2'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -1800,7 +1800,7 @@ void main() {
       expect(find.text('Watch recording'), findsNothing);
       expect(find.text('Join class link not available yet'), findsNothing);
 
-      await tester.tap(find.text('Day 2'));
+      await tester.tap(find.text('D2'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 

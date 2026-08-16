@@ -35,7 +35,7 @@ class LearnState {
   /// Whether the tab currently open is a promo card rather than a class.
   bool get isOfferSelected => selectedModule?.isOffer ?? false;
 
-  /// The selected tab's label ("Day 3", "Offer") — same numbering the tab bar
+  /// The selected tab's label ("D3", "Offer") — same numbering the tab bar
   /// shows, so the hero card and the tab always agree.
   String? get selectedDayLabel {
     final i = modules.indexWhere((m) => m.id == selectedModuleId);

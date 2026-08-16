@@ -257,7 +257,7 @@ class _LearnContent extends StatelessWidget {
               child: _ModeToggle(mode: state.mode),
             ),
           ),
-        // Offer / Day 1 / Day 2 … — promo cards keep their position in the feed
+        // Offer / D1 / D2 … — promo cards keep their position in the feed
         // and get their own tab rather than a day slot.
         if (state.mode == LearnMode.liveClasses && state.modules.length > 1)
           _DayTabs(
@@ -307,8 +307,12 @@ class _LearnContent extends StatelessWidget {
   }
 }
 
-/// "Day 1 / Day 2 / …" tabs for the cohort's classes — the same day-per-module
-/// model the course-detail curriculum uses, so the two screens read alike.
+/// Height of one tab chip — shared by the [Tab] slot and the chip's own
+/// background so the fill covers the slot exactly.
+const double _chipHeight = 36;
+
+/// "D1 / D2 / …" tabs for the cohort's classes — the same day-per-module model
+/// the course-detail curriculum uses, so the two screens read alike.
 ///
 /// Selection lives on [LearnCubit], not the controller: tapping a tab tells the
 /// cubit, and the controller follows whatever the state says (which also keeps
@@ -392,21 +396,11 @@ class _DayTabsState extends State<_DayTabs>
         labelPadding: const EdgeInsets.symmetric(
           horizontal: AppConstants.spacingXs,
         ),
-        // A solid brand pill that hugs the label (not the full tab slot), so the
-        // chips sit evenly spaced instead of butting up against each other.
+        // No shared indicator: a single [TabBar] indicator can only draw one
+        // shape, and offer chips are square while day chips are pills — so each
+        // [_DayChip] paints its own selected fill instead.
         indicatorSize: TabBarIndicatorSize.label,
-        indicator: BoxDecoration(
-          color: colors.primary,
-          borderRadius: BorderRadius.circular(AppConstants.radius * 2 + 4),
-          boxShadow: [
-            BoxShadow(
-              color: colors.primary.withValues(alpha: 0.28),
-              blurRadius: 8,
-              spreadRadius: -2,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
+        indicator: const BoxDecoration(),
         labelColor: colors.onPrimary,
         unselectedLabelColor: colors.onSurfaceVariant,
         labelStyle: context.textTheme.labelLarge?.copyWith(
@@ -420,7 +414,7 @@ class _DayTabsState extends State<_DayTabs>
         tabs: [
           for (final (i, module) in widget.modules.indexed)
             Tab(
-              height: 36,
+              height: _chipHeight,
               child: _DayChip(
                 module: module,
                 label: labels[i],
@@ -433,8 +427,13 @@ class _DayTabsState extends State<_DayTabs>
   }
 }
 
-/// One day/offer chip. The pill behind it is the [TabBar] indicator — this only
-/// draws the label and its status glyph, tinting for the selected state.
+/// One day/offer chip, drawing its own background: a brand-filled surface when
+/// selected, a hairline outline when not.
+///
+/// A day chip is a true circle — the status glyph rides the rim as a dot rather
+/// than sitting inline, which would stretch the circle into an oval. Offer
+/// chips stay a wide, squared-off pill so a promo card is tellable from a class
+/// at a glance.
 class _DayChip extends StatelessWidget {
   const _DayChip({
     required this.module,
@@ -459,18 +458,33 @@ class _DayChip extends StatelessWidget {
         ? (Icons.check_circle_rounded, AppColors.successColor(context))
         : (null, colors.onSurfaceVariant);
 
+    final isOffer = module.isOffer;
     return Container(
-      // Unselected chips get a hairline outline so the strip still reads as a
-      // row of pills before anything is picked.
-      decoration: selected
-          ? null
-          : BoxDecoration(
-              color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(AppConstants.radius * 2 + 4),
-              border: Border.all(
-                color: colors.outlineVariant.withValues(alpha: 0.8),
-              ),
-            ),
+      height: _chipHeight,
+      // Squaring the circle: without a floor a plain "D1" would be narrower
+      // than it is tall, so a day chip is at least as wide as the strip is high.
+      constraints: isOffer ? null : const BoxConstraints(minWidth: _chipHeight),
+      // Unselected chips keep a hairline outline so the strip still reads as a
+      // row of chips before anything is picked.
+      decoration: BoxDecoration(
+        color: selected ? colors.primary : colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(
+          isOffer ? AppConstants.radius : _chipHeight / 2,
+        ),
+        border: selected
+            ? null
+            : Border.all(color: colors.outlineVariant.withValues(alpha: 0.8)),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: colors.primary.withValues(alpha: 0.28),
+                  blurRadius: 8,
+                  spreadRadius: -2,
+                  offset: const Offset(0, 3),
+                ),
+              ]
+            : null,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingMd),
       alignment: Alignment.center,
       child: Row(
@@ -1083,7 +1097,7 @@ class _HeroCard extends StatelessWidget {
   }
 }
 
-/// The pink "Day 3" chip that ties the hero card back to the selected tab.
+/// The pink "D3" badge that ties the hero card back to the selected tab.
 class _DayBadge extends StatelessWidget {
   const _DayBadge({required this.label});
 

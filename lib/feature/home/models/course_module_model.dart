@@ -34,17 +34,17 @@ class ModuleOfferData {
 }
 
 /// Tab labels for a flat `/modules` feed, in API order: promo cards read as
-/// "Offer", everything else is numbered "Day N".
+/// "Offer", everything else is numbered "DN" (compact, so a long cohort's tab
+/// strip stays scannable).
 ///
 /// Offers keep whatever position the backend gave them (first, middle, last)
 /// and are skipped by the numbering, so the day count stays continuous —
-/// `[offer, a, b]` → `Offer, Day 1, Day 2`; `[a, offer, b]` → `Day 1, Offer,
-/// Day 2`.
+/// `[offer, a, b]` → `Offer, D1, D2`; `[a, offer, b]` → `D1, Offer, D2`.
 List<String> moduleTabLabels(List<CourseModuleModel> modules) {
   var day = 0;
   return [
     for (final m in modules)
-      if (m.isOffer) 'Offer' else 'Day ${++day}',
+      if (m.isOffer) 'Offer' else 'D${++day}',
   ];
 }
 
@@ -159,7 +159,7 @@ class CourseModuleModel {
   final bool? hasResponded;
 
   /// A promo/info card rather than an actual day of content — shown as a
-  /// banner, excluded from "Day N" tab numbering.
+  /// banner, excluded from "DN" tab numbering.
   bool get isOffer => type == 'offer';
 
   bool get isLocked => !isUnlocked;
