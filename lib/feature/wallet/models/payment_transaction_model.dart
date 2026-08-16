@@ -11,6 +11,9 @@ class PaymentTransactionModel {
     this.discountAmount,
     this.createdAt,
     this.paymentProofUrl,
+    this.contactPhone,
+    this.billImage,
+    this.invoiceImage,
     this.adminRemarks,
   });
 
@@ -31,6 +34,19 @@ class PaymentTransactionModel {
   /// rather than caching it.
   final String? paymentProofUrl;
 
+  /// The phone number the student used when submitting the payment proof.
+  /// Manual (QR) checkout only. Signed/time-limited — re-fetch on each view.
+  final String? contactPhone;
+
+  /// The student's uploaded payment screenshot (same as [paymentProofUrl] —
+  /// exposed here for symmetry with the admin-facing `invoiceImage`).
+  /// Signed and time-limited — re-fetch on each view.
+  final String? billImage;
+
+  /// The invoice image attached by staff once the payment is approved.
+  /// Signed and time-limited — re-fetch on each view.
+  final String? invoiceImage;
+
   /// Manual (QR) checkout only — the admin's reason when [status] is `failed`
   /// (rejected). Not terminal: a fresh `intent` call starts a new attempt.
   final String? adminRemarks;
@@ -43,17 +59,38 @@ class PaymentTransactionModel {
   /// review (still `pending`, but no longer just "waiting for the student").
   bool get isAwaitingReview => isPending && paymentProofUrl != null;
 
+  static int? _parseInt(dynamic v) {
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v.trim());
+    return null;
+  }
+
   factory PaymentTransactionModel.fromJson(Map<String, dynamic> json) {
+    final rawCourseId = json['courseId'] ??
+        json['course_id'] ??
+        (json['course'] is Map ? json['course']['id'] : null);
+
     return PaymentTransactionModel(
-      id: json['id'] as int? ?? 0,
-      status: json['status'] as String? ?? 'pending',
-      courseId: json['courseId'] as int?,
-      amount: json['amount'] as String?,
-      originalAmount: json['originalAmount'] as String?,
-      discountAmount: json['discountAmount'] as String?,
-      createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
-      paymentProofUrl: json['paymentProofUrl'] as String?,
-      adminRemarks: json['adminRemarks'] as String?,
+      id: _parseInt(json['id']) ?? 0,
+      status: (json['status'] as String?) ?? 'pending',
+      courseId: _parseInt(rawCourseId),
+      amount: json['amount']?.toString(),
+      originalAmount: (json['originalAmount'] ?? json['original_amount'])?.toString(),
+      discountAmount: (json['discountAmount'] ?? json['discount_amount'])?.toString(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? json['created_at'])?.toString() ?? ''),
+      paymentProofUrl: (json['paymentProofUrl'] ?? json['payment_proof_url'])?.toString(),
+      contactPhone: (json['contactPhone'] ??
+              json['contact_phone'] ??
+              json['phoneNumber'] ??
+              json['phone_number'])
+          ?.toString(),
+      billImage: (json['billImage'] ?? json['bill_image'])?.toString(),
+      invoiceImage: (json['invoiceImage'] ?? json['invoice_image'])?.toString(),
+      adminRemarks: (json['adminRemarks'] ??
+              json['admin_remarks'] ??
+              json['cancellationReason'] ??
+              json['cancellation_reason'])
+          ?.toString(),
     );
   }
 }

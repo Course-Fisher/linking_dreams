@@ -11,6 +11,7 @@ class CourseDetailState {
     this.relatedCourses = const [],
     this.modules = const [],
     this.bundles = const [],
+    this.pendingTransaction,
   });
 
   final CourseDetailStatus status;
@@ -30,6 +31,11 @@ class CourseDetailState {
   /// Installment bundles for this course, from `GET /courses/:id/modules/bundles`.
   final List<CourseBundleModel> bundles;
 
+  /// The student's own most-recent transaction for this course — populated only
+  /// when [isPaymentPending] or [isPendingVerification] so the course detail
+  /// can show the bill/proof images in-place without a separate screen.
+  final PaymentTransactionModel? pendingTransaction;
+
   CourseDetailState copyWith({
     CourseDetailStatus? status,
     CourseModel? course,
@@ -38,6 +44,8 @@ class CourseDetailState {
     List<CourseModel>? relatedCourses,
     List<CourseModuleModel>? modules,
     List<CourseBundleModel>? bundles,
+    PaymentTransactionModel? pendingTransaction,
+    bool clearPendingTransaction = false,
   }) {
     return CourseDetailState(
       status: status ?? this.status,
@@ -47,6 +55,9 @@ class CourseDetailState {
       relatedCourses: relatedCourses ?? this.relatedCourses,
       modules: modules ?? this.modules,
       bundles: bundles ?? this.bundles,
+      pendingTransaction: clearPendingTransaction
+          ? null
+          : pendingTransaction ?? this.pendingTransaction,
     );
   }
 

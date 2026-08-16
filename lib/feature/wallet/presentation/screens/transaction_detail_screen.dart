@@ -194,17 +194,6 @@ class _TransactionBody extends StatelessWidget {
             ),
           ),
         ],
-        if (transaction.courseId != null) ...[
-          const SizedBox(height: AppConstants.spacingLg),
-          FilledButton.icon(
-            onPressed: () => context.pushNamed(
-              AppRoutes.courseDetail,
-              pathParameters: {'id': '${transaction.courseId}'},
-            ),
-            icon: const Icon(Icons.school_rounded),
-            label: const Text('View course'),
-          ),
-        ],
       ],
     );
   }

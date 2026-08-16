@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -110,6 +111,14 @@ class _CourseDetailContent extends StatelessWidget {
           ),
         ),
         actions: [
+          if (state.isLoggedIn) ...[
+            _GlassButton(
+              icon: Icons.receipt_long_outlined,
+              onTap: () =>
+                  _showBillSheet(context, course.id, state.pendingTransaction),
+            ),
+            const SizedBox(width: AppConstants.spacingSm),
+          ],
           _GlassButton(
             icon: Icons.share_outlined,
             onTap: () => context.showSnackBar('Sharing coming soon'),
@@ -275,6 +284,14 @@ class _Sheet extends StatelessWidget {
           _CreatedBy(course: course),
           _MetaList(course: course),
           _SaleBanner(course: course),
+          // Show bill images when the student has a pending / under-review
+          // payment — surfaces paymentProofUrl / billImage / invoiceImage
+          // without navigating to the transaction screen.
+          if (state.pendingTransaction != null)
+            _PaymentDetailsCard(
+              transaction: state.pendingTransaction!,
+              isPendingVerification: state.isPendingVerification,
+            ),
           _WhatYouWillLearn(course: course),
           const SizedBox(height: AppConstants.spacingLg),
           _ContentPreview(
@@ -334,6 +351,470 @@ class _Sheet extends StatelessWidget {
           //   const _LockedExplore(),
         ],
       ),
+    );
+  }
+}
+
+// ─── Payment details & bill bottom sheet ────────────────────────────────────
+
+void _showBillSheet(
+  BuildContext context,
+  int courseId,
+  PaymentTransactionModel? initialTransaction,
+) {
+  CustomBottomSheet.show<void>(
+    context: context,
+    title: 'Bills & Payment Proof',
+    child: _CourseBillBottomSheet(
+      courseId: courseId,
+      initialTransaction: initialTransaction,
+    ),
+  );
+}
+
+class _CourseBillBottomSheet extends StatefulWidget {
+  const _CourseBillBottomSheet({
+    required this.courseId,
+    this.initialTransaction,
+  });
+
+  final int courseId;
+  final PaymentTransactionModel? initialTransaction;
+
+  @override
+  State<_CourseBillBottomSheet> createState() => _CourseBillBottomSheetState();
+}
+
+class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
+  bool _isLoading = false;
+  PaymentTransactionModel? _transaction;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _transaction = widget.initialTransaction;
+    _fetchBill();
+  }
+
+  Future<void> _fetchBill() async {
+    if (_transaction == null) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+    final paymentService = locator<PaymentService>();
+    final result = await paymentService.fetchMyTransactions();
+    if (!mounted) return;
+
+    result.when(
+      success: (transactions) {
+        final matches =
+            transactions.where((t) => t.courseId == widget.courseId).toList()
+              ..sort((a, b) => b.id.compareTo(a.id));
+        setState(() {
+          _isLoading = false;
+          _transaction = matches.isNotEmpty ? matches.first : _transaction;
+          if (matches.isEmpty && _transaction == null) {
+            _errorMessage = 'No bill or transaction found for this course.';
+          }
+        });
+      },
+      failure: (failure) {
+        setState(() {
+          _isLoading = false;
+          if (_transaction == null) {
+            _errorMessage = failure.displayMessage;
+          }
+        });
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading && _transaction == null) {
+      return const SizedBox(
+        height: 220,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_errorMessage != null && _transaction == null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppConstants.spacingLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.receipt_long_outlined,
+              size: 48,
+              color: Colors.grey,
+            ),
+            const SizedBox(height: AppConstants.spacingMd),
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: AppConstants.spacingLg),
+            FilledButton.icon(
+              onPressed: _fetchBill,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final tx = _transaction;
+    if (tx == null) {
+      return Padding(
+        padding: const EdgeInsets.all(AppConstants.spacingLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.receipt_long_outlined,
+              size: 48,
+              color: Colors.grey,
+            ),
+            const SizedBox(height: AppConstants.spacingMd),
+            Text(
+              'No payment transaction found for this course.',
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingMd,
+        vertical: AppConstants.spacingSm,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _PaymentDetailsCard(
+            transaction: tx,
+            isPendingVerification: tx.isAwaitingReview,
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          CustomButton.outlined(
+            text: 'View full order details',
+            icon: const Icon(Icons.receipt_outlined, size: 18),
+            isFullWidth: true,
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.pushNamed(
+                AppRoutes.transactionForCourse,
+                pathParameters: {'courseId': '${widget.courseId}'},
+              );
+            },
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Payment details card (bill / proof images for pending payments) ─────────
+
+/// Shown on the course detail screen when the student's `myEnrollmentStatus`
+/// is `payment_pending` or `pending_verification`. Displays the payment proof
+/// image the student uploaded, the phone number they used, and (once attached
+/// by staff) the invoice image — so they can review their submission without
+/// navigating to the transaction screen.
+///
+/// Image URLs are signed and time-limited; the card is rebuilt on every
+/// pull-to-refresh (which re-fetches the transaction).
+class _PaymentDetailsCard extends StatelessWidget {
+  const _PaymentDetailsCard({
+    required this.transaction,
+    required this.isPendingVerification,
+  });
+
+  final PaymentTransactionModel transaction;
+  final bool isPendingVerification;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final hasProof =
+        (transaction.paymentProofUrl ?? transaction.billImage) != null;
+    final hasInvoice = transaction.invoiceImage != null;
+    final hasPhone = transaction.contactPhone != null;
+
+    // Nothing useful to show — skip the card entirely.
+    if (!hasProof && !hasInvoice && !hasPhone) return const SizedBox.shrink();
+
+    final (tint, statusLabel, icon) = transaction.isCompleted
+        ? (
+            AppColors.successColor(context),
+            'Paid & Verified',
+            Icons.verified_rounded,
+          )
+        : isPendingVerification
+        ? (AppColors.ratingText, 'Under review', Icons.hourglass_top_rounded)
+        : (colors.primary, 'Payment pending', Icons.sync_rounded);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SectionLabel('Bills & Payment Proof'),
+          const SizedBox(height: AppConstants.spacingSm),
+          CustomCard(
+            child: Padding(
+              padding: const EdgeInsets.all(AppConstants.spacingMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Status pill
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tint.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, size: 14, color: tint),
+                            const SizedBox(width: 4),
+                            Text(
+                              statusLabel,
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: tint,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (transaction.amount != null)
+                        Text(
+                          'Rs. ${transaction.amount}',
+                          style: context.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (hasPhone) ...[
+                    const SizedBox(height: AppConstants.spacingMd),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.phone_outlined,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppConstants.spacingSm),
+                        Text(
+                          'Contact: ${transaction.contactPhone!}',
+                          style: context.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (hasProof) ...[
+                    const SizedBox(height: AppConstants.spacingMd),
+                    Text(
+                      'Your Payment Bill / Proof',
+                      style: context.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    _BillImage(
+                      title: 'Payment Proof',
+                      url:
+                          transaction.paymentProofUrl ?? transaction.billImage!,
+                    ),
+                  ],
+                  if (hasInvoice) ...[
+                    const SizedBox(height: AppConstants.spacingMd),
+                    Text(
+                      'Official Invoice',
+                      style: context.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    _BillImage(
+                      title: 'Invoice',
+                      url: transaction.invoiceImage!,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A tappable rounded image that shows a network image at full-width with
+/// a shimmer placeholder while loading. Tapping opens the image in a
+/// full-screen dialog (InteractiveViewer so the student can zoom in to read
+/// the amount / reference number on their proof).
+class _BillImage extends StatelessWidget {
+  const _BillImage({required this.url, required this.title});
+
+  final String url;
+  final String title;
+
+  void _openFullScreen(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog.fullscreen(
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              child: Center(
+                child: Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (_, child, progress) => progress == null
+                      ? child
+                      : const Center(child: CircularProgressIndicator()),
+                  errorBuilder: (_, __, ___) =>
+                      const Center(child: Icon(Icons.broken_image_outlined)),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SafeArea(
+                child: IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _downloadOrOpen(BuildContext context) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null) {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        context.showSnackBar('Could not launch URL to download bill image');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      children: [
+        GestureDetector(
+          onTap: () => _openFullScreen(context),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppConstants.radius),
+            child: Image.network(
+              url,
+              width: double.infinity,
+              height: 180,
+              fit: BoxFit.cover,
+              loadingBuilder: (_, child, progress) => progress == null
+                  ? child
+                  : SizedBox(
+                      height: 180,
+                      child: ShimmerBox(
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radius,
+                        ),
+                      ),
+                    ),
+              errorBuilder: (_, __, ___) => Container(
+                height: 180,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(AppConstants.radius),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.broken_image_outlined,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Could not load image',
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppConstants.spacingSm),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _openFullScreen(context),
+                icon: const Icon(Icons.visibility_outlined, size: 16),
+                label: const Text('View'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppConstants.spacingSm),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () => _downloadOrOpen(context),
+                icon: const Icon(Icons.download_rounded, size: 16),
+                label: const Text('Download'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1288,13 +1769,16 @@ class _ContentPreviewState extends State<_ContentPreview> {
                       ),
                     ),
                   _ModuleTile(
-                    module: _detailedModulesCache[displayedModules[i].id] ?? displayedModules[i],
+                    module:
+                        _detailedModulesCache[displayedModules[i].id] ??
+                        displayedModules[i],
                     courseId: widget.courseId,
                     isLoggedIn: widget.isLoggedIn,
                     isExpanded: _expandedIndices.contains(i),
                     onToggle: () => _toggleModule(
                       i,
-                      _detailedModulesCache[displayedModules[i].id] ?? displayedModules[i],
+                      _detailedModulesCache[displayedModules[i].id] ??
+                          displayedModules[i],
                     ),
                     cachedContent: _moduleContentCache[displayedModules[i].id],
                     isLoadingContent: _loadingModuleIds.contains(
@@ -1305,7 +1789,7 @@ class _ContentPreviewState extends State<_ContentPreview> {
                       force: true,
                     ),
                     onSubmissionSaved: (submission) =>
-                      _cacheSubmission(displayedModules[i].id, submission),
+                        _cacheSubmission(displayedModules[i].id, submission),
                   ),
                 ],
                 if (hasMore)
