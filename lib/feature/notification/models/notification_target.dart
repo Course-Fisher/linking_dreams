@@ -8,7 +8,9 @@
 ///  * `quiz_passed` carries a *quiz* id in `relatedId`, but there is no quiz
 ///    screen, so its target resolves to the **course**.
 ///  * `transaction_completed` targets the **course**, while
-///    `transaction_initiated` targets the transaction.
+///    `transaction_initiated` targets the transaction. (The app overrides this
+///    one — a completed payment opens its receipt. It is the single
+///    type-driven exception; see `NotificationDeepLink`.)
 ///  * The raw `targetType` / `targetCourseId` **columns** on the row are null
 ///    for everything except `class_cancelled` — the effective target comes from
 ///    a server-side fallback table.

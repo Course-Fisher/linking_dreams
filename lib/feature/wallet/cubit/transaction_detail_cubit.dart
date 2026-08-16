@@ -125,7 +125,10 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
 
   /// Whether [transaction] is plausibly the one the caller meant. An order that
   /// doesn't name a course can't contradict the hint, so it passes.
-  static bool _matchesCourse(PaymentTransactionModel transaction, int? course) =>
+  static bool _matchesCourse(
+    PaymentTransactionModel transaction,
+    int? course,
+  ) =>
       course == null ||
       transaction.courseId == null ||
       transaction.courseId == course;

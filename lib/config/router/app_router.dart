@@ -272,9 +272,7 @@ abstract final class AppRouter {
           if (id == null) return const _RouteErrorScreen();
           return TransactionDetailScreen(
             transactionId: id,
-            courseId: int.tryParse(
-              state.uri.queryParameters['courseId'] ?? '',
-            ),
+            courseId: int.tryParse(state.uri.queryParameters['courseId'] ?? ''),
           );
         },
       ),
@@ -283,9 +281,7 @@ abstract final class AppRouter {
         path: AppRoutes.transactionForCoursePath,
         name: AppRoutes.transactionForCourse,
         builder: (context, state) {
-          final courseId = int.tryParse(
-            state.pathParameters['courseId'] ?? '',
-          );
+          final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
           if (courseId == null) return const _RouteErrorScreen();
           return TransactionDetailScreen(courseId: courseId);
         },

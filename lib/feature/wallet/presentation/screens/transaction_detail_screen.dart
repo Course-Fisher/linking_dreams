@@ -21,14 +21,11 @@ import '../../models/index.dart';
 /// the only action offered here is jumping to the course when the order names
 /// one.
 class TransactionDetailScreen extends StatelessWidget {
-  const TransactionDetailScreen({
-    super.key,
-    this.transactionId,
-    this.courseId,
-  }) : assert(
-         transactionId != null || courseId != null,
-         'the screen needs an order id, a course id, or both',
-       );
+  const TransactionDetailScreen({super.key, this.transactionId, this.courseId})
+    : assert(
+        transactionId != null || courseId != null,
+        'the screen needs an order id, a course id, or both',
+      );
 
   /// The order to open. May be a candidate when [courseId] is also given.
   final int? transactionId;
@@ -39,8 +36,9 @@ class TransactionDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<TransactionDetailCubit>(
-      create: (_) => locator<TransactionDetailCubit>()
-        ..load(transactionId: transactionId, courseId: courseId),
+      create: (_) =>
+          locator<TransactionDetailCubit>()
+            ..load(transactionId: transactionId, courseId: courseId),
       child: const _TransactionDetailView(),
     );
   }
@@ -101,7 +99,9 @@ class _TransactionFailure extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Expanded(child: AppErrorView(failure: failure, onRetry: onRetry)),
+        Expanded(
+          child: AppErrorView(failure: failure, onRetry: onRetry),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppConstants.spacingLg,

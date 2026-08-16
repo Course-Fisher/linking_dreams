@@ -75,20 +75,23 @@ PaymentTransactionModel _order(
 );
 
 void main() {
-  test('a candidate id that belongs to the named course is used as-is', () async {
-    final service = _FakePaymentService(
-      byId: {55: _order(55, courseId: 12)},
-      mine: [_order(99, courseId: 12)],
-    );
-    final cubit = TransactionDetailCubit(service);
+  test(
+    'a candidate id that belongs to the named course is used as-is',
+    () async {
+      final service = _FakePaymentService(
+        byId: {55: _order(55, courseId: 12)},
+        mine: [_order(99, courseId: 12)],
+      );
+      final cubit = TransactionDetailCubit(service);
 
-    await cubit.load(transactionId: 55, courseId: 12);
+      await cubit.load(transactionId: 55, courseId: 12);
 
-    expect(cubit.state.status, TransactionDetailStatus.success);
-    expect(cubit.state.transaction?.id, 55);
-    // No recovery lookup — the candidate checked out.
-    expect(service.listCalls, 0);
-  });
+      expect(cubit.state.status, TransactionDetailStatus.success);
+      expect(cubit.state.transaction?.id, 55);
+      // No recovery lookup — the candidate checked out.
+      expect(service.listCalls, 0);
+    },
+  );
 
   test('a candidate id belonging to another course is discarded', () async {
     // The failure mode this exists to prevent: `relatedId` was the course id
@@ -107,9 +110,7 @@ void main() {
   });
 
   test('a 404 on the candidate falls back to the course lookup', () async {
-    final service = _FakePaymentService(
-      mine: [_order(88, courseId: 72)],
-    );
+    final service = _FakePaymentService(mine: [_order(88, courseId: 72)]);
     final cubit = TransactionDetailCubit(service);
 
     await cubit.load(transactionId: 999, courseId: 72);
@@ -119,38 +120,41 @@ void main() {
     expect(service.listCalls, 1);
   });
 
-  test('by course alone, the settled payment wins over a newer pending one', () async {
-    final service = _FakePaymentService(
-      mine: [
-        _order(
-          10,
-          courseId: 72,
-          status: 'pending',
-          createdAt: DateTime(2026, 8, 16),
-        ),
-        _order(
-          11,
-          courseId: 72,
-          status: 'completed',
-          createdAt: DateTime(2026, 8, 15),
-        ),
-        _order(
-          12,
-          courseId: 5,
-          status: 'completed',
-          createdAt: DateTime(2026, 8, 16),
-        ),
-      ],
-    );
-    final cubit = TransactionDetailCubit(service);
+  test(
+    'by course alone, the settled payment wins over a newer pending one',
+    () async {
+      final service = _FakePaymentService(
+        mine: [
+          _order(
+            10,
+            courseId: 72,
+            status: 'pending',
+            createdAt: DateTime(2026, 8, 16),
+          ),
+          _order(
+            11,
+            courseId: 72,
+            status: 'completed',
+            createdAt: DateTime(2026, 8, 15),
+          ),
+          _order(
+            12,
+            courseId: 5,
+            status: 'completed',
+            createdAt: DateTime(2026, 8, 16),
+          ),
+        ],
+      );
+      final cubit = TransactionDetailCubit(service);
 
-    await cubit.load(courseId: 72);
+      await cubit.load(courseId: 72);
 
-    // #11: the completed one, and never #12 — a different course.
-    expect(cubit.state.transaction?.id, 11);
-    // Nothing to verify, so the by-id endpoint is never touched.
-    expect(service.fetchByIdCalls, 0);
-  });
+      // #11: the completed one, and never #12 — a different course.
+      expect(cubit.state.transaction?.id, 11);
+      // Nothing to verify, so the by-id endpoint is never touched.
+      expect(service.fetchByIdCalls, 0);
+    },
+  );
 
   test('two completed orders resolve to the most recent', () async {
     final service = _FakePaymentService(
@@ -178,16 +182,19 @@ void main() {
     expect(cubit.state.courseId, 72);
   });
 
-  test('an id with no course hint is trusted, since nothing can check it', () async {
-    // `transaction_initiated` / refunds: the target *is* the order.
-    final service = _FakePaymentService(byId: {55: _order(55, courseId: 12)});
-    final cubit = TransactionDetailCubit(service);
+  test(
+    'an id with no course hint is trusted, since nothing can check it',
+    () async {
+      // `transaction_initiated` / refunds: the target *is* the order.
+      final service = _FakePaymentService(byId: {55: _order(55, courseId: 12)});
+      final cubit = TransactionDetailCubit(service);
 
-    await cubit.load(transactionId: 55);
+      await cubit.load(transactionId: 55);
 
-    expect(cubit.state.transaction?.id, 55);
-    expect(service.listCalls, 0);
-  });
+      expect(cubit.state.transaction?.id, 55);
+      expect(service.listCalls, 0);
+    },
+  );
 
   test('refresh re-fetches the resolved order, not the candidate', () async {
     final service = _FakePaymentService(

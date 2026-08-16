@@ -124,7 +124,8 @@ abstract final class AppRoutes {
   /// names the course and not the order. Two segments, so it can never collide
   /// with [transactionDetailPath].
   static const String transactionForCourse = 'transaction-for-course';
-  static const String transactionForCoursePath = '/transactions/course/:courseId';
+  static const String transactionForCoursePath =
+      '/transactions/course/:courseId';
 
   /// Push preference switches, reachable from Profile → Notifications and from
   /// the tune action on the notifications list.
