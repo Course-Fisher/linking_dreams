@@ -389,41 +389,66 @@ class _FakeLearnService implements LearnService {
     );
   }
 
+  /// Course 20 mirrors the real `GET /courses/:id/modules/:id` shape for a
+  /// finished class: `joinClassUrl` survives the class ending and
+  /// `recordedClassUrl` comes back as `""` rather than null. Day 2 has neither.
   @override
-  Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async =>
-      Result.success([
-        // A promo card rides in the same feed — it must not become a Day tab.
+  Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async {
+    if (courseId == 20) {
+      return Result.success([
         CourseModuleModel.fromJson({
-          'id': 27,
-          'title': 'You will get first 2 live classes for free',
-          'type': 'offer',
-          'offerData': {'image': '', 'layout': 'info'},
+          'id': 41,
+          'courseId': courseId,
+          'title': 'Wrapped-up class that kept its meet link',
           'status': 'completed',
-          'isUnlocked': true,
-          'hasResponded': false,
-        }),
-        CourseModuleModel.fromJson({
-          'id': 16,
-          'courseId': courseId,
-          'bundleId': 3,
-          'title': 'JavaScript Fundamentals & the DOM',
-          'description': 'Variables, functions, control flow.',
-          'order': 2,
-          'status': 'scheduled',
           'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
-          'startTime': '2026-07-27T15:57:47.512Z',
+          'recordedClassUrl': '',
           'isUnlocked': true,
         }),
         CourseModuleModel.fromJson({
-          'id': 17,
+          'id': 42,
           'courseId': courseId,
-          'bundleId': 4,
-          'title': 'React.js: Components, Hooks & State',
-          'order': 7,
+          'title': 'Class with nothing published yet',
           'status': 'scheduled',
-          'isUnlocked': false,
+          'recordedClassUrl': '',
+          'isUnlocked': true,
         }),
       ]);
+    }
+    return Result.success([
+      // A promo card rides in the same feed — it must not become a Day tab.
+      CourseModuleModel.fromJson({
+        'id': 27,
+        'title': 'You will get first 2 live classes for free',
+        'type': 'offer',
+        'offerData': {'image': '', 'layout': 'info'},
+        'status': 'completed',
+        'isUnlocked': true,
+        'hasResponded': false,
+      }),
+      CourseModuleModel.fromJson({
+        'id': 16,
+        'courseId': courseId,
+        'bundleId': 3,
+        'title': 'JavaScript Fundamentals & the DOM',
+        'description': 'Variables, functions, control flow.',
+        'order': 2,
+        'status': 'scheduled',
+        'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
+        'startTime': '2026-07-27T15:57:47.512Z',
+        'isUnlocked': true,
+      }),
+      CourseModuleModel.fromJson({
+        'id': 17,
+        'courseId': courseId,
+        'bundleId': 4,
+        'title': 'React.js: Components, Hooks & State',
+        'order': 7,
+        'status': 'scheduled',
+        'isUnlocked': false,
+      }),
+    ]);
+  }
 
   @override
   Future<Result<List<CourseSectionSummary>>> fetchCurriculum(
@@ -1069,9 +1094,13 @@ void main() {
       findsOneWidget,
     );
     // OFFER tag appears when the offer module is expanded.
-    await tester.ensureVisible(find.text('You will get first 2 live classes for free'));
+    await tester.ensureVisible(
+      find.text('You will get first 2 live classes for free'),
+    );
     await tester.pump();
-    await tester.tap(find.text('You will get first 2 live classes for free').first);
+    await tester.tap(
+      find.text('You will get first 2 live classes for free').first,
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('OFFER'), findsOneWidget);
@@ -1125,9 +1154,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       // Expand the offer module first (vertical layout).
-      await tester.ensureVisible(find.text('You will get first 2 live classes for free'));
+      await tester.ensureVisible(
+        find.text('You will get first 2 live classes for free'),
+      );
       await tester.pump();
-      await tester.tap(find.text('You will get first 2 live classes for free').first);
+      await tester.tap(
+        find.text('You will get first 2 live classes for free').first,
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -1710,8 +1743,9 @@ void main() {
     expect(find.text('Live Classes'), findsNothing);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Assignments'), findsOneWidget);
-    // Course progress from /progress ("3/10").
-    expect(find.text('3/10'), findsOneWidget);
+    // Course progress from /progress, spelled out by the labelled strip.
+    expect(find.text('Your progress'), findsOneWidget);
+    expect(find.text('3 of 10 classes'), findsOneWidget);
     // Notes tab content loaded for the selected module.
     expect(find.text('Debugging with the console'), findsOneWidget);
 
@@ -1747,6 +1781,36 @@ void main() {
     expect(find.text('JavaScript Fundamentals & the DOM'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Learn screen: a finished class still offers its join link, and a class '
+    'with neither link says so instead of promising a recording',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(
+        _host(const LearnScreen(courseId: 20, courseTitle: 'Link rules')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // `status: completed` with a live link and `recordedClassUrl: ""` — the
+      // join link is the action, not a "recording is coming" placeholder.
+      expect(find.text('Join class'), findsOneWidget);
+      expect(find.text('Watch recording'), findsNothing);
+      expect(find.text('Join class link not available yet'), findsNothing);
+
+      await tester.tap(find.text('Day 2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Neither link published: say that plainly.
+      expect(find.text('Join class link not available yet'), findsOneWidget);
+      expect(find.text('Join class'), findsNothing);
+      expect(find.text('Watch recording'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'LearnCubit selects first unlocked module and reflects a submission',

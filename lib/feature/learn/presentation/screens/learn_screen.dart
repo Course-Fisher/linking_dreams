@@ -183,7 +183,6 @@ class _ProgressStrip extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final percent = (progress.fraction * 100).round();
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppConstants.spacingMd,
@@ -205,13 +204,22 @@ class _ProgressStrip extends StatelessWidget implements PreferredSizeWidget {
                   letterSpacing: 0.3,
                 ),
               ),
-              const Spacer(),
-              Text(
-                '${progress.completedModules} of ${progress.totalModules} '
-                'classes · $percent%',
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
+              const SizedBox(width: AppConstants.spacingSm),
+              // Expanded + ellipsis, not a Spacer: "11 of 11 classes · 100%"
+              // needs 382pt of the 343pt a 375pt phone gives this row, and a
+              // Spacer would push the count straight off the edge. The percent
+              // lives in the bar below, so the count keeps the words.
+              Expanded(
+                child: Text(
+                  '${progress.completedModules} of ${progress.totalModules} '
+                  'classes',
+                  maxLines: 1,
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
@@ -324,13 +332,11 @@ class _DayTabsState extends State<_DayTabs>
   /// itself, but the labels don't.
   late int _renderedIndex = _controller.index;
 
-  TabController _newController() =>
-      TabController(
-          length: widget.modules.length,
-          vsync: this,
-          initialIndex: _selectedIndex,
-        )
-        ..addListener(_syncRenderedIndex);
+  TabController _newController() => TabController(
+    length: widget.modules.length,
+    vsync: this,
+    initialIndex: _selectedIndex,
+  )..addListener(_syncRenderedIndex);
 
   void _syncRenderedIndex() {
     if (mounted && _controller.index != _renderedIndex) {
@@ -460,9 +466,7 @@ class _DayChip extends StatelessWidget {
           ? null
           : BoxDecoration(
               color: colors.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(
-                AppConstants.radius * 2 + 4,
-              ),
+              borderRadius: BorderRadius.circular(AppConstants.radius * 2 + 4),
               border: Border.all(
                 color: colors.outlineVariant.withValues(alpha: 0.8),
               ),
@@ -1106,8 +1110,11 @@ class _DayBadge extends StatelessWidget {
   }
 }
 
-/// Join / watch buttons for the class, a lock notice while it's closed, or a
-/// quiet line when there's simply nothing to open yet.
+/// The single way into the class: join link, else recording, else a note
+/// saying the link isn't up yet. One class, one primary action — the live link
+/// wins whenever the backend still carries it (`GET /courses/:id/modules/:id`
+/// keeps `joinClassUrl` after a class ends, and an empty `recordedClassUrl` is
+/// sent as `""`, not null).
 class _HeroActions extends StatelessWidget {
   const _HeroActions({required this.module, required this.onJoin});
 
@@ -1117,21 +1124,26 @@ class _HeroActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (module.isLocked) {
-      return _HeroNote(
+      return const _HeroNote(
         icon: Icons.lock_outline_rounded,
-        label: 'This class unlocks when your enrollment is active.',
+        title: 'Locked for now',
+        caption: 'This class unlocks when your enrollment is active.',
       );
     }
 
-    final actions = <Widget>[
-      if (module.hasLiveClass)
-        CustomButton(
+    if (module.hasLiveClass) {
+      return _HeroAction(
+        child: CustomButton(
           text: module.isLive ? 'Join live class' : 'Join class',
           icon: const Icon(Icons.videocam_rounded, size: 18),
           onPressed: onJoin,
         ),
-      if (module.hasRecording)
-        CustomButton.outlined(
+      );
+    }
+
+    if (module.hasRecording) {
+      return _HeroAction(
+        child: CustomButton(
           text: 'Watch recording',
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           onPressed: () => openVideoPlayer(
@@ -1140,61 +1152,93 @@ class _HeroActions extends StatelessWidget {
             title: module.title,
           ),
         ),
-    ];
-
-    if (actions.isEmpty) {
-      return _HeroNote(
-        icon: module.isScheduled
-            ? Icons.event_outlined
-            : Icons.videocam_off_outlined,
-        label: module.isScheduled
-            ? 'The joining link appears here when the class starts.'
-            : 'The recording will appear here once it\'s published.',
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
-      child: actions.length == 1
-          ? actions.first
-          // Two buttons share the row; `CustomButton` needs a bounded width, so
-          // each gets an Expanded rather than sitting bare in the Row.
-          : Row(
-              children: [
-                Expanded(child: actions.first),
-                const SizedBox(width: AppConstants.spacingSm),
-                Expanded(child: actions.last),
-              ],
-            ),
+    return _HeroNote(
+      icon: Icons.link_off_rounded,
+      title: 'Join class link not available yet',
+      caption: module.isCompleted
+          ? 'No link or recording has been posted for this class.'
+          : 'It shows up here the moment your instructor publishes it.',
     );
   }
 }
 
-/// A muted icon + line used where the hero has no action to offer.
+/// Spacing wrapper so every hero action sits the same distance below the copy.
+class _HeroAction extends StatelessWidget {
+  const _HeroAction({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+    child: child,
+  );
+}
+
+/// Panel shown where the hero has no action to offer. Deliberately shaped like
+/// the button it replaces — same footprint, same rhythm — so the card doesn't
+/// collapse into a stray grey sentence when a link is missing.
 class _HeroNote extends StatelessWidget {
-  const _HeroNote({required this.icon, required this.label});
+  const _HeroNote({
+    required this.icon,
+    required this.title,
+    required this.caption,
+  });
 
   final IconData icon;
-  final String label;
+  final String title;
+  final String caption;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: colors.onSurfaceVariant),
-          const SizedBox(width: AppConstants.spacingSm),
-          Expanded(
-            child: Text(
-              label,
-              style: context.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+    return _HeroAction(
+      child: Container(
+        padding: const EdgeInsets.all(AppConstants.spacingMd),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.onSurfaceVariant.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 18, color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(width: AppConstants.spacingMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    caption,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

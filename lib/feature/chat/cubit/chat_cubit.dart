@@ -19,7 +19,7 @@ class ChatCubit extends AppCubit<ChatState> {
   final ChatService _service;
 
   static const int _pageSize = 30;
-  static const Duration _pollInterval = Duration(seconds: 30);
+  static const Duration _pollInterval = Duration(seconds: 20);
 
   int _courseId = 0;
   int _latestPage = 1;

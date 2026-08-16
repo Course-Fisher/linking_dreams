@@ -1310,18 +1310,18 @@ class _ModuleTile extends StatelessWidget {
                             fontSize: 14,
                           ),
                         ),
-if (module.isLocked)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: Text(
-                                'Locked',
-                                style: context.textTheme.labelSmall?.copyWith(
-                                  color: context.colors.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12,
-                                ),
+                        if (module.isLocked)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Text(
+                              'Locked',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
                               ),
                             ),
+                          ),
                       ],
                     ),
                   ),
@@ -1562,6 +1562,9 @@ class _DayActions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // One class, one way in — the live link first, the recording only when
+        // there's no link, and an explicit note when neither has been posted.
+        // Mirrors `_HeroActions` on the learn screen; the two must not disagree.
         if (module.hasLiveClass)
           _DaySection(
             icon: Icons.videocam_rounded,
@@ -1571,6 +1574,26 @@ class _DayActions extends StatelessWidget {
               icon: const Icon(Icons.videocam_rounded, size: 18),
               onPressed: () => _join(context),
             ),
+          )
+        else if (module.hasRecording)
+          _DaySection(
+            icon: Icons.play_circle_outline_rounded,
+            label: 'Recorded class',
+            child: CustomButton(
+              text: 'Watch recording',
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              onPressed: () => openVideoPlayer(
+                context,
+                url: module.recordedClassUrl,
+                title: module.title,
+              ),
+            ),
+          )
+        else
+          _DaySection(
+            icon: Icons.link_off_rounded,
+            label: 'Class link',
+            child: _DayLinkPending(isCompleted: module.isCompleted),
           ),
         if (loading)
           const _DayContentSkeleton()
@@ -1585,20 +1608,6 @@ class _DayActions extends StatelessWidget {
                 children: [
                   for (final r in resources) _ResourceChip(resource: r),
                 ],
-              ),
-            ),
-          if (module.hasRecording)
-            _DaySection(
-              icon: Icons.play_circle_outline_rounded,
-              label: 'Recorded class',
-              child: CustomButton.outlined(
-                text: 'Watch recording',
-                icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                onPressed: () => openVideoPlayer(
-                  context,
-                  url: module.recordedClassUrl,
-                  title: module.title,
-                ),
               ),
             ),
           if (notes.isNotEmpty)
@@ -1654,6 +1663,48 @@ class _DayActions extends StatelessWidget {
       assignment: assignment,
       initialNotes: content?.submissionFor(assignment.id)?.notes ?? '',
       onSubmit: (notes) => cubit.submitAssignment(assignment.id, notes),
+    );
+  }
+}
+
+/// Placeholder where a day's join button would sit — the class carries neither
+/// a live link nor a recording yet.
+class _DayLinkPending extends StatelessWidget {
+  const _DayLinkPending({required this.isCompleted});
+
+  final bool isCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Join class link not available yet',
+            style: context.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            isCompleted
+                ? 'No link or recording has been posted for this class.'
+                : 'It shows up here the moment your instructor publishes it.',
+            style: context.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
