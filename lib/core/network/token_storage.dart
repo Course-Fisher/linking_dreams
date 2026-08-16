@@ -30,14 +30,7 @@ class InMemoryTokenStorage implements TokenStorage {
 
 class SecureTokenStorage implements TokenStorage {
   SecureTokenStorage({FlutterSecureStorage? storage})
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            iOptions: IOSOptions(
-              accessibility: KeychainAccessibility.first_unlock,
-            ),
-          );
+    : _storage = storage ?? const FlutterSecureStorage();
 
   static const String _tokenKey = 'session_token';
 
