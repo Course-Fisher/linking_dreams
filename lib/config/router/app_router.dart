@@ -262,13 +262,32 @@ abstract final class AppRouter {
         name: AppRoutes.notificationSettings,
         builder: (context, state) => const NotificationSettingsScreen(),
       ),
+      // Order id in the path; `?courseId=` is the optional cross-check for a
+      // candidate id (a `transaction_completed` tap).
       GoRoute(
         path: AppRoutes.transactionDetailPath,
         name: AppRoutes.transactionDetail,
         builder: (context, state) {
           final id = int.tryParse(state.pathParameters['id'] ?? '');
           if (id == null) return const _RouteErrorScreen();
-          return TransactionDetailScreen(transactionId: id);
+          return TransactionDetailScreen(
+            transactionId: id,
+            courseId: int.tryParse(
+              state.uri.queryParameters['courseId'] ?? '',
+            ),
+          );
+        },
+      ),
+      // No order id known — the screen finds the course's own payment.
+      GoRoute(
+        path: AppRoutes.transactionForCoursePath,
+        name: AppRoutes.transactionForCourse,
+        builder: (context, state) {
+          final courseId = int.tryParse(
+            state.pathParameters['courseId'] ?? '',
+          );
+          if (courseId == null) return const _RouteErrorScreen();
+          return TransactionDetailScreen(courseId: courseId);
         },
       ),
       GoRoute(

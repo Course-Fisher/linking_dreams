@@ -52,7 +52,7 @@ becomes load-bearing the day the dedicated screen ships, with no backend change.
 | `welcome` | `profile` | not needed | — |
 | `enrollment` | `course` | **course id — REQUIRED** | = id |
 | `transaction_initiated` | `transaction` | **transaction id — REQUIRED** | null |
-| `transaction_completed` | `course` | **course id — REQUIRED** | = id |
+| `transaction_completed` | `course` (see below) | **course id — REQUIRED** | = id |
 | `refund_approved` | `transaction` | **transaction id — REQUIRED** | null |
 | `refund_rejected` | `transaction` | **transaction id — REQUIRED** | null |
 | `course_published` / `course_unpublished` | `course` | **course id — REQUIRED** | = id |
@@ -72,6 +72,27 @@ becomes load-bearing the day the dedicated screen ships, with no backend change.
 | `forum_reply` | `forum_thread` | **thread id — REQUIRED** | course id (fallback if thread ever unroutable) |
 | `class_reminder` | `course` | **course id — REQUIRED** | = id |
 | `class_cancelled` | `module` | **module id** | **course id — REQUIRED** |
+
+### One request: `transaction_completed` should name the order
+
+Mobile now opens the **payment receipt** for `transaction_completed`, not the
+course — "your payment went through" is a receipt, and the receipt screen links
+on to the course anyway. The payload doesn't carry the order id, so the app
+resolves it: it looks up `GET /transactions/my` and picks the course's latest
+settled order. That works, but it costs a round trip and can pick the wrong
+order when a course has been paid for more than once.
+
+Sending the order would remove both problems. Either shape is accepted, no
+mobile release required:
+
+```jsonc
+"target": { "type": "transaction", "id": 4821, "courseId": 72 }  // preferred
+"relatedId": 4821                                                // or just this
+```
+
+If `relatedId` carries the **order** id (not a copy of the course id, which is
+what it currently sends), mobile uses it directly and only verifies it against
+`courseId`. Until then the lookup path stays — nothing breaks either way.
 
 ### The three failure modes that actually bite
 
@@ -157,7 +178,7 @@ row in a debug build shows the same verdict on screen with a Copy button.
 
 | `target.type` | Screen |
 |---|---|
-| `course` | Course detail |
+| `course` | Course detail — **except** on a `transaction_completed` row, which opens the payment for that course (`/transactions/course/:courseId`) |
 | `module` | Course player, opened on module `id` |
 | `assignment`, `lesson` | Course player |
 | `transaction` | Transaction detail (`/transactions/:id` — must exist for the caller, 404 otherwise) |

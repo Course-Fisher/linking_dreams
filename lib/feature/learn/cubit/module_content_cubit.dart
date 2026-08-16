@@ -12,12 +12,14 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
 
   final LearnService _service;
 
-  /// Loads everything attached to [moduleId]. Pass [courseId] to also pull the
-  /// student's assignment submissions, so the caller can render submit state
-  /// without a `LearnCubit` (the course-detail day panel does this).
-  Future<void> load(int moduleId, {int? courseId}) async {
+  /// Loads everything attached to [moduleId] into this cubit's state. Pass
+  /// [courseId] to also pull the student's assignment submissions, so the
+  /// caller can render submit state without a `LearnCubit`. Pass [force] to
+  /// refetch a module that is already loaded (a retry).
+  Future<void> load(int moduleId, {int? courseId, bool force = false}) async {
     // Already showing this module — don't refetch on a rebuild.
-    if (state.moduleId == moduleId &&
+    if (!force &&
+        state.moduleId == moduleId &&
         state.status == ModuleContentStatus.success) {
       return;
     }
@@ -28,6 +30,21 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
       ),
     );
 
+    final content = await fetch(moduleId, courseId: courseId);
+    // A newer selection won the race — its own load owns the state now.
+    if (state.moduleId != moduleId) return;
+    safeEmit(content);
+  }
+
+  /// Fetches everything attached to [moduleId] and *returns* it without
+  /// touching this cubit's state.
+  ///
+  /// Callers that keep more than one module on screen at once (the
+  /// course-detail curriculum, where several days can be expanded together)
+  /// must use this and cache the result themselves: the cubit's state is a
+  /// single slot describing one module, so two overlapping [load] calls cancel
+  /// each other and the loser is left on its skeleton forever.
+  Future<ModuleContentState> fetch(int moduleId, {int? courseId}) async {
     final notesFuture = _service.fetchModuleNotes(moduleId);
     final resourcesFuture = _service.fetchModuleResources(moduleId);
     final assignmentsFuture = _service.fetchModuleAssignments(moduleId);
@@ -43,30 +60,41 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
     final announcements = await announcementsFuture;
     final progress = await progressFuture;
     final submissions = await submissionsFuture;
-    if (isClosed || state.moduleId != moduleId) return;
 
-    safeEmit(
-      ModuleContentState(
-        status: ModuleContentStatus.success,
-        moduleId: moduleId,
-        notes: notes.dataOrNull ?? const [],
-        resources: resources.dataOrNull ?? const [],
-        assignments: assignments.dataOrNull ?? const [],
-        announcements: announcements.dataOrNull ?? const [],
-        progress: progress.dataOrNull,
-        submissionsByAssignmentId: {
-          for (final s in submissions?.dataOrNull ?? const [])
-            s.assignmentId: s,
-        },
-      ),
+    // Each list is optional on its own — a day simply may not have notes. Only
+    // when every request failed is this a genuine failure rather than an empty
+    // module, and only then is a retry worth offering.
+    final allFailed =
+        notes.isFailure &&
+        resources.isFailure &&
+        assignments.isFailure &&
+        announcements.isFailure;
+
+    return ModuleContentState(
+      status: allFailed
+          ? ModuleContentStatus.failure
+          : ModuleContentStatus.success,
+      moduleId: moduleId,
+      notes: notes.dataOrNull ?? const [],
+      resources: resources.dataOrNull ?? const [],
+      assignments: assignments.dataOrNull ?? const [],
+      announcements: announcements.dataOrNull ?? const [],
+      progress: progress.dataOrNull,
+      submissionsByAssignmentId: {
+        for (final s in submissions?.dataOrNull ?? const []) s.assignmentId: s,
+      },
     );
   }
 
   /// Submits [notes] for [assignmentId]; on success folds the returned
-  /// submission into the map so the tile reflects it. Returns whether it worked.
-  Future<bool> submitAssignment(int assignmentId, String notes) async {
+  /// submission into this cubit's state so the tile reflects it. Returns the
+  /// saved submission (null when the POST failed) — callers holding their own
+  /// cache of the content need it to update their copy too.
+  Future<AssignmentSubmissionModel?> submitAssignment(
+    int assignmentId,
+    String notes,
+  ) async {
     final result = await _service.submitAssignment(assignmentId, notes: notes);
-    if (isClosed) return false;
     return result.when(
       success: (submission) {
         safeEmit(
@@ -77,9 +105,9 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
             },
           ),
         );
-        return true;
+        return submission;
       },
-      failure: (_) => false,
+      failure: (_) => null,
     );
   }
 }

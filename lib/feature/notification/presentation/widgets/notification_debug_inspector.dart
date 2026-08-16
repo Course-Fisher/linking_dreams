@@ -70,7 +70,15 @@ String _report(NotificationModel n) {
     ..writeln()
     ..writeln('Chevron shown: ${NotificationDeepLink.canOpen(target)}')
     ..writeln()
-    ..writeln(NotificationDeepLink.describe(target));
+    // Typed, so the verdict matches the tap: `transaction_completed` routes by
+    // type + relatedId, not by target alone.
+    ..writeln(
+      NotificationDeepLink.describe(
+        target,
+        type: n.type,
+        relatedId: n.relatedId,
+      ),
+    );
 
   return buffer.toString();
 }

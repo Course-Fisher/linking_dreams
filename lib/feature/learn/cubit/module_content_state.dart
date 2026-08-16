@@ -1,6 +1,9 @@
 part of 'module_content_cubit.dart';
 
-enum ModuleContentStatus { idle, loading, success }
+/// [failure] means *everything* the module hangs off of failed to load (i.e.
+/// the request itself failed), not that the module is empty — an empty module
+/// is a [success] with empty lists.
+enum ModuleContentStatus { idle, loading, success, failure }
 
 /// The per-module content behind the Live Classes sub-tabs. Each list loads
 /// independently and is simply empty when the module has none (or is locked).

@@ -295,7 +295,8 @@ guessable and already drifted once server-side before being fixed centrally:
 - `quiz_passed`'s `relatedId` is a *quiz* id, but there is no quiz screen — it
   resolves to `target.type: "course"`.
 - `transaction_completed` targets the **course**, while `transaction_initiated`
-  targets the transaction.
+  targets the transaction. (This is the one place the app overrides the server
+  — see "The `transaction_completed` exception" below.)
 - `announcement`'s `target.id` is the **course** id, not the announcement id.
 - `class_reminder` targets the **course** even though the message reads like
   "a class" — reminders are scoped to the recurring schedule, not one session.
@@ -323,6 +324,32 @@ nothing to open, and the caller falls back to the list.
 | `qa_question` | Its course — no dedicated Q&A thread screen yet |
 | `certificate` | Its course, or My Learning — no certificate viewer yet |
 | unknown type / missing id | Its course when `courseId` is present, else the notification list |
+
+### The `transaction_completed` exception
+
+One notification type does not route by target alone: `transaction_completed`.
+Its server target is the course, but the notification announces a payment, so
+it opens the **payment receipt** (which itself links on to the course).
+
+The order id isn't in the payload — `target.id` is the course id, and
+`relatedId` has been observed repeating it (`relatedId: 72` next to
+`target(course, id: 72, courseId: 72)`) — so it is never trusted blindly:
+
+| Payload | Route | Why |
+|---|---|---|
+| `relatedId` absent, or equal to the course id | `/transactions/course/:courseId` | Indistinguishable from the course, so the screen looks the order up |
+| `relatedId` different from the course id | `/transactions/:relatedId?courseId=…` | Can only be the order id; the course rides along as a cross-check |
+| push (`data` carries no `relatedId`) | `/transactions/course/:courseId` | Same lookup path |
+
+Resolution happens on the screen, not in the resolver, so the tap navigates
+instantly and the wait is the screen's own loading state. `TransactionDetailCubit`
+fetches the candidate, **rejects it if it belongs to a different course**, and
+falls back to the course's latest settled order from `GET /transactions/my`. If
+no order can be found the screen shows the error with a "View course" button —
+degraded to where the old mapping went, never a dead end.
+
+`transaction_initiated`, `refund_approved` and `refund_rejected` are untouched:
+they already arrive as `transaction` targets and route straight through.
 
 Give `qa_question`/`certificate` real routes as those screens ship; nothing
 else changes.

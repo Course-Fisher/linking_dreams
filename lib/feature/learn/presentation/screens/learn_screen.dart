@@ -809,6 +809,19 @@ class _LiveClassTabs extends StatelessWidget {
                       content.status == ModuleContentStatus.loading ||
                           content.status == ModuleContentStatus.idle
                       ? const _TabContentSkeleton(key: ValueKey('tab-loading'))
+                      : content.status == ModuleContentStatus.failure
+                      ? _TabContentError(
+                          key: const ValueKey('tab-error'),
+                          onRetry: () {
+                            final id = content.moduleId;
+                            if (id != null) {
+                              context.read<ModuleContentCubit>().load(
+                                id,
+                                force: true,
+                              );
+                            }
+                          },
+                        )
                       : TabBarView(
                           key: const ValueKey('tab-content'),
                           children: [
@@ -919,6 +932,43 @@ class _TabContentSkeleton extends StatelessWidget {
         SizedBox(height: AppConstants.spacingSm),
         ShimmerBox(height: 76),
       ],
+    );
+  }
+}
+
+/// Shown in place of the tabs when the module's content couldn't be fetched —
+/// distinct from an empty module, which renders each tab's own empty text.
+class _TabContentError extends StatelessWidget {
+  const _TabContentError({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppConstants.spacingLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 32,
+              color: context.colors.onSurfaceVariant,
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              "Couldn't load this class's materials.",
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            CustomButton.outlined(text: 'Retry', onPressed: onRetry),
+          ],
+        ),
+      ),
     );
   }
 }

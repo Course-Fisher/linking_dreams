@@ -7,23 +7,40 @@ import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 
-/// Read-only view of one payment/order — where a `transaction`-targeted
-/// notification lands (`transaction_initiated`, `refund_approved`,
+/// Read-only view of one payment/order — where every payment notification lands
+/// (`transaction_initiated`, `transaction_completed`, `refund_approved`,
 /// `refund_rejected`).
+///
+/// Opened one of two ways: by order id (`/transactions/:id`), or by course
+/// (`/transactions/course/:courseId`) when the notification named the course
+/// instead of the order. Passing both makes [courseId] a cross-check on a
+/// candidate id — see [TransactionDetailCubit.load].
 ///
 /// Deliberately not a checkout surface: retrying a failed payment goes through
 /// the course's own enroll flow (`POST /enrollments/intent` 409-recovery), so
 /// the only action offered here is jumping to the course when the order names
 /// one.
 class TransactionDetailScreen extends StatelessWidget {
-  const TransactionDetailScreen({super.key, required this.transactionId});
+  const TransactionDetailScreen({
+    super.key,
+    this.transactionId,
+    this.courseId,
+  }) : assert(
+         transactionId != null || courseId != null,
+         'the screen needs an order id, a course id, or both',
+       );
 
-  final int transactionId;
+  /// The order to open. May be a candidate when [courseId] is also given.
+  final int? transactionId;
+
+  /// The course whose payment this is, when known.
+  final int? courseId;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<TransactionDetailCubit>(
-      create: (_) => locator<TransactionDetailCubit>()..load(transactionId),
+      create: (_) => locator<TransactionDetailCubit>()
+        ..load(transactionId: transactionId, courseId: courseId),
       child: const _TransactionDetailView(),
     );
   }
@@ -45,8 +62,9 @@ class _TransactionDetailView extends StatelessWidget {
             case TransactionDetailStatus.loading:
               return const Center(child: CircularProgressIndicator());
             case TransactionDetailStatus.failure:
-              return AppErrorView(
+              return _TransactionFailure(
                 failure: state.failure ?? const Failure.unknown(),
+                courseId: state.courseId,
                 onRetry: cubit.refresh,
               );
             case TransactionDetailStatus.success:
@@ -56,6 +74,52 @@ class _TransactionDetailView extends StatelessWidget {
           }
         },
       ),
+    );
+  }
+}
+
+/// The error state, plus the one thing still worth doing when the order itself
+/// can't be shown: opening the course the notification was about. Without it a
+/// payment notification that outlives its order dead-ends on a retry button
+/// that will keep failing.
+class _TransactionFailure extends StatelessWidget {
+  const _TransactionFailure({
+    required this.failure,
+    required this.onRetry,
+    this.courseId,
+  });
+
+  final Failure failure;
+  final VoidCallback onRetry;
+  final int? courseId;
+
+  @override
+  Widget build(BuildContext context) {
+    if (courseId == null) {
+      return AppErrorView(failure: failure, onRetry: onRetry);
+    }
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Expanded(child: AppErrorView(failure: failure, onRetry: onRetry)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingLg,
+            0,
+            AppConstants.spacingLg,
+            AppConstants.spacingLg,
+          ),
+          child: CustomButton.outlined(
+            text: 'View course',
+            icon: const Icon(Icons.school_rounded, size: 18),
+            isFullWidth: true,
+            onPressed: () => context.pushReplacementNamed(
+              AppRoutes.courseDetail,
+              pathParameters: {'id': '$courseId'},
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

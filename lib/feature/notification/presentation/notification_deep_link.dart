@@ -25,9 +25,16 @@ class _Destination {
 /// This is the **only** place the app decides where a notification goes, and it
 /// switches on `target.type` — never on the notification's `type` or
 /// `relatedId`. The backend already owns that mapping (and it isn't guessable:
-/// `quiz_passed` lands on a course, `transaction_completed` lands on a course
-/// while `transaction_initiated` lands on a transaction), so re-deriving it
-/// here would be a second copy waiting to drift.
+/// `quiz_passed` lands on a course, `transaction_initiated` lands on a
+/// transaction), so re-deriving it here would be a second copy waiting to
+/// drift.
+///
+/// **One documented exception**, in [_paymentDestination]: `transaction_completed`.
+/// Its server target is the *course* by contract
+/// (`docs/notifications_backend_contract.md` §3), but "your payment went
+/// through" is a receipt, and the receipt screen is where a student looks for
+/// it. That override is by notification type, and it is the only one — every
+/// other type still routes purely by its target.
 ///
 /// Navigation goes through [AppRouter.router] rather than a `BuildContext` so
 /// the same call works from a widget tap *and* from a push tap that arrives
@@ -55,12 +62,19 @@ abstract final class NotificationDeepLink {
   /// Written for the debug inspector (long-press a notification row) so the
   /// answer to "why did this tap do nothing?" is on screen instead of buried in
   /// a log — and phrased so it can be pasted straight to whoever owns the API.
-  static String describe(NotificationTarget? target) {
+  ///
+  /// Pass [type] and [relatedId] to describe what an actual *row* does — the
+  /// `transaction_completed` override only applies when they're known.
+  static String describe(
+    NotificationTarget? target, {
+    NotificationType? type,
+    int? relatedId,
+  }) {
     if (target == null) {
       return 'No target — the server sent neither `target` nor `deepLink`, so '
           'this notification has no destination. Tapping it only marks it read.';
     }
-    final destination = _resolve(target);
+    final destination = _resolve(target, type: type, relatedId: relatedId);
     if (destination != null) {
       final params = {
         ...destination.pathParameters,
@@ -97,7 +111,11 @@ abstract final class NotificationDeepLink {
       AppLogger.e('  → NO NAVIGATION. ${describe(null)}', name: _tag);
       return false;
     }
-    return openTarget(target);
+    return openTarget(
+      target,
+      type: notification.type,
+      relatedId: notification.relatedId,
+    );
   }
 
   /// Opens what a tapped push points at, from its FCM `data` block.
@@ -122,7 +140,14 @@ abstract final class NotificationDeepLink {
       );
       return false;
     }
-    return openTarget(target);
+    // A push carries no `relatedId` (see the contract's §4 data block), so a
+    // `transaction_completed` push resolves by course alone — which is exactly
+    // what the by-course route is for.
+    return openTarget(
+      target,
+      type: NotificationType.fromWire(data['type']?.toString()),
+      relatedId: int.tryParse(data['relatedId']?.toString() ?? ''),
+    );
   }
 
   /// Opens a `linking_dreams://…` URL. Returns false for a URL this build has
@@ -142,12 +167,16 @@ abstract final class NotificationDeepLink {
   /// Success is logged as loudly as failure on purpose: when a tap lands
   /// somewhere unexpected, "it did navigate, just to the wrong screen" and "it
   /// never navigated" look identical from the outside.
-  static bool openTarget(NotificationTarget target) {
-    final destination = _resolve(target);
+  static bool openTarget(
+    NotificationTarget target, {
+    NotificationType? type,
+    int? relatedId,
+  }) {
+    final destination = _resolve(target, type: type, relatedId: relatedId);
     if (destination == null) {
       AppLogger.e(
         '  → NO NAVIGATION for $target\n'
-        '    ${describe(target)}',
+        '    ${describe(target, type: type, relatedId: relatedId)}',
         name: _tag,
       );
       return false;
@@ -179,10 +208,19 @@ abstract final class NotificationDeepLink {
   /// reached the course itself is the fallback — it's where every one of these
   /// things is actually readable, and it beats a tap that does nothing. Only a
   /// target with no course context at all resolves to null.
-  static _Destination? _resolve(NotificationTarget? target) {
+  static _Destination? _resolve(
+    NotificationTarget? target, {
+    NotificationType? type,
+    int? relatedId,
+  }) {
     if (target == null) return null;
     final id = target.id;
     final courseId = target.courseId;
+
+    // The one type-driven override (see the class doc). Checked first so the
+    // switch below stays a pure target→screen table.
+    final payment = _paymentDestination(target, type, relatedId);
+    if (payment != null) return payment;
 
     switch (target.type) {
       case NotificationTargetType.course:
@@ -258,6 +296,53 @@ abstract final class NotificationDeepLink {
       case NotificationTargetType.unknown:
         return _course(courseId);
     }
+  }
+
+  /// "Your payment went through" → the receipt, not the course.
+  ///
+  /// `transaction_completed` is the only type whose contract target
+  /// (`{type: course, id: <course id>, courseId: <course id>}`) is not what the
+  /// student is being told about, so it is the only type this looks at.
+  /// Everything else — `transaction_initiated`, `refund_approved`,
+  /// `refund_rejected` — already arrives as a `transaction` target and is
+  /// routed by the switch, untouched.
+  ///
+  /// **The order id is not in the payload.** `relatedId` is documented as
+  /// "meaning depends on type, display only", and for this type it has been
+  /// seen carrying the course id (`relatedId: 72` alongside
+  /// `target(course, id: 72, courseId: 72)`), so it is never trusted as an
+  /// order id here:
+  ///
+  ///  * `relatedId` absent, or equal to the course id — indistinguishable from
+  ///    the course, so route by course and let the screen find the order.
+  ///  * `relatedId` present and different — it can only be the order id, so use
+  ///    it, and pass the course along as the cross-check that catches it being
+  ///    something else entirely.
+  ///
+  /// Either way the destination exists before the tap, so navigation stays
+  /// synchronous and the screen owns the loading/error states. If no order can
+  /// be found the screen offers the course, which is where the old mapping went
+  /// — so this can degrade, but not dead-end.
+  static _Destination? _paymentDestination(
+    NotificationTarget target,
+    NotificationType? type,
+    int? relatedId,
+  ) {
+    if (type != NotificationType.transactionCompleted) return null;
+    if (target.type != NotificationTargetType.course) return null;
+    final course = target.courseId ?? target.id;
+    if (course == null) return null;
+    if (relatedId == null || relatedId == course) {
+      return _Destination(
+        AppRoutes.transactionForCourse,
+        pathParameters: {'courseId': '$course'},
+      );
+    }
+    return _Destination(
+      AppRoutes.transactionDetail,
+      pathParameters: {'id': '$relatedId'},
+      queryParameters: {'courseId': '$course'},
+    );
   }
 
   /// The course shell, when the target knows which course it belongs to.

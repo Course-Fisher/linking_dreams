@@ -70,10 +70,16 @@ class PaymentServiceImpl implements PaymentService {
   }
 
   @override
-  Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions() {
+  Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions() =>
+      fetchMyTransactions(status: 'pending');
+
+  @override
+  Future<Result<List<PaymentTransactionModel>>> fetchMyTransactions({
+    String? status,
+  }) {
     return _apiClient.get<List<PaymentTransactionModel>>(
       ApiEndpoints.myTransactions,
-      queryParameters: {'status': 'pending'},
+      queryParameters: {'status': ?status},
       // Paginated `{ data: [...] }` envelope (or a bare array) — see parseJsonList.
       parser: (json) => parseJsonList(json, PaymentTransactionModel.fromJson),
     );

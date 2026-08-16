@@ -330,6 +330,96 @@ void main() {
       expect(NotificationDeepLink.canOpen(null), isFalse);
     });
 
+    test('transaction_completed opens the payment, not the course', () {
+      // The one type-driven override. Its server target is the course by
+      // contract, but the notification is a receipt — so it resolves to the
+      // transaction screen, addressed by whichever id can be trusted.
+
+      // The shape actually observed: relatedId repeats the course id, so it
+      // cannot be an order id — route by course and let the screen find it.
+      final ambiguous = NotificationModel.fromJson(
+        _row(
+          id: 9,
+          type: 'transaction_completed',
+          relatedId: 72,
+          target: {'type': 'course', 'id': 72, 'courseId': 72},
+        ),
+      );
+      final byCourse = NotificationDeepLink.describe(
+        ambiguous.target,
+        type: ambiguous.type,
+        relatedId: ambiguous.relatedId,
+      );
+      expect(byCourse, contains('transaction-for-course'));
+      expect(byCourse, contains('72'));
+
+      // A relatedId that differs from the course can only be the order id. It
+      // still travels with the course, which the screen uses to verify it.
+      final withOrderId = NotificationModel.fromJson(
+        _row(
+          id: 10,
+          type: 'transaction_completed',
+          relatedId: 55,
+          target: {'type': 'course', 'id': 12, 'courseId': 12},
+        ),
+      );
+      final byId = NotificationDeepLink.describe(
+        withOrderId.target,
+        type: withOrderId.type,
+        relatedId: withOrderId.relatedId,
+      );
+      expect(byId, contains('transaction-detail'));
+      expect(byId, contains('55'));
+      expect(byId, contains('12'));
+
+      // Asked about the target alone (a raw `linking_dreams://course/12` tap,
+      // or the chevron), a course target is still just a course.
+      expect(
+        NotificationDeepLink.describe(withOrderId.target),
+        contains('course-detail'),
+      );
+      expect(NotificationDeepLink.canOpen(withOrderId.target), isTrue);
+    });
+
+    test('the override touches no other type', () {
+      // `transaction_initiated` already arrives as a transaction target and is
+      // routed by the switch; `enrollment` on the same course shape stays on
+      // the course.
+      final initiated = NotificationModel.fromJson(
+        _row(
+          id: 11,
+          type: 'transaction_initiated',
+          relatedId: 55,
+          target: {'type': 'transaction', 'id': 55},
+        ),
+      );
+      expect(
+        NotificationDeepLink.describe(
+          initiated.target,
+          type: initiated.type,
+          relatedId: initiated.relatedId,
+        ),
+        contains('transaction-detail'),
+      );
+
+      final enrollment = NotificationModel.fromJson(
+        _row(
+          id: 12,
+          type: 'enrollment',
+          relatedId: 12,
+          target: {'type': 'course', 'id': 12, 'courseId': 12},
+        ),
+      );
+      expect(
+        NotificationDeepLink.describe(
+          enrollment.target,
+          type: enrollment.type,
+          relatedId: enrollment.relatedId,
+        ),
+        contains('course-detail'),
+      );
+    });
+
     test('a promotion routes by its target, not its type', () {
       // Course-scoped broadcast → the course; unscoped broadcast → no target →
       // the notification list. Both shapes are legitimate for `promotion`.

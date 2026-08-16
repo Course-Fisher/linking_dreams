@@ -112,8 +112,19 @@ abstract final class AppRoutes {
 
   /// Read-only order/payment view — where `transaction`-targeted notifications
   /// land (`transaction_initiated`, `refund_approved`, `refund_rejected`).
+  ///
+  /// Accepts an optional `?courseId=` hint: when the order id is only a
+  /// *candidate* (see `NotificationDeepLink`), the screen verifies the fetched
+  /// order belongs to that course and recovers the right one if it doesn't.
   static const String transactionDetail = 'transaction-detail';
   static const String transactionDetailPath = '/transactions/:id';
+
+  /// The same screen, addressed by course instead of by order id — "the payment
+  /// for this course". Used by `transaction_completed` taps, whose payload
+  /// names the course and not the order. Two segments, so it can never collide
+  /// with [transactionDetailPath].
+  static const String transactionForCourse = 'transaction-for-course';
+  static const String transactionForCoursePath = '/transactions/course/:courseId';
 
   /// Push preference switches, reachable from Profile → Notifications and from
   /// the tune action on the notifications list.

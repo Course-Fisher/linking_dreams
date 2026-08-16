@@ -103,6 +103,14 @@ class _FakePaymentService implements PaymentService {
   }
 
   @override
+  Future<Result<List<PaymentTransactionModel>>> fetchMyTransactions({
+    String? status,
+  }) async {
+    // Unused by checkout — the transaction detail screen recovers with it.
+    return Result.success(pending);
+  }
+
+  @override
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id) async {
     // Unused by checkout — it exists for the transaction detail screen.
     return Result.success(PaymentTransactionModel(id: id, status: 'pending'));

@@ -1151,6 +1151,11 @@ class _ContentPreviewState extends State<_ContentPreview> {
   /// expanded simultaneously without overwriting each other's content.
   final Map<int, ModuleContentState> _moduleContentCache = {};
 
+  /// Modules whose content is in flight. Keeps a collapse/expand cycle (or a
+  /// rebuild from the parent cubit) from firing a second identical fetch, and
+  /// tells the day panel to show its skeleton.
+  final Set<int> _loadingModuleIds = {};
+
   /// Whether to show all modules or just the first 6.
   bool _showAllModules = false;
 
@@ -1163,15 +1168,65 @@ class _ContentPreviewState extends State<_ContentPreview> {
     return widget.modules.take(_initialModuleCount).toList();
   }
 
-  Future<void> _ensureModuleContentLoaded(int moduleId) async {
-    if (_moduleContentCache.containsKey(moduleId)) return;
+  /// Fetches [moduleId]'s content into [_moduleContentCache], unless it is
+  /// already there (or already on its way). Pass [force] to retry a module
+  /// whose load failed.
+  ///
+  /// Goes through `fetch` rather than `load` on purpose: several days can be
+  /// expanded at once, and the cubit's state only describes one module, so two
+  /// overlapping loads would cancel each other out.
+  Future<void> _ensureModuleContentLoaded(
+    int moduleId, {
+    bool force = false,
+  }) async {
+    if (_loadingModuleIds.contains(moduleId)) return;
+    final cached = _moduleContentCache[moduleId];
+    if (cached != null &&
+        (!force || cached.status == ModuleContentStatus.success)) {
+      return;
+    }
     final cubit = context.read<ModuleContentCubit>();
-    // Load content and wait for it to complete
-    await cubit.load(moduleId, courseId: widget.courseId);
-    // After loading, the cubit's state holds the content for this module.
-    // We need to capture it before the next load overwrites it.
-    if (mounted && cubit.state.moduleId == moduleId) {
-      _moduleContentCache[moduleId] = cubit.state;
+    setState(() {
+      _loadingModuleIds.add(moduleId);
+      _moduleContentCache.remove(moduleId);
+    });
+    final content = await cubit.fetch(moduleId, courseId: widget.courseId);
+    if (!mounted) return;
+    setState(() {
+      _loadingModuleIds.remove(moduleId);
+      _moduleContentCache[moduleId] = content;
+    });
+  }
+
+  /// Folds a just-saved submission into the cached content so the assignment
+  /// tile flips to "submitted" without a refetch.
+  void _cacheSubmission(int moduleId, AssignmentSubmissionModel submission) {
+    final cached = _moduleContentCache[moduleId];
+    if (cached == null) return;
+    setState(() {
+      _moduleContentCache[moduleId] = cached.copyWith(
+        submissionsByAssignmentId: {
+          ...cached.submissionsByAssignmentId,
+          submission.assignmentId: submission,
+        },
+      );
+    });
+  }
+
+  /// Expands/collapses the module at [index], kicking off its content load the
+  /// first time it opens. The fetch runs outside the `setState` so it can drive
+  /// its own rebuilds as it starts and finishes.
+  void _toggleModule(int index, CourseModuleModel module) {
+    final wasExpanded = _expandedIndices.contains(index);
+    setState(() {
+      if (wasExpanded) {
+        _expandedIndices.remove(index);
+      } else {
+        _expandedIndices.add(index);
+      }
+    });
+    if (!wasExpanded && !module.isOffer && !module.isLocked) {
+      _ensureModuleContentLoaded(module.id);
     }
   }
 
@@ -1221,19 +1276,17 @@ class _ContentPreviewState extends State<_ContentPreview> {
                     courseId: widget.courseId,
                     isLoggedIn: widget.isLoggedIn,
                     isExpanded: _expandedIndices.contains(i),
-                    onToggle: () => setState(() {
-                      if (_expandedIndices.contains(i)) {
-                        _expandedIndices.remove(i);
-                      } else {
-                        _expandedIndices.add(i);
-                        // Load content for this module when expanded (if not offer/locked)
-                        if (!displayedModules[i].isOffer &&
-                            !displayedModules[i].isLocked) {
-                          _ensureModuleContentLoaded(displayedModules[i].id);
-                        }
-                      }
-                    }),
+                    onToggle: () => _toggleModule(i, displayedModules[i]),
                     cachedContent: _moduleContentCache[displayedModules[i].id],
+                    isLoadingContent: _loadingModuleIds.contains(
+                      displayedModules[i].id,
+                    ),
+                    onRetryContent: () => _ensureModuleContentLoaded(
+                      displayedModules[i].id,
+                      force: true,
+                    ),
+                    onSubmissionSaved: (submission) =>
+                        _cacheSubmission(displayedModules[i].id, submission),
                   ),
                 ],
                 if (hasMore)
@@ -1263,6 +1316,9 @@ class _ModuleTile extends StatelessWidget {
     required this.isLoggedIn,
     required this.isExpanded,
     required this.onToggle,
+    required this.isLoadingContent,
+    required this.onRetryContent,
+    required this.onSubmissionSaved,
     this.cachedContent,
   });
 
@@ -1272,6 +1328,9 @@ class _ModuleTile extends StatelessWidget {
   final bool isExpanded;
   final VoidCallback onToggle;
   final ModuleContentState? cachedContent;
+  final bool isLoadingContent;
+  final VoidCallback onRetryContent;
+  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -1380,6 +1439,9 @@ class _ModuleTile extends StatelessWidget {
                           courseId: courseId,
                           isLoggedIn: isLoggedIn,
                           cachedContent: cachedContent,
+                          isLoadingContent: isLoadingContent,
+                          onRetryContent: onRetryContent,
+                          onSubmissionSaved: onSubmissionSaved,
                         ),
                 )
               : const SizedBox.shrink(key: ValueKey('collapsed')),
@@ -1397,6 +1459,9 @@ class _DayPanel extends StatelessWidget {
     required this.module,
     required this.courseId,
     required this.isLoggedIn,
+    required this.isLoadingContent,
+    required this.onRetryContent,
+    required this.onSubmissionSaved,
     this.cachedContent,
   });
 
@@ -1404,6 +1469,9 @@ class _DayPanel extends StatelessWidget {
   final int courseId;
   final bool isLoggedIn;
   final ModuleContentState? cachedContent;
+  final bool isLoadingContent;
+  final VoidCallback onRetryContent;
+  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -1439,6 +1507,9 @@ class _DayPanel extends StatelessWidget {
               module: module,
               courseId: courseId,
               cachedContent: cachedContent,
+              isLoadingContent: isLoadingContent,
+              onRetryContent: onRetryContent,
+              onSubmissionSaved: onSubmissionSaved,
             ),
         ],
       ),
@@ -1532,12 +1603,21 @@ class _DayActions extends StatelessWidget {
   const _DayActions({
     required this.module,
     required this.courseId,
+    required this.isLoadingContent,
+    required this.onRetryContent,
+    required this.onSubmissionSaved,
     this.cachedContent,
   });
 
   final CourseModuleModel module;
   final int courseId;
+
+  /// This day's notes/resources/assignments, once [_ContentPreviewState] has
+  /// them. Null while the fetch is still out (or was never made).
   final ModuleContentState? cachedContent;
+  final bool isLoadingContent;
+  final VoidCallback onRetryContent;
+  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
 
   /// "8:00 – 9:00 PM" from the module's start/end, or just the start.
   String? get _classTime {
@@ -1561,7 +1641,12 @@ class _DayActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final content = cachedContent;
     final loading =
-        content == null || content.status == ModuleContentStatus.loading;
+        isLoadingContent || content?.status == ModuleContentStatus.loading;
+    // No content and nothing in flight means the fetch failed (or never ran) —
+    // offer the retry rather than sitting on a skeleton forever.
+    final failed =
+        !loading &&
+        (content == null || content.status == ModuleContentStatus.failure);
     final notes = content?.notes ?? const <ModuleNoteModel>[];
     final resources = content?.resources ?? const <ModuleResourceModel>[];
     final assignments = content?.assignments ?? const <ModuleAssignmentModel>[];
@@ -1606,6 +1691,8 @@ class _DayActions extends StatelessWidget {
           ),
         if (loading)
           const _DayContentSkeleton()
+        else if (failed)
+          _DayContentError(onRetry: onRetryContent)
         else ...[
           if (resources.isNotEmpty)
             _DaySection(
@@ -1671,7 +1758,13 @@ class _DayActions extends StatelessWidget {
       context,
       assignment: assignment,
       initialNotes: content?.submissionFor(assignment.id)?.notes ?? '',
-      onSubmit: (notes) => cubit.submitAssignment(assignment.id, notes),
+      onSubmit: (notes) async {
+        final submission = await cubit.submitAssignment(assignment.id, notes);
+        // The cubit's own state isn't what this panel renders — fold the
+        // submission into the cached content so the tile flips to "submitted".
+        if (submission != null) onSubmissionSaved(submission);
+        return submission != null;
+      },
     );
   }
 }
@@ -1909,6 +2002,42 @@ class _DayContentSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Shown in a day panel when its notes/resources/assignments couldn't be
+/// fetched. Deliberately quiet — the class link above it still works.
+class _DayContentError extends StatelessWidget {
+  const _DayContentError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_off_rounded,
+            size: 18,
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppConstants.spacingSm),
+          Expanded(
+            child: Text(
+              "Couldn't load this class's materials.",
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── Shared building blocks ─────────────────────────────────────────────────
 
 /// Thin wrapper over the shared [SectionHeader] so every in-page subsection

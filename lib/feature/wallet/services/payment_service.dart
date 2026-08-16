@@ -44,6 +44,17 @@ abstract interface class PaymentService {
   /// checkout resumes on it via [initiatePayment].
   Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
 
+  /// `GET /transactions/my` — the caller's orders, newest first, optionally
+  /// narrowed to one [status].
+  ///
+  /// The second recovery lookup: a `transaction_completed` notification names
+  /// the *course*, not the order, so the transaction screen finds the order
+  /// here. Filtering by course is done client-side — `/transactions/my` is only
+  /// specified to take `status`.
+  Future<Result<List<PaymentTransactionModel>>> fetchMyTransactions({
+    String? status,
+  });
+
   /// `GET /transactions/:id` — one order, by id. 404s if it isn't the caller's.
   ///
   /// This is what a `transaction`-targeted notification opens
