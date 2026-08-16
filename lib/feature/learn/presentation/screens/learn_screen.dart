@@ -538,38 +538,72 @@ class _DayChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final (IconData? icon, Color glyph) = module.isOffer
-        ? (Icons.local_offer_rounded, colors.primary)
-        : module.isLocked
-        ? (Icons.lock_rounded, colors.onSurfaceVariant)
-        : module.isLive
-        ? (Icons.sensors_rounded, colors.error)
-        : module.isCompleted
-        ? (Icons.check_circle_rounded, AppColors.successColor(context))
-        : (null, colors.onSurfaceVariant);
-
     final isOffer = module.isOffer;
+
+    final (
+      Color chipBgColor,
+      Color textColor,
+      IconData? icon,
+      Color glyphColor,
+    ) = isOffer
+        ? (
+            selected ? colors.primary : colors.surfaceContainerLow,
+            selected ? colors.onPrimary : colors.onSurface,
+            Icons.local_offer_rounded,
+            selected ? colors.onPrimary : colors.primary,
+          )
+        : module.isCompleted
+        ? (
+            // Completed class -> Green background fill
+            context.isDarkTheme
+                ? const Color(0xFF059669)
+                : const Color(0xFF10B981),
+            Colors.white,
+            Icons.check_circle_rounded,
+            Colors.white,
+          )
+        : module.isLive
+        ? (
+            // Ongoing class -> Primary color background fill
+            colors.primary,
+            colors.onPrimary,
+            Icons.sensors_rounded,
+            colors.onPrimary,
+          )
+        : (
+            // Future classes -> Grey background fill
+            context.isDarkTheme
+                ? const Color(0xFF334155)
+                : const Color(0xFFE2E8F0),
+            colors.onSurfaceVariant,
+            module.isLocked ? Icons.lock_rounded : null,
+            colors.onSurfaceVariant,
+          );
+
     return Container(
       height: _chipHeight,
       // Squaring the circle: without a floor a plain "D1" would be narrower
       // than it is tall, so a day chip is at least as wide as the strip is high.
       constraints: isOffer ? null : const BoxConstraints(minWidth: _chipHeight),
-      // Unselected chips keep a hairline outline so the strip still reads as a
-      // row of chips before anything is picked.
       decoration: BoxDecoration(
-        color: selected ? colors.primary : colors.surfaceContainerLow,
+        color: chipBgColor,
         borderRadius: BorderRadius.circular(
           isOffer ? AppConstants.radius : _chipHeight / 2,
         ),
         border: selected
-            ? null
-            : Border.all(color: colors.outlineVariant.withValues(alpha: 0.8)),
+            ? Border.all(
+                color: (chipBgColor == colors.primary && !isOffer)
+                    ? colors.onSurface
+                    : colors.primary,
+                width: 2.5,
+              )
+            : Border.all(color: Colors.transparent),
         boxShadow: selected
             ? [
                 BoxShadow(
-                  color: colors.primary.withValues(alpha: 0.28),
+                  color: chipBgColor.withValues(alpha: 0.4),
                   blurRadius: 8,
-                  spreadRadius: -2,
+                  spreadRadius: 0,
                   offset: const Offset(0, 3),
                 ),
               ]
@@ -581,10 +615,16 @@ class _DayChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: selected ? colors.onPrimary : glyph),
+            Icon(icon, size: 13, color: glyphColor),
             const SizedBox(width: AppConstants.spacingXs + 1),
           ],
-          Text(label),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
         ],
       ),
     );
