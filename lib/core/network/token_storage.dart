@@ -41,32 +41,58 @@ class SecureTokenStorage implements TokenStorage {
 
   static const String _tokenKey = 'session_token';
 
-  /// Upper bound on the platform read. The router's redirect awaits this on
-  /// every navigation *including the first one off the splash screen*, so a
-  /// wedged Keystore channel here would hang the launch outright. A missed
-  /// deadline reads as "no token" (the user signs in again) — recoverable, in a
-  /// way that never leaving splash is not.
+  /// Upper bound on one platform read attempt. A wedged Keystore channel here
+  /// would otherwise hang the launch outright; a missed deadline (after the
+  /// retry below) reads as "no token" — recoverable, in a way that never
+  /// leaving splash is not.
   static const Duration _readTimeout = Duration(seconds: 3);
+
+  /// Breather before the second attempt — long enough for a transient platform
+  /// hiccup to pass, short enough to be invisible under the splash screen.
+  static const Duration _retryDelay = Duration(milliseconds: 150);
 
   final FlutterSecureStorage _storage;
   String? _cached;
   bool _loaded = false;
+  Future<String?>? _inFlight;
 
+  /// Single-flight: at cold start `AuthCubit.bootstrap()` and the session
+  /// refresh both ask for the token in the same instant. Without this each
+  /// spawned its own platform read, and plugin channels under concurrent
+  /// first-reads are exactly where flutter_secure_storage flakes — one caller
+  /// getting a transient null while another got the token is how a signed-in
+  /// user briefly looked signed out at launch.
   @override
-  Future<String?> read() async {
-    if (_loaded) return _cached;
-    try {
-      _cached = await _storage.read(key: _tokenKey).timeout(_readTimeout);
-      if (_cached != null && _cached!.isEmpty) _cached = null;
-      _loaded = true;
-    } catch (e) {
-      AppLogger.e(
-        'Token read FAILED (storage error/timeout): $e',
-        name: 'AUTH',
-      );
-      return null;
+  Future<String?> read() {
+    if (_loaded) return Future.value(_cached);
+    return _inFlight ??= _readWithRetry().whenComplete(() => _inFlight = null);
+  }
+
+  Future<String?> _readWithRetry() async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        final fromDisk = await _storage
+            .read(key: _tokenKey)
+            .timeout(_readTimeout);
+        // A write()/clear() that landed while this read was in flight has
+        // fresher truth than the disk snapshot we just took — don't clobber it.
+        if (_loaded) return _cached;
+        _cached = (fromDisk != null && fromDisk.isEmpty) ? null : fromDisk;
+        _loaded = true;
+        return _cached;
+      } catch (e) {
+        if (_loaded) return _cached; // a concurrent write already answered
+        AppLogger.e(
+          'Token read FAILED (attempt $attempt, storage error/timeout): $e',
+          name: 'AUTH',
+        );
+        // One retry: a transient null here signs the user out, so it's worth
+        // a second look — but only one, so a genuinely broken store still
+        // resolves instead of holding the splash hostage.
+        if (attempt >= 2) return null;
+        await Future<void>.delayed(_retryDelay);
+      }
     }
-    return _cached;
   }
 
   @override

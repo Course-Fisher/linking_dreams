@@ -108,6 +108,107 @@ class ProfileHeader extends StatelessWidget {
   }
 }
 
+/// The header's own skeleton, used only when there's genuinely nothing to show
+/// — a fresh install whose session cache is empty.
+///
+/// It reuses the real header's gradient, padding and element sizes so the swap
+/// to content is a cross-fade in place rather than a grey block popping into a
+/// pink card. A plain [ShimmerBox] can't do that: its surface tones are built
+/// for a light background and would fight the gradient.
+class ProfileHeaderSkeleton extends StatefulWidget {
+  const ProfileHeaderSkeleton({super.key});
+
+  @override
+  State<ProfileHeaderSkeleton> createState() => _ProfileHeaderSkeletonState();
+}
+
+class _ProfileHeaderSkeletonState extends State<ProfileHeaderSkeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingLg),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppConstants.radius + 12),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.primary,
+            Color.alphaBlend(
+              Colors.black.withValues(alpha: 0.2),
+              colors.primary,
+            ),
+          ],
+        ),
+      ),
+      child: FadeTransition(
+        // A slow breath rather than a sweep — the gradient underneath already
+        // carries the eye, so a second moving highlight would read as noise.
+        opacity: Tween<double>(begin: 0.45, end: 0.8).animate(_controller),
+        child: const Column(
+          children: [
+            Row(
+              children: [
+                _Bar(width: 64, height: 64, circle: true),
+                SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Bar(width: 140, height: 16),
+                      SizedBox(height: AppConstants.spacingSm),
+                      _Bar(width: 180, height: 12),
+                      SizedBox(height: AppConstants.spacingSm),
+                      _Bar(width: 84, height: 20),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: AppConstants.spacingMd),
+            _Bar(height: 40),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A translucent placeholder block sized to one of the header's real elements.
+class _Bar extends StatelessWidget {
+  const _Bar({this.width, required this.height, this.circle = false});
+
+  final double? width;
+  final double height;
+  final bool circle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width ?? double.infinity,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.3),
+        shape: circle ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: circle ? null : BorderRadius.circular(height / 2),
+      ),
+    );
+  }
+}
+
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.student});
 

@@ -241,10 +241,12 @@ class _ProfileView extends StatelessWidget {
             builder: (context, state) {
               return AnimatedContentSwitcher(
                 child: switch (state.status) {
+                  // Only reached on a fresh install — normally the cubit seeds
+                  // the header from the cached session user and goes straight
+                  // to `success`, so there's nothing to wait behind.
                   ProfileStatus.initial ||
-                  ProfileStatus.loading => const ShimmerBox(
+                  ProfileStatus.loading => const ProfileHeaderSkeleton(
                     key: ValueKey('profile-loading'),
-                    height: 232,
                   ),
                   ProfileStatus.failure => _HeaderError(
                     key: const ValueKey('profile-failure'),
