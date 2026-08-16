@@ -78,7 +78,7 @@ class PaymentServiceImpl implements PaymentService {
     String? status,
   }) {
     return _apiClient.get<List<PaymentTransactionModel>>(
-      ApiEndpoints.myTransactions,
+      ApiEndpoints.transactions,
       queryParameters: {'status': ?status},
       // Paginated `{ data: [...] }` envelope (or a bare array) — see parseJsonList.
       parser: (json) => parseJsonList(json, PaymentTransactionModel.fromJson),
@@ -89,34 +89,21 @@ class PaymentServiceImpl implements PaymentService {
   Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
     int courseId,
   ) async {
-    // 1. Try GET /transactions/course-$courseId
-    final res1 = await _apiClient.get<PaymentTransactionModel>(
-      ApiEndpoints.transactionForCourse(courseId),
-      parser: (json) {
-        final map = json as Map<String, dynamic>;
-        final row = map['data'] is Map<String, dynamic>
-            ? map['data'] as Map<String, dynamic>
-            : map;
-        return PaymentTransactionModel.fromJson(row);
+    final listResult = await fetchMyTransactions();
+    return listResult.when(
+      success: (transactions) {
+        final matches =
+            transactions.where((t) => t.courseId == courseId).toList()
+              ..sort((a, b) => b.id.compareTo(a.id));
+        if (matches.isNotEmpty) {
+          return Result.success(matches.first);
+        }
+        return const Result.failure(
+          Failure.notFound('No transaction found for this course.'),
+        );
       },
+      failure: (failure) => Result.failure(failure),
     );
-    if (res1.isSuccess) return res1;
-
-    // 2. Fallback to GET /transactions/course/$courseId
-    final res2 = await _apiClient.get<PaymentTransactionModel>(
-      '/transactions/course/$courseId',
-      parser: (json) {
-        final map = json as Map<String, dynamic>;
-        final row = map['data'] is Map<String, dynamic>
-            ? map['data'] as Map<String, dynamic>
-            : map;
-        return PaymentTransactionModel.fromJson(row);
-      },
-    );
-    if (res2.isSuccess) return res2;
-
-    // 3. Fallback to GET /transactions/$courseId
-    return fetchTransaction(courseId);
   }
 
   @override

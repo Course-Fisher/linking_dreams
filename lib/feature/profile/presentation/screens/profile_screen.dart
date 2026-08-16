@@ -320,6 +320,12 @@ class _ProfileView extends StatelessWidget {
                 onTap: () => context.goNamed(AppRoutes.wishlist),
               ),
               ProfileMenuTile(
+                icon: Icons.receipt_long_outlined,
+                title: 'My Transactions',
+                subtitle: 'Orders and payment status',
+                onTap: () => context.pushNamed(AppRoutes.transactionsList),
+              ),
+              ProfileMenuTile(
                 icon: Icons.workspace_premium_outlined,
                 title: 'Certificates',
                 onTap: () => _comingSoon(context, 'Certificates'),

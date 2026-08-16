@@ -262,6 +262,11 @@ abstract final class AppRouter {
         name: AppRoutes.notificationSettings,
         builder: (context, state) => const NotificationSettingsScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.transactionsListPath,
+        name: AppRoutes.transactionsList,
+        builder: (context, state) => const TransactionsListScreen(),
+      ),
       // Order id in the path; `?courseId=` is the optional cross-check for a
       // candidate id (a `transaction_completed` tap).
       GoRoute(

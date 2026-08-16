@@ -131,12 +131,19 @@ class _TransactionBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final hasCourseTitle = transaction.courseTitle?.trim().isNotEmpty ?? false;
     return ListView(
-      padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingMd),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingMd,
+        vertical: AppConstants.spacingMd,
+      ),
       children: [
         _StatusHeader(transaction: transaction),
         const SizedBox(height: AppConstants.spacingLg),
+        if (hasCourseTitle) ...[
+          _CourseCard(transaction: transaction),
+          const SizedBox(height: AppConstants.spacingMd),
+        ],
         CustomCard(
           child: Padding(
             padding: const EdgeInsets.all(AppConstants.spacingMd),
@@ -147,6 +154,11 @@ class _TransactionBody extends StatelessWidget {
                   _DetailRow(
                     label: 'Placed',
                     value: transaction.createdAt!.toLocal().mmmddyyyyhhmma,
+                  ),
+                if (transaction.reviewedAt != null)
+                  _DetailRow(
+                    label: 'Reviewed',
+                    value: transaction.reviewedAt!.toLocal().mmmddyyyyhhmma,
                   ),
                 if (transaction.originalAmount != null)
                   _DetailRow(
@@ -168,9 +180,10 @@ class _TransactionBody extends StatelessWidget {
             ),
           ),
         ),
-        // The admin's reason rides on rejected manual (QR) payments — it's the
-        // one piece of text that explains a `failed` row, so give it a card.
-        if (transaction.adminRemarks?.isNotEmpty ?? false) ...[
+        // Manual (QR) checkout only — the student's uploaded proof and, once
+        // staff attach one, the official invoice. Both are signed,
+        // time-limited image URLs, previewable and downloadable in place.
+        if (_hasProof || _hasInvoice) ...[
           const SizedBox(height: AppConstants.spacingMd),
           CustomCard(
             child: Padding(
@@ -178,17 +191,51 @@ class _TransactionBody extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Remarks',
-                    style: context.textTheme.labelLarge?.copyWith(
-                      color: colors.onSurfaceVariant,
+                  if (_hasProof) ...[
+                    _AttachmentLabel('Your Payment Bill / Proof'),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    BillImagePreview(
+                      title: 'Payment Proof',
+                      url:
+                          transaction.paymentProofUrl ?? transaction.billImage!,
                     ),
-                  ),
-                  const SizedBox(height: AppConstants.spacingXs),
-                  Text(
-                    transaction.adminRemarks!,
-                    style: context.textTheme.bodyMedium,
-                  ),
+                  ],
+                  if (_hasProof && _hasInvoice)
+                    const SizedBox(height: AppConstants.spacingMd),
+                  if (_hasInvoice) ...[
+                    _AttachmentLabel('Official Invoice'),
+                    const SizedBox(height: AppConstants.spacingSm),
+                    BillImagePreview(
+                      title: 'Invoice',
+                      url: transaction.invoiceImage!,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+        // `remarks` (a general note) and `adminRemarks` (specifically why a
+        // manual payment was rejected) are separate API fields — each gets its
+        // own labeled block so neither reads as the other's explanation.
+        if (_hasRemarks) ...[
+          const SizedBox(height: AppConstants.spacingMd),
+          CustomCard(
+            child: Padding(
+              padding: const EdgeInsets.all(AppConstants.spacingMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (transaction.remarks?.isNotEmpty ?? false)
+                    _RemarkBlock(label: 'Remarks', text: transaction.remarks!),
+                  if ((transaction.remarks?.isNotEmpty ?? false) &&
+                      (transaction.adminRemarks?.isNotEmpty ?? false))
+                    const SizedBox(height: AppConstants.spacingMd),
+                  if (transaction.adminRemarks?.isNotEmpty ?? false)
+                    _RemarkBlock(
+                      label: 'Admin remarks',
+                      text: transaction.adminRemarks!,
+                    ),
                 ],
               ),
             ),
@@ -203,13 +250,121 @@ class _TransactionBody extends StatelessWidget {
     return discount != null && discount > 0;
   }
 
+  bool get _hasProof =>
+      transaction.paymentProofUrl != null || transaction.billImage != null;
+
+  bool get _hasInvoice => transaction.invoiceImage != null;
+
+  bool get _hasRemarks =>
+      (transaction.remarks?.isNotEmpty ?? false) ||
+      (transaction.adminRemarks?.isNotEmpty ?? false);
+
   /// Amounts arrive as decimal strings (`"1125.00"`); render whole rupees the
-  /// way the rest of the app does.
+  /// way the rest of the app does, or "Free" for a zero-amount order.
   static String _rs(String? amount) {
     final value = double.tryParse(amount ?? '');
-    return value == null
-        ? 'Rs. ${amount ?? '—'}'
-        : 'Rs. ${value.toStringAsFixed(0)}';
+    if (value == null) return 'Rs. ${amount ?? '—'}';
+    if (value == 0) return 'Free';
+    return 'Rs. ${value.toStringAsFixed(0)}';
+  }
+}
+
+/// The course this order is for, named straight from the order row
+/// (`course.title`) — tappable through to the course page when its id is also
+/// known.
+class _CourseCard extends StatelessWidget {
+  const _CourseCard({required this.transaction});
+
+  final PaymentTransactionModel transaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final courseId = transaction.courseId;
+    return CustomCard(
+      onTap: courseId == null
+          ? null
+          : () => context.pushNamed(
+              AppRoutes.courseDetail,
+              pathParameters: {'id': '$courseId'},
+            ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppConstants.spacingMd),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppConstants.radius),
+              ),
+              child: Icon(
+                Icons.menu_book_rounded,
+                color: colors.primary,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: AppConstants.spacingMd),
+            Expanded(
+              child: Text(
+                transaction.courseTitle!.trim(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (courseId != null) ...[
+              const SizedBox(width: AppConstants.spacingSm),
+              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AttachmentLabel extends StatelessWidget {
+  const _AttachmentLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: context.textTheme.labelMedium?.copyWith(
+        color: context.colors.onSurfaceVariant,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+class _RemarkBlock extends StatelessWidget {
+  const _RemarkBlock({required this.label, required this.text});
+
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: context.textTheme.labelLarge?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppConstants.spacingXs),
+        Text(text, style: context.textTheme.bodyMedium),
+      ],
+    );
   }
 }
 

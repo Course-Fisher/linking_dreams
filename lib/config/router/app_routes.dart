@@ -110,6 +110,12 @@ abstract final class AppRoutes {
   static const String notifications = 'notifications';
   static const String notificationsPath = '/notifications';
 
+  /// "My Transactions" — every order the student has placed (`GET
+  /// /transactions`), newest first. Zero extra segments, so it can never
+  /// collide with [transactionDetailPath] or [transactionForCoursePath].
+  static const String transactionsList = 'transactions-list';
+  static const String transactionsListPath = '/transactions';
+
   /// Read-only order/payment view — where `transaction`-targeted notifications
   /// land (`transaction_initiated`, `refund_approved`, `refund_rejected`).
   ///

@@ -2,6 +2,7 @@ export 'adaptive_image.dart';
 export 'animated_content_switcher.dart';
 export 'app_error_view.dart';
 export 'base_scaffold_wrapper.dart';
+export 'bill_image_preview.dart';
 export 'custom_bottom_sheet.dart';
 export 'custom_button.dart';
 export 'customer_care_fab.dart';

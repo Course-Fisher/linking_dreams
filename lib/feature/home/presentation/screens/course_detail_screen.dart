@@ -429,14 +429,22 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
     );
   }
 
-  Future<void> _openTransactionWebUrl(int courseId, int? txId) async {
-    final target = txId ?? 'course-$courseId';
-    final url =
-        'https://linking-dreams-backend.onrender.com/transactions/$target';
-    final uri = Uri.parse(url);
+  /// Downloads/opens the transaction's actual file — the staff-attached
+  /// invoice if there is one, otherwise the student's own payment proof
+  /// (`paymentProofUrl`/`billImage`, same signed image `_PaymentDetailsCard`
+  /// shows above). Both are signed, time-limited URLs off the already-fetched
+  /// [tx], so no extra network call is needed here.
+  Future<void> _downloadTransactionFile(PaymentTransactionModel tx) async {
+    final url = tx.invoiceImage ?? tx.paymentProofUrl ?? tx.billImage;
+    if (url == null) {
+      context.showSnackBar('No downloadable file available yet.');
+      return;
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
-      context.showSnackBar('Could not open transaction URL');
+      context.showSnackBar('Could not download transaction file');
     }
   }
 
@@ -520,8 +528,7 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
                 child: CustomButton(
                   text: 'Download Transaction',
                   icon: const Icon(Icons.file_download_outlined, size: 18),
-                  onPressed: () =>
-                      _openTransactionWebUrl(widget.courseId, tx.id),
+                  onPressed: () => _downloadTransactionFile(tx),
                 ),
               ),
               const SizedBox(width: AppConstants.spacingSm),
@@ -531,9 +538,15 @@ class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
                   icon: const Icon(Icons.receipt_outlined, size: 18),
                   onPressed: () {
                     Navigator.of(context).pop();
+                    // The order id is already known from this sheet's own
+                    // fetch, so go straight to `GET /transactions/:id`
+                    // instead of the course-only route (which has no id to
+                    // work with and falls back to re-fetching the whole
+                    // `GET /transactions` list to find it).
                     context.pushNamed(
-                      AppRoutes.transactionForCourse,
-                      pathParameters: {'courseId': '${widget.courseId}'},
+                      AppRoutes.transactionDetail,
+                      pathParameters: {'id': '${tx.id}'},
+                      queryParameters: {'courseId': '${widget.courseId}'},
                     );
                   },
                 ),
@@ -666,7 +679,7 @@ class _PaymentDetailsCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppConstants.spacingSm),
-                    _BillImage(
+                    BillImagePreview(
                       title: 'Payment Proof',
                       url:
                           transaction.paymentProofUrl ?? transaction.billImage!,
@@ -682,7 +695,7 @@ class _PaymentDetailsCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppConstants.spacingSm),
-                    _BillImage(
+                    BillImagePreview(
                       title: 'Invoice',
                       url: transaction.invoiceImage!,
                     ),
@@ -693,150 +706,6 @@ class _PaymentDetailsCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A tappable rounded image that shows a network image at full-width with
-/// a shimmer placeholder while loading. Tapping opens the image in a
-/// full-screen dialog (InteractiveViewer so the student can zoom in to read
-/// the amount / reference number on their proof).
-class _BillImage extends StatelessWidget {
-  const _BillImage({required this.url, required this.title});
-
-  final String url;
-  final String title;
-
-  void _openFullScreen(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => Dialog.fullscreen(
-        child: Stack(
-          children: [
-            InteractiveViewer(
-              child: Center(
-                child: Image.network(
-                  url,
-                  fit: BoxFit.contain,
-                  loadingBuilder: (_, child, progress) => progress == null
-                      ? child
-                      : const Center(child: CircularProgressIndicator()),
-                  errorBuilder: (_, __, ___) =>
-                      const Center(child: Icon(Icons.broken_image_outlined)),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: SafeArea(
-                child: IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
-                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _downloadOrOpen(BuildContext context) async {
-    final uri = Uri.tryParse(url);
-    if (uri != null) {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && context.mounted) {
-        context.showSnackBar('Could not launch URL to download bill image');
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Column(
-      children: [
-        GestureDetector(
-          onTap: () => _openFullScreen(context),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppConstants.radius),
-            child: Image.network(
-              url,
-              width: double.infinity,
-              height: 180,
-              fit: BoxFit.cover,
-              loadingBuilder: (_, child, progress) => progress == null
-                  ? child
-                  : SizedBox(
-                      height: 180,
-                      child: ShimmerBox(
-                        borderRadius: BorderRadius.circular(
-                          AppConstants.radius,
-                        ),
-                      ),
-                    ),
-              errorBuilder: (_, __, ___) => Container(
-                height: 180,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(AppConstants.radius),
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.broken_image_outlined,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Could not load image',
-                        style: context.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppConstants.spacingSm),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _openFullScreen(context),
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('View'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingSm),
-            Expanded(
-              child: FilledButton.tonalIcon(
-                onPressed: () => _downloadOrOpen(context),
-                icon: const Icon(Icons.download_rounded, size: 16),
-                label: const Text('Download'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

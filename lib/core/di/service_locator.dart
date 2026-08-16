@@ -227,6 +227,10 @@ Future<void> setupLocator() async {
     // the notification that opened it is about, so it must always be fresh.
     ..registerFactory<TransactionDetailCubit>(
       () => TransactionDetailCubit(locator<PaymentService>()),
+    )
+    // Factory: one fresh `GET /transactions` fetch per opened screen.
+    ..registerFactory<TransactionsListCubit>(
+      () => TransactionsListCubit(locator<PaymentService>()),
     );
 
   // Wishlist — the cubit is a singleton so its state is shared app-wide
