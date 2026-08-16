@@ -1145,28 +1145,8 @@ class _HeroCard extends StatelessWidget {
   final CourseModuleModel module;
   final String? dayLabel;
 
-  /// "Mon, Aug 19 · 8:00 – 9:00 PM", degrading to whichever half we have —
-  /// "Today" replaces the date for a class running today, and a class that only
-  /// reported when it finished reads "Ended …".
-  String? get _schedule {
-    final start = module.startsAt?.toLocal();
-    final end = module.endsAt?.toLocal();
-    final time = DateFormat.jm();
-    if (start == null) {
-      if (end == null) return null;
-      return 'Ended ${_day(end)} · ${time.format(end)}';
-    }
-    final clock = end == null
-        ? time.format(start)
-        : '${time.format(start)} – ${time.format(end)}';
-    return '${_day(start)} · $clock';
-  }
-
-  String _day(DateTime at) =>
-      at.isToday ? 'Today' : DateFormat.MMMEd().format(at);
-
   Future<void> _join(BuildContext context) async {
-    final opened = await openExternalUrl(module.joinClassUrl);
+    final opened = await openExternalUrl(module.liveClassUrl);
     if (!opened && context.mounted) {
       context.showSnackBar("Couldn't open the live class", isError: true);
     }
@@ -1176,7 +1156,6 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final description = module.description?.trim();
-    final schedule = _schedule;
     return Container(
       padding: const EdgeInsets.all(AppConstants.spacingMd),
       decoration: BoxDecoration(
@@ -1213,33 +1192,9 @@ class _HeroCard extends StatelessWidget {
               height: 1.25,
             ),
           ),
-          if (schedule != null) ...[
-            const SizedBox(height: AppConstants.spacingSm),
-            Row(
-              children: [
-                Icon(
-                  Icons.schedule_rounded,
-                  size: 14,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppConstants.spacingXs + 2),
-                Expanded(
-                  child: Text(
-                    schedule,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          // Only earns its slot on the day itself — it hides otherwise, and it
-          // owns its own ticker so the second hand stops at this row.
-          ClassCountdown(startsAt: module.startsAt, endsAt: module.endsAt),
+          // When the class runs is the thing a student came here to check, so
+          // it gets a panel of its own rather than a caption under the title.
+          _ClassTimeStrip(module: module),
           if (description != null && description.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingSm),
             Text(
@@ -1254,6 +1209,98 @@ class _HeroCard extends StatelessWidget {
           ],
           _HeroActions(module: module, onJoin: () => _join(context)),
         ],
+      ),
+    );
+  }
+}
+
+/// When the class runs, given its own panel in the hero card: the clock ("7:00
+/// – 8:00 PM") loud, the day underneath it, and today's countdown docked on the
+/// right. Renders nothing at all when the module carries no times.
+class _ClassTimeStrip extends StatelessWidget {
+  const _ClassTimeStrip({required this.module});
+
+  final CourseModuleModel module;
+
+  String _day(DateTime at) =>
+      at.isToday ? 'Today' : DateFormat.MMMEd().format(at);
+
+  @override
+  Widget build(BuildContext context) {
+    final start = module.startsAt?.toLocal();
+    final end = module.endsAt?.toLocal();
+    if (start == null && end == null) return const SizedBox.shrink();
+
+    final colors = context.colors;
+    final time = DateFormat.jm();
+    // A class that only reported when it finished still gets a panel — it just
+    // reads as an end rather than a window.
+    final clock = start == null
+        ? time.format(end!)
+        : end == null
+        ? time.format(start)
+        : '${time.format(start)} – ${time.format(end)}';
+    final anchor = start ?? end!;
+    final day = start == null ? 'Ended · ${_day(anchor)}' : _day(anchor);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingSm + 2),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingSm + 2,
+          vertical: AppConstants.spacingSm,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.22)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppConstants.spacingXs + 1),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.schedule_rounded,
+                size: 16,
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(width: AppConstants.spacingSm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clock,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
+                  ),
+                  Text(
+                    day,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Collapses to nothing on any day but the class's own, and owns its
+            // ticker so the second hand stops inside this panel.
+            ClassCountdown(startsAt: module.startsAt, endsAt: module.endsAt),
+          ],
+        ),
       ),
     );
   }

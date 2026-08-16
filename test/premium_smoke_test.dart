@@ -886,6 +886,12 @@ class _HangingOnboardingStore implements OnboardingStore {
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // Tests run in debug, where the dev stand-ins are on by default. Turn them
+    // off so assertions describe the real API shapes — a class without a link
+    // must still read "not available yet" here, and a fabricated schedule would
+    // leave the countdown's ticker running past the end of a test.
+    DevMocks.fakeJoinClassUrl = false;
+    DevMocks.fakeClassSchedule = false;
     // setupLocator() fires AuthCubit.bootstrap(), which reads the token from
     // flutter_secure_storage — stub its channel so the read returns null (no
     // session) instead of throwing MissingPluginException in the harness.
@@ -1761,6 +1767,11 @@ void main() {
 
     // Tabs follow the /modules order — the promo card is tab 1 ("Offer"), the
     // two classes are D1 and D2. The screen still opens on a class, not the ad.
+    // The class time gets a panel of its own in the hero — module 16 carries a
+    // startTime, so the clock face is showing. (The formatted time itself is
+    // local-timezone dependent, hence the icon.)
+    expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+
     expect(find.text('Offer'), findsOneWidget);
     // D1 twice: the tab plus the hero badge echoing the selected class.
     expect(find.text('D1'), findsNWidgets(2));

@@ -1,3 +1,5 @@
+import '../../../core/constants/dev_mocks.dart';
+
 /// The image/layout for a promo "offer" module (`type: "offer"`), e.g. "get
 /// your first 2 live classes free".
 class ModuleOfferData {
@@ -163,8 +165,19 @@ class CourseModuleModel {
 
   /// The class's start/end as the student should see it: the real times once
   /// they exist, the planned ones until then.
-  DateTime? get startsAt => liveStartedAt ?? startTime;
-  DateTime? get endsAt => liveEndedAt ?? endTime;
+  ///
+  /// While [DevMocks.fakeClassSchedule] is on (debug builds only) a module the
+  /// API sent no times for borrows a demo window, so the hero's time panel and
+  /// countdown can be worked on ahead of the backend.
+  DateTime? get startsAt =>
+      liveStartedAt ??
+      startTime ??
+      (DevMocks.fakeClassSchedule ? DevMocks.classStart : null);
+
+  DateTime? get endsAt =>
+      liveEndedAt ??
+      endTime ??
+      (DevMocks.fakeClassSchedule ? DevMocks.classEnd : null);
 
   final bool isPublished;
   final ModuleStatus status;
@@ -184,8 +197,19 @@ class CourseModuleModel {
   bool get hasRecording =>
       recordedClassUrl != null && recordedClassUrl!.trim().isNotEmpty;
 
-  bool get hasLiveClass =>
-      joinClassUrl != null && joinClassUrl!.trim().isNotEmpty;
+  /// The live link to open, or null when there's nothing to open.
+  ///
+  /// While [DevMocks.fakeJoinClassUrl] is on (debug builds only) a class with
+  /// no published link borrows the placeholder one, so the join flow can be
+  /// exercised before the backend starts sending them. Open the class through
+  /// this, never [joinClassUrl] — otherwise the button shows but opens nothing.
+  String? get liveClassUrl {
+    final url = joinClassUrl?.trim();
+    if (url != null && url.isNotEmpty) return url;
+    return DevMocks.fakeJoinClassUrl ? DevMocks.joinClassUrl : null;
+  }
+
+  bool get hasLiveClass => liveClassUrl != null;
 
   bool get isScheduled => status == ModuleStatus.scheduled;
   bool get isLive => status == ModuleStatus.live;

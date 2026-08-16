@@ -118,38 +118,35 @@ class _ClassCountdownState extends State<ClassCountdown> {
     if (view == null) return const SizedBox.shrink();
     final colors = context.colors;
     final tint = view.live ? colors.error : colors.primary;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.spacingSm + 2,
-            vertical: AppConstants.spacingXs - 1,
+    // Sized to its content and nothing more, so a caller can drop it into a row
+    // and get an empty slot back on the days it has nothing to say.
+    return Container(
+      margin: const EdgeInsets.only(left: AppConstants.spacingSm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingSm,
+        vertical: AppConstants.spacingXs - 1,
+      ),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            view.live ? Icons.sensors_rounded : Icons.timer_outlined,
+            size: 13,
+            color: tint,
           ),
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(AppConstants.radius * 2),
+          const SizedBox(width: AppConstants.spacingXs + 1),
+          Text(
+            view.label,
+            style: context.textTheme.labelSmall?.copyWith(
+              color: tint,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                view.live ? Icons.sensors_rounded : Icons.timer_outlined,
-                size: 13,
-                color: tint,
-              ),
-              const SizedBox(width: AppConstants.spacingXs + 1),
-              Text(
-                view.label,
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: tint,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

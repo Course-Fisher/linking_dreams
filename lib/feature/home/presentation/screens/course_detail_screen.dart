@@ -1631,7 +1631,7 @@ class _DayActions extends StatelessWidget {
   }
 
   Future<void> _join(BuildContext context) async {
-    final opened = await openExternalUrl(module.joinClassUrl);
+    final opened = await openExternalUrl(module.liveClassUrl);
     if (!opened && context.mounted) {
       context.showSnackBar("Couldn't open the live class", isError: true);
     }
