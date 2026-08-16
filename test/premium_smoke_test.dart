@@ -123,6 +123,25 @@ class _FakeHomeService implements HomeService {
         }),
       ]);
 
+  @override
+  Future<Result<CourseModuleModel>> fetchModuleDetail({
+    required int courseId,
+    required int moduleId,
+  }) async {
+    final modulesResult = await fetchCourseModules(courseId);
+    final list = modulesResult.dataOrNull ?? [];
+    final match = list.firstWhere(
+      (m) => m.id == moduleId,
+      orElse: () => CourseModuleModel(
+        id: moduleId,
+        courseId: courseId,
+        title: 'Mock Module',
+        status: ModuleStatus.scheduled,
+      ),
+    );
+    return Result.success(match);
+  }
+
   /// Records offer responses so the test can assert the POST fired.
   final List<({int courseId, int moduleId})> offerResponses = [];
 
@@ -453,6 +472,25 @@ class _FakeLearnService implements LearnService {
         'isUnlocked': false,
       }),
     ]);
+  }
+
+  @override
+  Future<Result<CourseModuleModel>> fetchModuleDetail({
+    required int courseId,
+    required int moduleId,
+  }) async {
+    final modulesResult = await fetchModules(courseId);
+    final list = modulesResult.dataOrNull ?? [];
+    final match = list.firstWhere(
+      (m) => m.id == moduleId,
+      orElse: () => CourseModuleModel(
+        id: moduleId,
+        courseId: courseId,
+        title: 'Mock Module',
+        status: ModuleStatus.scheduled,
+      ),
+    );
+    return Result.success(match);
   }
 
   @override

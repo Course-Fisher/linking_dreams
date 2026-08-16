@@ -17,6 +17,17 @@ class LearnServiceImpl implements LearnService {
   }
 
   @override
+  Future<Result<CourseModuleModel>> fetchModuleDetail({
+    required int courseId,
+    required int moduleId,
+  }) {
+    return _apiClient.get<CourseModuleModel>(
+      ApiEndpoints.courseModuleDetail(courseId, moduleId),
+      parser: (json) => CourseModuleModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,

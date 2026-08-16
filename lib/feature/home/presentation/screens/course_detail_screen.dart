@@ -1151,6 +1151,9 @@ class _ContentPreviewState extends State<_ContentPreview> {
   /// expanded simultaneously without overwriting each other's content.
   final Map<int, ModuleContentState> _moduleContentCache = {};
 
+  /// Caches the detailed module models (containing joinClassUrl and recordedClassUrl).
+  final Map<int, CourseModuleModel> _detailedModulesCache = {};
+
   /// Modules whose content is in flight. Keeps a collapse/expand cycle (or a
   /// rebuild from the parent cubit) from firing a second identical fetch, and
   /// tells the day panel to show its skeleton.
@@ -1190,11 +1193,24 @@ class _ContentPreviewState extends State<_ContentPreview> {
       _loadingModuleIds.add(moduleId);
       _moduleContentCache.remove(moduleId);
     });
-    final content = await cubit.fetch(moduleId, courseId: widget.courseId);
+
+    final detailFuture = locator<HomeService>().fetchModuleDetail(
+      courseId: widget.courseId,
+      moduleId: moduleId,
+    );
+    final contentFuture = cubit.fetch(moduleId, courseId: widget.courseId);
+
+    final results = await Future.wait([detailFuture, contentFuture]);
+    final detailResult = results[0] as Result<CourseModuleModel>;
+    final contentResult = results[1] as ModuleContentState;
+
     if (!mounted) return;
     setState(() {
       _loadingModuleIds.remove(moduleId);
-      _moduleContentCache[moduleId] = content;
+      _moduleContentCache[moduleId] = contentResult;
+      if (detailResult.isSuccess) {
+        _detailedModulesCache[moduleId] = detailResult.dataOrNull!;
+      }
     });
   }
 
@@ -1272,11 +1288,14 @@ class _ContentPreviewState extends State<_ContentPreview> {
                       ),
                     ),
                   _ModuleTile(
-                    module: displayedModules[i],
+                    module: _detailedModulesCache[displayedModules[i].id] ?? displayedModules[i],
                     courseId: widget.courseId,
                     isLoggedIn: widget.isLoggedIn,
                     isExpanded: _expandedIndices.contains(i),
-                    onToggle: () => _toggleModule(i, displayedModules[i]),
+                    onToggle: () => _toggleModule(
+                      i,
+                      _detailedModulesCache[displayedModules[i].id] ?? displayedModules[i],
+                    ),
                     cachedContent: _moduleContentCache[displayedModules[i].id],
                     isLoadingContent: _loadingModuleIds.contains(
                       displayedModules[i].id,
@@ -1286,7 +1305,7 @@ class _ContentPreviewState extends State<_ContentPreview> {
                       force: true,
                     ),
                     onSubmissionSaved: (submission) =>
-                        _cacheSubmission(displayedModules[i].id, submission),
+                      _cacheSubmission(displayedModules[i].id, submission),
                   ),
                 ],
                 if (hasMore)

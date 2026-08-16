@@ -29,6 +29,13 @@ abstract interface class HomeService {
   /// recorded classes), grouped by `bundleId`, each with its own `isUnlocked`.
   Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id);
 
+  /// `GET /courses/:courseId/modules/:moduleId` — get detailed info for a single
+  /// module, containing fields like `joinClassUrl` and `recordedClassUrl`.
+  Future<Result<CourseModuleModel>> fetchModuleDetail({
+    required int courseId,
+    required int moduleId,
+  });
+
   /// `GET /courses/:id/modules/bundles` — installment bundles for the course.
   /// Each bundle groups modules that can be purchased together at a set price.
   Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id);

@@ -68,6 +68,11 @@ abstract final class ApiEndpoints {
   /// (live/recorded classes plus promo `offer` cards), each with `isUnlocked`.
   static String courseModules(Object id) => '/courses/$id/modules';
 
+  /// GET /courses/:courseId/modules/:moduleId — details of a single module
+  /// (including joinClassUrl and recordedClassUrl).
+  static String courseModuleDetail(Object courseId, Object moduleId) =>
+      '/courses/$courseId/modules/$moduleId';
+
   /// Records the student's response to a promo `offer` module (the banner's
   /// call-to-action). Returns the created response row.
   static String moduleRespond(Object courseId, Object moduleId) =>

@@ -10,6 +10,13 @@ abstract interface class LearnService {
   /// promo `offer` cards mixed into the same feed.
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId);
 
+  /// `GET /courses/:courseId/modules/:moduleId` — get detailed info for a single
+  /// module, containing fields like `joinClassUrl` and `recordedClassUrl`.
+  Future<Result<CourseModuleModel>> fetchModuleDetail({
+    required int courseId,
+    required int moduleId,
+  });
+
   /// `POST /courses/:courseId/modules/:moduleId/respond` — records that the
   /// student acted on a promo `offer` module.
   Future<Result<ModuleOfferResponse>> respondToOffer({

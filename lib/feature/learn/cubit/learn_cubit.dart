@@ -95,6 +95,10 @@ class LearnCubit extends AppCubit<LearnState> {
         selectedLessonId: firstLessonId,
       ),
     );
+
+    if (firstModule != null) {
+      _fetchModuleDetail(firstModule.id);
+    }
   }
 
   /// The deep-linked module, when [id] is set and names a real class in this
@@ -129,9 +133,35 @@ class LearnCubit extends AppCubit<LearnState> {
     return (sections.isNotEmpty ? sections.first.id : null, null);
   }
 
-  void selectModule(int moduleId) => safeEmit(
-    state.copyWith(selectedModuleId: moduleId, mode: LearnMode.liveClasses),
-  );
+  Future<void> _fetchModuleDetail(int moduleId) async {
+    final courseId = _courseId;
+    if (courseId == null) return;
+    final result = await _service.fetchModuleDetail(
+      courseId: courseId,
+      moduleId: moduleId,
+    );
+    if (isClosed) return;
+    result.when(
+      success: (detail) {
+        safeEmit(
+          state.copyWith(
+            modules: [
+              for (final m in state.modules)
+                if (m.id == moduleId) detail else m,
+            ],
+          ),
+        );
+      },
+      failure: (_) {},
+    );
+  }
+
+  void selectModule(int moduleId) {
+    safeEmit(
+      state.copyWith(selectedModuleId: moduleId, mode: LearnMode.liveClasses),
+    );
+    _fetchModuleDetail(moduleId);
+  }
 
   void selectLesson(int sectionId, int lessonId) => safeEmit(
     state.copyWith(
