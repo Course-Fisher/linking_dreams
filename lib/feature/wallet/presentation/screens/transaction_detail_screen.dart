@@ -16,10 +16,12 @@ import '../../models/index.dart';
 /// instead of the order. Passing both makes [courseId] a cross-check on a
 /// candidate id — see [TransactionDetailCubit.load].
 ///
-/// Deliberately not a checkout surface: retrying a failed payment goes through
-/// the course's own enroll flow (`POST /enrollments/intent` 409-recovery), so
-/// the only action offered here is jumping to the course when the order names
-/// one.
+/// Read-only in both senses: it isn't a checkout surface (retrying a failed
+/// payment goes through the course's own enroll flow — `POST
+/// /enrollments/intent` 409-recovery), and it doesn't route on to the course
+/// either. The course is named here as context for the order, not as a way in;
+/// the one exception is [_TransactionFailure], where opening the course is all
+/// that's left when the order itself can't be shown.
 class TransactionDetailScreen extends StatelessWidget {
   const TransactionDetailScreen({super.key, this.transactionId, this.courseId})
     : assert(
@@ -277,8 +279,8 @@ String _rs(String? amount) {
 }
 
 /// The course this order is for, named straight from the order row
-/// (`course.title`) — tappable through to the course page when its id is also
-/// known.
+/// (`course.title`). Context only — this screen is reached *from* the course,
+/// so routing back into it would just loop the student around.
 class _CourseCard extends StatelessWidget {
   const _CourseCard({required this.transaction});
 
@@ -287,14 +289,7 @@ class _CourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final courseId = transaction.courseId;
     return CustomCard(
-      onTap: courseId == null
-          ? null
-          : () => context.pushNamed(
-              AppRoutes.courseDetail,
-              pathParameters: {'id': '$courseId'},
-            ),
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingMd),
         child: Row(
@@ -338,10 +333,6 @@ class _CourseCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (courseId != null) ...[
-              const SizedBox(width: AppConstants.spacingSm),
-              Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
-            ],
           ],
         ),
       ),
