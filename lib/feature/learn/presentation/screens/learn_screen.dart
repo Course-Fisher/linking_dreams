@@ -401,6 +401,17 @@ class _LearnContent extends StatelessWidget {
 /// background so the fill covers the slot exactly.
 const double _chipHeight = 36;
 
+/// How long a chip takes to pick up (or hand off) the selected colours. Matched
+/// to the [TabBar]'s own indicator travel so the strip moves as one thing.
+const Duration _chipFade = Duration(milliseconds: 200);
+
+/// How strongly an unselected chip carries its status colour: the fill, then
+/// the edge that outlines it. Both are one dial — raise them together and every
+/// state (done, live, locked, offer) deepens by the same amount, so no single
+/// status starts shouting over the others.
+const double _chipWash = 0.20;
+const double _chipEdge = 0.42;
+
 /// "D1 / D2 / …" tabs for the cohort's classes — the same day-per-module model
 /// the course-detail curriculum uses, so the two screens read alike.
 ///
@@ -517,13 +528,14 @@ class _DayTabsState extends State<_DayTabs>
   }
 }
 
-/// One day/offer chip, drawing its own background: a brand-filled surface when
-/// selected, a hairline outline when not.
+/// One day/offer chip.
 ///
-/// A day chip is a true circle — the status glyph rides the rim as a dot rather
-/// than sitting inline, which would stretch the circle into an oval. Offer
-/// chips stay a wide, squared-off pill so a promo card is tellable from a class
-/// at a glance.
+/// The strip carries two different things at once — which class is *open*, and
+/// what state each class is *in* — so they're drawn with different weights.
+/// Selection is the only solid fill on the row; status is a soft wash of its
+/// own colour plus a small glyph. Filling every chip with its status colour
+/// instead turns the strip into a row of signal lights, and leaves selection
+/// with nothing louder to say.
 class _DayChip extends StatelessWidget {
   const _DayChip({
     required this.module,
@@ -535,95 +547,94 @@ class _DayChip extends StatelessWidget {
   final String label;
   final bool selected;
 
+  /// The hue that stands for this class's state, and the glyph that names it.
+  /// An upcoming class has neither — nothing has happened to it yet.
+  (Color, IconData?) _status(BuildContext context) {
+    final colors = context.colors;
+    if (module.isOffer) return (colors.primary, Icons.local_offer_rounded);
+    if (module.isLive) return (colors.error, Icons.sensors_rounded);
+    if (module.isLocked) return (colors.onSurfaceVariant, Icons.lock_rounded);
+    if (module.isCompleted) {
+      return (AppColors.successColor(context), Icons.check_circle_rounded);
+    }
+    return (colors.onSurfaceVariant, null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final isOffer = module.isOffer;
+    final (tint, icon) = _status(context);
 
-    final (
-      Color chipBgColor,
-      Color textColor,
-      IconData? icon,
-      Color glyphColor,
-    ) = isOffer
-        ? (
-            selected ? colors.primary : colors.surfaceContainerLow,
-            selected ? colors.onPrimary : colors.onSurface,
-            Icons.local_offer_rounded,
-            selected ? colors.onPrimary : colors.primary,
-          )
-        : module.isCompleted
-        ? (
-            // Completed class -> Green background fill
-            context.isDarkTheme
-                ? const Color(0xFF059669)
-                : const Color(0xFF10B981),
-            Colors.white,
-            Icons.check_circle_rounded,
-            Colors.white,
-          )
-        : module.isLive
-        ? (
-            // Ongoing class -> Primary color background fill
-            colors.primary,
-            colors.onPrimary,
-            Icons.sensors_rounded,
-            colors.onPrimary,
-          )
-        : (
-            // Future classes -> Grey background fill
-            context.isDarkTheme
-                ? const Color(0xFF334155)
-                : const Color(0xFFE2E8F0),
-            colors.onSurfaceVariant,
-            module.isLocked ? Icons.lock_rounded : null,
-            colors.onSurfaceVariant,
-          );
+    // Selected chips are brand-filled; the rest wash their own status colour
+    // over the surface — strong enough to read as a state at a glance, still
+    // far short of the solid fill that means "open".
+    final background = selected
+        ? colors.primary
+        : tint.withValues(alpha: _chipWash);
+    final glyph = selected ? colors.onPrimary : tint;
+    // The label stays high-contrast rather than taking the status hue — five
+    // words in five colours is what made the strip hard to read.
+    final foreground = selected ? colors.onPrimary : colors.onSurface;
 
-    return Container(
+    return AnimatedContainer(
+      // Selection slides between chips, so its colour should travel with it
+      // rather than snapping on at the destination.
+      duration: _chipFade,
+      curve: Curves.easeOut,
       height: _chipHeight,
       // Squaring the circle: without a floor a plain "D1" would be narrower
       // than it is tall, so a day chip is at least as wide as the strip is high.
       constraints: isOffer ? null : const BoxConstraints(minWidth: _chipHeight),
       decoration: BoxDecoration(
-        color: chipBgColor,
+        color: background,
         borderRadius: BorderRadius.circular(
           isOffer ? AppConstants.radius : _chipHeight / 2,
         ),
-        border: selected
-            ? Border.all(
-                color: (chipBgColor == colors.primary && !isOffer)
-                    ? colors.onSurface
-                    : colors.primary,
-                width: 2.5,
-              )
-            : Border.all(color: Colors.transparent),
+        // Just enough edge to separate a chip from the strip behind it.
+        border: Border.all(
+          color: selected
+              ? Colors.transparent
+              : tint.withValues(alpha: _chipEdge),
+        ),
         boxShadow: selected
             ? [
                 BoxShadow(
-                  color: chipBgColor.withValues(alpha: 0.4),
+                  color: colors.primary.withValues(alpha: 0.26),
                   blurRadius: 8,
-                  spreadRadius: 0,
+                  spreadRadius: -2,
                   offset: const Offset(0, 3),
                 ),
               ]
             : null,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingMd),
+      padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingSm),
       alignment: Alignment.center,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 13, color: glyphColor),
+            // Travels with the fill — a glyph that flipped to white instantly
+            // over a still-pink-ing chip is the flicker this avoids.
+            TweenAnimationBuilder<Color?>(
+              duration: _chipFade,
+              curve: Curves.easeOut,
+              tween: ColorTween(end: glyph),
+              builder: (context, value, _) =>
+                  Icon(icon, size: 14, color: value ?? glyph),
+            ),
             const SizedBox(width: AppConstants.spacingXs + 1),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: textColor,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            ),
+          AnimatedDefaultTextStyle(
+            duration: _chipFade,
+            curve: Curves.easeOut,
+            style:
+                context.textTheme.labelLarge?.copyWith(
+                  color: foreground,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ) ??
+                const TextStyle(),
+            child: Text(label),
           ),
         ],
       ),
