@@ -368,6 +368,20 @@ class _LearnContent extends StatelessWidget {
               ),
             ),
           )
+        else if (state.mode == LearnMode.liveClasses)
+          // The player and the class card scroll away with the tab body rather
+          // than pinning above it — dragging a long notes list is what a
+          // student does here, and it should reclaim the whole screen. Only the
+          // sub-tab bar stays put.
+          Expanded(
+            child: FadeSlideIn(
+              delay: const Duration(milliseconds: 140),
+              child: _LiveClassTabs(
+                state: state,
+                header: _LiveClassHeader(state: state),
+              ),
+            ),
+          )
         else ...[
           if (state.selectedVideoUrl != null)
             LearnPlayer(
@@ -376,19 +390,12 @@ class _LearnContent extends StatelessWidget {
             ),
           FadeSlideIn(
             delay: const Duration(milliseconds: 70),
-            // With the inline player disabled above, the hero card is what
-            // carries "Join live class" / "Watch recording" — without it those
-            // actions have nowhere to live on this screen.
-            child: state.mode == LearnMode.liveClasses
-                ? _ClassHero(state: state)
-                : _ItemHeader(state: state),
+            child: _ItemHeader(state: state),
           ),
           Expanded(
             child: FadeSlideIn(
               delay: const Duration(milliseconds: 140),
-              child: state.mode == LearnMode.liveClasses
-                  ? _LiveClassTabs(state: state)
-                  : _CourseContentBody(state: state),
+              child: _CourseContentBody(state: state),
             ),
           ),
         ],
@@ -881,122 +888,138 @@ class _ModuleMeta extends StatelessWidget {
 
 /// The Notes / Resources / Assignments / Announcements tabs for a module.
 class _LiveClassTabs extends StatelessWidget {
-  const _LiveClassTabs({required this.state});
+  const _LiveClassTabs({required this.state, required this.header});
 
   final LearnState state;
+
+  /// Scrolls away above the sub-tabs: the player and the class card.
+  final Widget header;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return DefaultTabController(
       length: 4,
-      child: Column(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
+      // One scroll for the whole view: dragging a tab's list carries the header
+      // up with it, and only the sub-tab bar pins. A plain Column here left the
+      // header fixed and gave a long list a letterbox to scroll inside.
+      child: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverToBoxAdapter(child: header),
+          // The absorber (paired with the injectors inside each tab) is what
+          // tells the inner lists how much of them the pinned bar is covering,
+          // so their first row doesn't hide underneath it.
+          SliverOverlapAbsorber(
+            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+            sliver: SliverPersistentHeader(
+              pinned: true,
+              delegate: _PinnedTabBar(
+                background: colors.surface,
+                child: _subTabBar(context, colors),
               ),
-            ),
-            child: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.center,
-              labelColor: colors.primary,
-              unselectedLabelColor: colors.onSurfaceVariant,
-              labelStyle: context.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              unselectedLabelStyle: context.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-              labelPadding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMd,
-              ),
-              // Clean label-width underline instead of the global full-tab pill,
-              // which clips on the last item when the bar scrolls.
-              indicatorSize: TabBarIndicatorSize.label,
-              indicator: UnderlineTabIndicator(
-                borderRadius: BorderRadius.circular(AppConstants.radius),
-                borderSide: BorderSide(color: colors.primary, width: 2.5),
-                insets: const EdgeInsets.only(bottom: 2),
-              ),
-              tabs: const [
-                Tab(text: 'Notes'),
-                Tab(text: 'Resources'),
-                Tab(text: 'Assignments'),
-                Tab(text: 'Announcements'),
-              ],
-            ),
-          ),
-          Expanded(
-            child: BlocBuilder<ModuleContentCubit, ModuleContentState>(
-              builder: (context, content) {
-                // A locked class was never fetched, so say why its tabs are
-                // bare rather than claiming the class has nothing in it.
-                String emptyText(String note) => content.locked
-                    ? 'This class unlocks when your enrollment is active.'
-                    : note;
-                return AnimatedContentSwitcher(
-                  expand: true,
-                  child:
-                      content.status == ModuleContentStatus.loading ||
-                          content.status == ModuleContentStatus.idle
-                      ? const _TabContentSkeleton(key: ValueKey('tab-loading'))
-                      : content.status == ModuleContentStatus.failure
-                      ? _TabContentError(
-                          key: const ValueKey('tab-error'),
-                          onRetry: () {
-                            final id = content.moduleId;
-                            if (id != null) {
-                              context.read<ModuleContentCubit>().load(
-                                id,
-                                force: true,
-                              );
-                            }
-                          },
-                        )
-                      : TabBarView(
-                          key: const ValueKey('tab-content'),
-                          children: [
-                            _TabList(
-                              empty: emptyText('No notes for this class yet.'),
-                              items: content.notes,
-                              builder: (n) => ModuleNoteTile(note: n),
-                            ),
-                            _TabList(
-                              empty: emptyText(
-                                'No resources for this class yet.',
-                              ),
-                              items: content.resources,
-                              builder: (r) => ModuleResourceTile(resource: r),
-                            ),
-                            _TabList(
-                              empty: emptyText(
-                                'No assignments for this class yet.',
-                              ),
-                              items: content.assignments,
-                              builder: (a) => ModuleAssignmentTile(
-                                assignment: a,
-                                submission: state.submissionFor(a.id),
-                                onSubmit: () => _openSubmit(context, a),
-                              ),
-                            ),
-                            _TabList(
-                              empty: emptyText(
-                                'No announcements for this class yet.',
-                              ),
-                              items: content.announcements,
-                              builder: (a) =>
-                                  ModuleAnnouncementTile(announcement: a),
-                            ),
-                          ],
-                        ),
-                );
-              },
             ),
           ),
         ],
+        body: _tabBody(context),
       ),
+    );
+  }
+
+  Widget _subTabBar(BuildContext context, ColorScheme colors) {
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(
+          bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
+        ),
+      ),
+      child: TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.center,
+        labelColor: colors.primary,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        labelStyle: context.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: context.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+        labelPadding: const EdgeInsets.symmetric(
+          horizontal: AppConstants.spacingMd,
+        ),
+        // Clean label-width underline instead of the global full-tab pill,
+        // which clips on the last item when the bar scrolls.
+        indicatorSize: TabBarIndicatorSize.label,
+        indicator: UnderlineTabIndicator(
+          borderRadius: BorderRadius.circular(AppConstants.radius),
+          borderSide: BorderSide(color: colors.primary, width: 2.5),
+          insets: const EdgeInsets.only(bottom: 2),
+        ),
+        tabs: const [
+          Tab(text: 'Notes'),
+          Tab(text: 'Resources'),
+          Tab(text: 'Assignments'),
+          Tab(text: 'Announcements'),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabBody(BuildContext context) {
+    return BlocBuilder<ModuleContentCubit, ModuleContentState>(
+      builder: (context, content) {
+        // A locked class was never fetched, so say why its tabs are
+        // bare rather than claiming the class has nothing in it.
+        String emptyText(String note) => content.locked
+            ? 'This class unlocks when your enrollment is active.'
+            : note;
+        return AnimatedContentSwitcher(
+          expand: true,
+          child:
+              content.status == ModuleContentStatus.loading ||
+                  content.status == ModuleContentStatus.idle
+              ? const _TabContentSkeleton(key: ValueKey('tab-loading'))
+              : content.status == ModuleContentStatus.failure
+              ? _TabContentError(
+                  key: const ValueKey('tab-error'),
+                  onRetry: () {
+                    final id = content.moduleId;
+                    if (id != null) {
+                      context.read<ModuleContentCubit>().load(id, force: true);
+                    }
+                  },
+                )
+              : TabBarView(
+                  key: const ValueKey('tab-content'),
+                  children: [
+                    _TabList(
+                      empty: emptyText('No notes for this class yet.'),
+                      items: content.notes,
+                      builder: (n) => ModuleNoteTile(note: n),
+                    ),
+                    _TabList(
+                      empty: emptyText('No resources for this class yet.'),
+                      items: content.resources,
+                      builder: (r) => ModuleResourceTile(resource: r),
+                    ),
+                    _TabList(
+                      empty: emptyText('No assignments for this class yet.'),
+                      items: content.assignments,
+                      builder: (a) => ModuleAssignmentTile(
+                        assignment: a,
+                        submission: state.submissionFor(a.id),
+                        onSubmit: () => _openSubmit(context, a),
+                      ),
+                    ),
+                    _TabList(
+                      empty: emptyText('No announcements for this class yet.'),
+                      items: content.announcements,
+                      builder: (a) => ModuleAnnouncementTile(announcement: a),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 
@@ -1025,31 +1048,51 @@ class _TabList<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppConstants.spacingLg),
-          child: Text(
-            empty,
-            textAlign: TextAlign.center,
-            style: context.textTheme.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
+    // Slivers rather than a ListView: the injector is what keeps this list's
+    // first row clear of the pinned sub-tab bar above it. An empty tab still
+    // scrolls, so the header can be dragged away from a tab with nothing in it.
+    return CustomScrollView(
+      slivers: [
+        _tabOverlapInjector(context),
+        if (items.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppConstants.spacingLg),
+                child: Text(
+                  empty,
+                  textAlign: TextAlign.center,
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingLg,
+              AppConstants.spacingMd,
+              AppConstants.spacingLg,
+              AppConstants.spacingXl,
+            ),
+            sliver: SliverList.list(
+              children: [for (final item in items) builder(item)],
             ),
           ),
-        ),
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.spacingLg,
-        AppConstants.spacingMd,
-        AppConstants.spacingLg,
-        AppConstants.spacingXl,
-      ),
-      children: [for (final item in items) builder(item)],
+      ],
     );
   }
 }
+
+/// Reserves the strip of this scroll view that the pinned sub-tab bar covers.
+/// Every scrollable inside [_LiveClassTabs]'s body needs one, or its top row
+/// starts underneath the bar.
+Widget _tabOverlapInjector(BuildContext context) => SliverOverlapInjector(
+  handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+);
 
 /// Placeholder rows shown while a module's tab content is loading.
 class _TabContentSkeleton extends StatelessWidget {
@@ -1057,19 +1100,26 @@ class _TabContentSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.spacingLg,
-        AppConstants.spacingMd,
-        AppConstants.spacingLg,
-        AppConstants.spacingXl,
-      ),
-      children: const [
-        ShimmerBox(height: 76),
-        SizedBox(height: AppConstants.spacingSm),
-        ShimmerBox(height: 76),
-        SizedBox(height: AppConstants.spacingSm),
-        ShimmerBox(height: 76),
+    return CustomScrollView(
+      slivers: [
+        _tabOverlapInjector(context),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppConstants.spacingLg,
+            AppConstants.spacingMd,
+            AppConstants.spacingLg,
+            AppConstants.spacingXl,
+          ),
+          sliver: SliverList.list(
+            children: const [
+              ShimmerBox(height: 76),
+              SizedBox(height: AppConstants.spacingSm),
+              ShimmerBox(height: 76),
+              SizedBox(height: AppConstants.spacingSm),
+              ShimmerBox(height: 76),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1084,30 +1134,38 @@ class _TabContentError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppConstants.spacingLg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.cloud_off_rounded,
-              size: 32,
-              color: context.colors.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppConstants.spacingSm),
-            Text(
-              "Couldn't load this class's materials.",
-              textAlign: TextAlign.center,
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
+    return CustomScrollView(
+      slivers: [
+        _tabOverlapInjector(context),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppConstants.spacingLg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.cloud_off_rounded,
+                    size: 32,
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: AppConstants.spacingSm),
+                  Text(
+                    "Couldn't load this class's materials.",
+                    textAlign: TextAlign.center,
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppConstants.spacingSm),
+                  CustomButton.outlined(text: 'Retry', onPressed: onRetry),
+                ],
               ),
             ),
-            const SizedBox(height: AppConstants.spacingSm),
-            CustomButton.outlined(text: 'Retry', onPressed: onRetry),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1159,6 +1217,67 @@ class _CourseContentBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Everything above the sub-tabs — the player, when there's something to play,
+/// and the class card. Handed to [_LiveClassTabs] as its scrolling header, so
+/// it travels with the list rather than holding the top of the screen.
+class _LiveClassHeader extends StatelessWidget {
+  const _LiveClassHeader({required this.state});
+
+  final LearnState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.selectedVideoUrl != null)
+          LearnPlayer(
+            videoUrl: state.selectedVideoUrl,
+            placeholder: const SizedBox.shrink(),
+          ),
+        FadeSlideIn(
+          delay: const Duration(milliseconds: 70),
+          // With the inline player disabled above, the hero card is what
+          // carries "Join live class" / "Watch recording" — without it those
+          // actions have nowhere to live on this screen.
+          child: _ClassHero(state: state),
+        ),
+      ],
+    );
+  }
+}
+
+/// Holds the sub-tab bar still while the header scrolls up behind it. Fixed
+/// height (min == max), so it pins rather than collapsing.
+class _PinnedTabBar extends SliverPersistentHeaderDelegate {
+  const _PinnedTabBar({required this.child, required this.background});
+
+  final Widget child;
+
+  /// Painted behind the bar — a pinned header over a scrolling list has to be
+  /// opaque or the rows show through it.
+  final Color background;
+
+  static const double _height = kTextTabBarHeight;
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      SizedBox(
+        height: _height,
+        child: ColoredBox(color: background, child: child),
+      );
+
+  @override
+  bool shouldRebuild(covariant _PinnedTabBar oldDelegate) =>
+      oldDelegate.child != child || oldDelegate.background != background;
 }
 
 /// The hero card for the selected class: day badge + status, title, schedule,

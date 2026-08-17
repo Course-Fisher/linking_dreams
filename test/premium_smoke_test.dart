@@ -2115,6 +2115,38 @@ void main() {
   );
 
   testWidgets(
+    'Learn screen: dragging a tab list scrolls the class card away with it',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(
+        _host(
+          const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final hero = find.text('JavaScript Fundamentals & the DOM');
+      final before = tester.getTopLeft(hero).dy;
+
+      // Drag inside the Notes list. The header is a sibling of that list, so
+      // unless the two scrolls are coordinated it doesn't move at all.
+      await tester.drag(
+        find.text('Debugging with the console'),
+        const Offset(0, -180),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tester.getTopLeft(hero).dy, lessThan(before));
+      // The sub-tab bar stays put while the card underneath it slides away.
+      expect(find.text('Notes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Learn screen pulls each day\'s own detail once, and never for a locked one',
     (tester) async {
       _usePhoneViewport(tester);
