@@ -79,13 +79,21 @@ class BillImagePreview extends StatelessWidget {
       children: [
         GestureDetector(
           onTap: () => _openFullScreen(context),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppConstants.radius),
+          child: Container(
+            // A bill is a document, not a picture: `contain` on a neutral mat
+            // keeps the whole of it readable, where `cover` crops away exactly
+            // the amounts and dates the student opened this to check.
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppConstants.radius),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: Image.network(
               url,
               width: double.infinity,
               height: 180,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               loadingBuilder: (_, child, progress) => progress == null
                   ? child
                   : SizedBox(

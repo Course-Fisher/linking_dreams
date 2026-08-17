@@ -1,7 +1,5 @@
 import '../../../core/index.dart';
 import '../../auth/cubit/index.dart';
-import '../../wallet/models/index.dart';
-import '../../wallet/services/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 
@@ -15,12 +13,11 @@ part 'course_detail_state.dart';
 /// guests too and distinguishes a gateway-pending payment from one awaiting
 /// manual review, so no separate enrollment lookup is needed.
 class CourseDetailCubit extends AppCubit<CourseDetailState> {
-  CourseDetailCubit(this._service, this._authCubit, this._paymentService)
+  CourseDetailCubit(this._service, this._authCubit)
     : super(const CourseDetailState());
 
   final HomeService _service;
   final AuthCubit _authCubit;
-  final PaymentService _paymentService;
   int? _courseId;
 
   Future<void> load(int courseId) async {
@@ -34,14 +31,11 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     final relatedFuture = _service.fetchRelatedCourses(courseId);
     final modulesFuture = _service.fetchCourseModules(courseId);
     final bundlesFuture = _service.fetchCourseBundles(courseId);
-    final txFuture =
-        loggedIn ? _paymentService.fetchTransactionForCourse(courseId) : null;
 
     final result = await detailFuture;
     final relatedResult = await relatedFuture;
     final modulesResult = await modulesFuture;
     final bundlesResult = await bundlesFuture;
-    final txResult = txFuture != null ? await txFuture : null;
     if (isClosed) return;
 
     if (result.isFailure) {
@@ -54,8 +48,6 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
       return;
     }
 
-    final match = txResult?.dataOrNull;
-
     safeEmit(
       CourseDetailState(
         status: CourseDetailStatus.success,
@@ -64,7 +56,6 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
         relatedCourses: relatedResult.dataOrNull ?? const [],
         modules: modulesResult.dataOrNull ?? const [],
         bundles: bundlesResult.dataOrNull ?? const [],
-        pendingTransaction: match,
       ),
     );
   }

@@ -75,6 +75,16 @@ class _FakeHomeService implements HomeService {
             'videoUrl': 'https://example.com/v.mp4',
             'videoDuration': 320,
           },
+          // No `videoUrl` — the server withholds it for lessons this caller
+          // can't watch, which is the lock signal the curriculum reads.
+          {
+            'id': 90,
+            'title': 'JavaScript Essentials',
+            'order': 1,
+            'type': 'video',
+            'isFreePreview': false,
+            'videoUrl': null,
+          },
         ],
       },
       {'id': 4, 'title': 'Widgets 101', 'order': 1, 'isFree': false},
@@ -1243,7 +1253,7 @@ void main() {
 
     expect(find.text('Flutter From Scratch'), findsWidgets);
     expect(find.text('Description'), findsOneWidget);
-    expect(find.text('Course content'), findsOneWidget);
+    expect(find.text('Course curriculum'), findsOneWidget);
     expect(find.text('Enroll now'), findsOneWidget);
     // Not signed in: the Explore links stay gated behind purchase. (The
     // "Unlocks after enrollment" panel that used to sit here isn't asserted —
@@ -1273,39 +1283,71 @@ void main() {
     expect(find.text('OFFER'), findsOneWidget);
     expect(find.text('Info'), findsOneWidget); // CTA from offerData.layout
 
-    // Day modules are listed with their titles (not "Day N" labels).
-    expect(find.text('HTML5 & Semantic Markup'), findsOneWidget);
-    expect(find.text('MongoDB & NoSQL Data Modeling'), findsOneWidget);
+    // The curriculum is the course's own sections, summarised and listed. Live
+    // classes belong to the learn screen and are no longer duplicated here.
+    expect(find.text('2 sections · 2 lessons'), findsOneWidget);
+    expect(find.text('Getting started'), findsOneWidget);
+    expect(find.text('Free preview'), findsOneWidget); // `isFree` section
+    expect(find.text('Widgets 101'), findsOneWidget);
+    expect(find.text('HTML5 & Semantic Markup'), findsNothing);
 
-    // Expand Day 1 (first regular module) to see its content.
-    await tester.ensureVisible(find.text('HTML5 & Semantic Markup'));
+    // The first section opens on arrival: a playable free-preview lesson with
+    // its runtime, and a locked one alongside it.
+    await tester.ensureVisible(find.text('Getting started'));
     await tester.pump();
-    await tester.tap(find.text('HTML5 & Semantic Markup').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('HTML & CSS Crash Course'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('5:20'), findsOneWidget);
+    expect(find.text('JavaScript Essentials'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
 
-    // Day 1 is unlocked and has a recording, so its actions are offered.
-    expect(find.text('Watch recording'), findsOneWidget);
-    expect(find.text('Your notes or query'), findsOneWidget);
-
-    // Collapse Day 1 before expanding Day 2 (vertical layout allows multiple
-    // expanded, but test checks locked state in isolation).
-    await tester.tap(find.text('HTML5 & Semantic Markup').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-
-    // Expand Day 2 (locked for guest) to see lock notice.
-    await tester.ensureVisible(find.text('MongoDB & NoSQL Data Modeling'));
-    await tester.pump();
-    await tester.tap(find.text('MongoDB & NoSQL Data Modeling').first);
+    // Collapsing it takes both lessons away.
+    await tester.tap(find.text('Getting started'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.textContaining('Log in and enroll to unlock'), findsOneWidget);
-    expect(find.text('Watch recording'), findsNothing);
+    expect(find.text('HTML & CSS Crash Course'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Payment screen: status and amount lead, the itemised record follows',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      payments.transactionsByCourse[19] = PaymentTransactionModel.fromJson({
+        'id': 70,
+        'status': 'completed',
+        'courseId': 19,
+        'courseTitle': 'The Complete Full-Stack Web Development Bootcamp',
+        'amount': '0',
+        'originalAmount': '1125.00',
+        'discountAmount': '1125.00',
+        'createdAt': '2026-08-16T05:23:00.000Z',
+        'reviewedAt': '2026-08-16T05:23:00.000Z',
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 19)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The hero answers "what happened, and for how much" on its own.
+      expect(find.text('COMPLETED'), findsOneWidget);
+      expect(find.text('Free'), findsWidgets);
+      // …with the itemised record under its own heading below it.
+      expect(find.text('Payment details'), findsOneWidget);
+      expect(find.text('#70'), findsOneWidget);
+      expect(find.text('Rs. 1125'), findsOneWidget);
+      expect(find.text('- Rs. 1125'), findsOneWidget);
+      expect(find.text('Paid amount'), findsOneWidget);
+      // The course is a labelled way through to the course itself.
+      expect(find.text('Course'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Course detail: the receipt action opens the payment page addressed by '
@@ -1352,8 +1394,10 @@ void main() {
       // A pushed route, addressed by course — no sheet in between.
       expect(find.text('TX PAGE 1'), findsOneWidget);
       expect(find.text('Bills & Payment Proof'), findsNothing);
-      // And the course's order was looked up once, on the detail screen's load.
-      expect(payments.courseLookups, [1]);
+      // Course detail itself no longer asks for the order: with the bill card
+      // gone it had nothing to show for it, so the lookup happens on the
+      // payment screen and nowhere else.
+      expect(payments.courseLookups, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -36,11 +35,6 @@ class CourseDetailScreen extends StatelessWidget {
         // QR + upload sheet.
         BlocProvider<ManualCheckoutCubit>(
           create: (_) => locator<ManualCheckoutCubit>(),
-        ),
-        // Notes / resources / assignments for whichever day tab is open in the
-        // curriculum below. Reloaded by _ContentPreview as the tab changes.
-        BlocProvider<ModuleContentCubit>(
-          create: (_) => locator<ModuleContentCubit>(),
         ),
       ],
       child: const _CourseDetailView(),
@@ -288,21 +282,22 @@ class _Sheet extends StatelessWidget {
           _CreatedBy(course: course),
           _MetaList(course: course),
           _SaleBanner(course: course),
-          // Show bill images when the student has a pending / under-review
-          // payment — surfaces paymentProofUrl / billImage / invoiceImage
-          // without navigating to the transaction screen.
-          if (state.pendingTransaction != null)
-            _PaymentDetailsCard(
-              transaction: state.pendingTransaction!,
-              isPendingVerification: state.isPendingVerification,
-            ),
+          // Bills and payment proof live on the payment screen (the receipt
+          // action in the app bar), not inline here.
           _WhatYouWillLearn(course: course),
+          // Promo `offer` modules ride in the same `/modules` feed as the live
+          // classes. The classes belong to the learn screen; the promos are
+          // still worth showing here, so they keep a block of their own.
+          for (final offer in state.modules.where((m) => m.isOffer)) ...[
+            const SizedBox(height: AppConstants.spacingLg),
+            OfferCard(
+              module: offer,
+              onRespond: () =>
+                  context.read<CourseDetailCubit>().respondToOffer(offer.id),
+            ),
+          ],
           const SizedBox(height: AppConstants.spacingLg),
-          _ContentPreview(
-            courseId: course.id,
-            modules: state.modules,
-            isLoggedIn: state.isLoggedIn,
-          ),
+          _CurriculumPreview(sections: course.sections ?? const []),
           _CourseIncludes(course: course),
           _Requirements(course: course),
           const SizedBox(height: AppConstants.spacingLg),
@@ -360,156 +355,6 @@ class _Sheet extends StatelessWidget {
 }
 
 // ─── Payment details card (bill / proof images for pending payments) ─────────
-
-/// Shown on the course detail screen when the student's `myEnrollmentStatus`
-/// is `payment_pending` or `pending_verification`. Displays the payment proof
-/// image the student uploaded, the phone number they used, and (once attached
-/// by staff) the invoice image — so they can review their submission without
-/// navigating to the transaction screen.
-///
-/// Image URLs are signed and time-limited; the card is rebuilt on every
-/// pull-to-refresh (which re-fetches the transaction).
-class _PaymentDetailsCard extends StatelessWidget {
-  const _PaymentDetailsCard({
-    required this.transaction,
-    required this.isPendingVerification,
-  });
-
-  final PaymentTransactionModel transaction;
-  final bool isPendingVerification;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final hasProof =
-        (transaction.paymentProofUrl ?? transaction.billImage) != null;
-    final hasInvoice = transaction.invoiceImage != null;
-    final hasPhone = transaction.contactPhone != null;
-
-    // Nothing useful to show — skip the card entirely.
-    if (!hasProof && !hasInvoice && !hasPhone) return const SizedBox.shrink();
-
-    final (tint, statusLabel, icon) = transaction.isCompleted
-        ? (
-            AppColors.successColor(context),
-            'Paid & Verified',
-            Icons.verified_rounded,
-          )
-        : isPendingVerification
-        ? (AppColors.ratingText, 'Under review', Icons.hourglass_top_rounded)
-        : (colors.primary, 'Payment pending', Icons.sync_rounded);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionLabel('Bills & Payment Proof'),
-          const SizedBox(height: AppConstants.spacingSm),
-          CustomCard(
-            child: Padding(
-              padding: const EdgeInsets.all(AppConstants.spacingMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Status pill
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tint.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(100),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(icon, size: 14, color: tint),
-                            const SizedBox(width: 4),
-                            Text(
-                              statusLabel,
-                              style: context.textTheme.labelSmall?.copyWith(
-                                color: tint,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (transaction.amount != null)
-                        Text(
-                          'Rs. ${transaction.amount}',
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
-                  ),
-                  if (hasPhone) ...[
-                    const SizedBox(height: AppConstants.spacingMd),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.phone_outlined,
-                          size: 16,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppConstants.spacingSm),
-                        Text(
-                          'Contact: ${transaction.contactPhone!}',
-                          style: context.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (hasProof) ...[
-                    const SizedBox(height: AppConstants.spacingMd),
-                    Text(
-                      'Your Payment Bill / Proof',
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppConstants.spacingSm),
-                    BillImagePreview(
-                      title: 'Payment Proof',
-                      url:
-                          transaction.paymentProofUrl ?? transaction.billImage!,
-                    ),
-                  ],
-                  if (hasInvoice) ...[
-                    const SizedBox(height: AppConstants.spacingMd),
-                    Text(
-                      'Official Invoice',
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppConstants.spacingSm),
-                    BillImagePreview(
-                      title: 'Invoice',
-                      url: transaction.invoiceImage!,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Udemy info sections (each hides itself when its data is missing) ────────
 
 /// Rating average + stars, ratings count and student count.
 class _RatingLine extends StatelessWidget {
@@ -1294,348 +1139,182 @@ class _ExpandableTextState extends State<_ExpandableText> {
 
 // ─── Content preview ────────────────────────────────────────────────────────
 
-/// The curriculum, driven by `GET /courses/:id/modules`: a flat, API-ordered
-/// list mixing day content (`type: "regular"`) with the occasional promo card
-/// (`type: "offer"`). All modules render vertically in a single list.
-class _ContentPreview extends StatefulWidget {
-  const _ContentPreview({
-    required this.courseId,
-    required this.modules,
-    required this.isLoggedIn,
-  });
+/// The curriculum from `GET /courses/:id` — the course's sections, each
+/// expanding to its own lessons.
+///
+/// Access is the server's call, not ours: it strips `videoUrl` from any lesson
+/// the caller may not watch, so a lesson with a URL is playable and one without
+/// is locked (see [CourseLessonSummary.isPlayable]). The first section opens on
+/// arrival, so the block reads as content rather than a wall of closed rows.
+class _CurriculumPreview extends StatefulWidget {
+  const _CurriculumPreview({required this.sections});
 
-  final int courseId;
-  final List<CourseModuleModel> modules;
-
-  /// Only used to pick the right "why is this locked" message (log in vs enroll).
-  final bool isLoggedIn;
+  final List<CourseSectionSummary> sections;
 
   @override
-  State<_ContentPreview> createState() => _ContentPreviewState();
+  State<_CurriculumPreview> createState() => _CurriculumPreviewState();
 }
 
-class _ContentPreviewState extends State<_ContentPreview> {
-  /// Tracks which module indices are expanded to show their content.
-  final Set<int> _expandedIndices = {};
+class _CurriculumPreviewState extends State<_CurriculumPreview> {
+  late final Set<int> _expanded = {
+    if (widget.sections.isNotEmpty) widget.sections.first.id,
+  };
 
-  /// Caches loaded module content by moduleId so multiple modules can be
-  /// expanded simultaneously without overwriting each other's content.
-  final Map<int, ModuleContentState> _moduleContentCache = {};
-
-  /// Caches the detailed module models (containing joinClassUrl and recordedClassUrl).
-  final Map<int, CourseModuleModel> _detailedModulesCache = {};
-
-  /// Modules whose content is in flight. Keeps a collapse/expand cycle (or a
-  /// rebuild from the parent cubit) from firing a second identical fetch, and
-  /// tells the day panel to show its skeleton.
-  final Set<int> _loadingModuleIds = {};
-
-  /// Whether to show all modules or just the first 6.
-  bool _showAllModules = false;
-
-  static const int _initialModuleCount = 6;
-
-  List<CourseModuleModel> get _displayedModules {
-    if (_showAllModules || widget.modules.length <= _initialModuleCount) {
-      return widget.modules;
-    }
-    return widget.modules.take(_initialModuleCount).toList();
-  }
-
-  /// Fetches [moduleId]'s content into [_moduleContentCache], unless it is
-  /// already there (or already on its way). Pass [force] to retry a module
-  /// whose load failed.
-  ///
-  /// Goes through `fetch` rather than `load` on purpose: several days can be
-  /// expanded at once, and the cubit's state only describes one module, so two
-  /// overlapping loads would cancel each other out.
-  Future<void> _ensureModuleContentLoaded(
-    int moduleId, {
-    bool force = false,
-  }) async {
-    if (_loadingModuleIds.contains(moduleId)) return;
-    final cached = _moduleContentCache[moduleId];
-    if (cached != null &&
-        (!force || cached.status == ModuleContentStatus.success)) {
-      return;
-    }
-    final cubit = context.read<ModuleContentCubit>();
-    setState(() {
-      _loadingModuleIds.add(moduleId);
-      _moduleContentCache.remove(moduleId);
-    });
-
-    final detailFuture = locator<HomeService>().fetchModuleDetail(
-      courseId: widget.courseId,
-      moduleId: moduleId,
-    );
-    final contentFuture = cubit.fetch(moduleId, courseId: widget.courseId);
-
-    final results = await Future.wait([detailFuture, contentFuture]);
-    final detailResult = results[0] as Result<CourseModuleModel>;
-    final contentResult = results[1] as ModuleContentState;
-
-    if (!mounted) return;
-    setState(() {
-      _loadingModuleIds.remove(moduleId);
-      _moduleContentCache[moduleId] = contentResult;
-      if (detailResult.isSuccess) {
-        _detailedModulesCache[moduleId] = detailResult.dataOrNull!;
-      }
-    });
-  }
-
-  /// Folds a just-saved submission into the cached content so the assignment
-  /// tile flips to "submitted" without a refetch.
-  void _cacheSubmission(int moduleId, AssignmentSubmissionModel submission) {
-    final cached = _moduleContentCache[moduleId];
-    if (cached == null) return;
-    setState(() {
-      _moduleContentCache[moduleId] = cached.copyWith(
-        submissionsByAssignmentId: {
-          ...cached.submissionsByAssignmentId,
-          submission.assignmentId: submission,
-        },
-      );
-    });
-  }
-
-  /// Expands/collapses the module at [index], kicking off its content load the
-  /// first time it opens. The fetch runs outside the `setState` so it can drive
-  /// its own rebuilds as it starts and finishes.
-  void _toggleModule(int index, CourseModuleModel module) {
-    final wasExpanded = _expandedIndices.contains(index);
-    setState(() {
-      if (wasExpanded) {
-        _expandedIndices.remove(index);
-      } else {
-        _expandedIndices.add(index);
-      }
-    });
-    if (!wasExpanded && !module.isOffer && !module.isLocked) {
-      _ensureModuleContentLoaded(module.id);
-    }
-  }
+  void _toggle(int sectionId) => setState(() {
+    if (!_expanded.remove(sectionId)) _expanded.add(sectionId);
+  });
 
   @override
   Widget build(BuildContext context) {
-    final displayedModules = _displayedModules;
-    final hasMore =
-        widget.modules.length > _initialModuleCount && !_showAllModules;
+    final colors = context.colors;
+    final sections = widget.sections;
+    final lessonCount = sections.fold<int>(0, (n, s) => n + s.lessons.length);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel('Course content'),
-        const SizedBox(height: AppConstants.spacingSm),
-        if (widget.modules.isEmpty)
+        _SectionLabel('Course curriculum'),
+        if (sections.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingXs),
           Text(
-            'Course content will appear here soon.',
+            '${_plural(sections.length, 'section')} · '
+            '${_plural(lessonCount, 'lesson')}',
+            style: context.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: AppConstants.spacingSm),
+        if (sections.isEmpty)
+          Text(
+            'The curriculum will appear here soon.',
             style: context.textTheme.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
+              color: colors.onSurfaceVariant,
             ),
           )
         else
           Container(
             decoration: BoxDecoration(
-              color: context.colors.surfaceContainerLowest,
+              color: colors.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(AppConstants.radius),
               border: Border.all(
-                color: context.colors.outlineVariant.withValues(alpha: 0.6),
+                color: colors.outlineVariant.withValues(alpha: 0.6),
               ),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                for (int i = 0; i < displayedModules.length; i++) ...[
+                for (final (i, section) in sections.indexed) ...[
                   if (i > 0)
                     Divider(
                       height: 1,
                       thickness: 1,
-                      indent: AppConstants.spacingMd,
-                      endIndent: AppConstants.spacingMd,
-                      color: context.colors.outlineVariant.withValues(
-                        alpha: 0.6,
-                      ),
+                      color: colors.outlineVariant.withValues(alpha: 0.6),
                     ),
-                  _ModuleTile(
-                    module:
-                        _detailedModulesCache[displayedModules[i].id] ??
-                        displayedModules[i],
-                    courseId: widget.courseId,
-                    isLoggedIn: widget.isLoggedIn,
-                    isExpanded: _expandedIndices.contains(i),
-                    onToggle: () => _toggleModule(
-                      i,
-                      _detailedModulesCache[displayedModules[i].id] ??
-                          displayedModules[i],
-                    ),
-                    cachedContent: _moduleContentCache[displayedModules[i].id],
-                    isLoadingContent: _loadingModuleIds.contains(
-                      displayedModules[i].id,
-                    ),
-                    onRetryContent: () => _ensureModuleContentLoaded(
-                      displayedModules[i].id,
-                      force: true,
-                    ),
-                    onSubmissionSaved: (submission) =>
-                        _cacheSubmission(displayedModules[i].id, submission),
+                  _SectionTile(
+                    section: section,
+                    isExpanded: _expanded.contains(section.id),
+                    onToggle: () => _toggle(section.id),
                   ),
                 ],
-                if (hasMore)
-                  Padding(
-                    padding: const EdgeInsets.all(AppConstants.spacingMd),
-                    child: CustomButton.outlined(
-                      text:
-                          'Show more (${widget.modules.length - _initialModuleCount} more)',
-                      icon: const Icon(Icons.expand_more_rounded, size: 18),
-                      onPressed: () => setState(() => _showAllModules = true),
-                      isFullWidth: true,
-                    ),
-                  ),
               ],
             ),
           ),
       ],
     );
   }
+
+  static String _plural(int count, String noun) =>
+      '$count $noun${count == 1 ? '' : 's'}';
 }
 
-/// A single module tile that expands to show its content.
-class _ModuleTile extends StatelessWidget {
-  const _ModuleTile({
-    required this.module,
-    required this.courseId,
-    required this.isLoggedIn,
+/// One section: a tappable header, and its lessons once open.
+class _SectionTile extends StatelessWidget {
+  const _SectionTile({
+    required this.section,
     required this.isExpanded,
     required this.onToggle,
-    required this.isLoadingContent,
-    required this.onRetryContent,
-    required this.onSubmissionSaved,
-    this.cachedContent,
   });
 
-  final CourseModuleModel module;
-  final int courseId;
-  final bool isLoggedIn;
+  final CourseSectionSummary section;
   final bool isExpanded;
   final VoidCallback onToggle;
-  final ModuleContentState? cachedContent;
-  final bool isLoadingContent;
-  final VoidCallback onRetryContent;
-  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final lessons = section.lessons;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Module header - always visible
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.spacingMd,
-                vertical: AppConstants.spacingSm,
-              ),
-              child: Row(
-                children: [
-                  if (module.isOffer) ...[
-                    Icon(
-                      Icons.local_offer_rounded,
-                      size: 16,
-                      color: context.colors.primary,
-                    ),
-                    const SizedBox(width: AppConstants.spacingSm),
-                  ] else ...[
-                    Icon(
-                      module.hasRecording
-                          ? Icons.play_circle_outline_rounded
-                          : Icons.videocam_rounded,
-                      size: 16,
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppConstants.spacingSm),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+        InkWell(
+          onTap: onToggle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConstants.spacingMd,
+              vertical: AppConstants.spacingMd - 2,
+            ),
+            child: Row(
+              children: [
+                AnimatedRotation(
+                  turns: isExpanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spacingSm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        section.title,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
+                        ),
+                      ),
+                      if (lessons.isNotEmpty) ...[
+                        const SizedBox(height: 2),
                         Text(
-                          module.title,
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            height: 1.2,
-                            fontSize: 14,
+                          '${lessons.length} '
+                          'lesson${lessons.length == 1 ? '' : 's'}',
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                        if (module.isLocked)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 1),
-                            child: Text(
-                              'Locked',
-                              style: context.textTheme.labelSmall?.copyWith(
-                                color: context.colors.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
                       ],
-                    ),
+                    ],
                   ),
-                  if (module.isLocked)
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 16,
-                      color: context.colors.onSurfaceVariant,
-                    )
-                  else
-                    AnimatedRotation(
-                      turns: isExpanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        Icons.expand_more_rounded,
-                        size: 20,
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
+                ),
+                if (section.isFree) ...[
+                  const SizedBox(width: AppConstants.spacingSm),
+                  // "Free preview", not "Free" — the course's own price says
+                  // "Free" too, and one word shouldn't mean both things on the
+                  // same screen.
+                  const _CurriculumTag(label: 'Free preview'),
                 ],
-              ),
+              ],
             ),
           ),
         ),
-        // Expandable content
         AnimatedContentSwitcher(
           duration: const Duration(milliseconds: 200),
           child: isExpanded
               ? Padding(
-                  key: ValueKey('expanded-${module.id}'),
-                  padding: const EdgeInsets.fromLTRB(
-                    AppConstants.spacingMd,
-                    0,
-                    AppConstants.spacingMd,
-                    AppConstants.spacingSm,
+                  key: ValueKey('section-${section.id}'),
+                  padding: const EdgeInsets.only(
+                    bottom: AppConstants.spacingSm,
                   ),
-                  child: module.isOffer
-                      ? OfferCard(
-                          module: module,
-                          onRespond: () => context
-                              .read<CourseDetailCubit>()
-                              .respondToOffer(module.id),
-                          compact: true,
-                        )
-                      : _DayPanel(
-                          module: module,
-                          courseId: courseId,
-                          isLoggedIn: isLoggedIn,
-                          cachedContent: cachedContent,
-                          isLoadingContent: isLoadingContent,
-                          onRetryContent: onRetryContent,
-                          onSubmissionSaved: onSubmissionSaved,
-                        ),
+                  child: Column(
+                    children: [
+                      for (final lesson in lessons) _LessonRow(lesson: lesson),
+                    ],
+                  ),
                 )
               : const SizedBox.shrink(key: ValueKey('collapsed')),
         ),
@@ -1644,594 +1323,104 @@ class _ModuleTile extends StatelessWidget {
   }
 }
 
-/// One day's content: title + description, then the day's actions — join the
-/// live class, resources, the recording, notes, assignments and a way to ask
-/// the instructor something.
-class _DayPanel extends StatelessWidget {
-  const _DayPanel({
-    required this.module,
-    required this.courseId,
-    required this.isLoggedIn,
-    required this.isLoadingContent,
-    required this.onRetryContent,
-    required this.onSubmissionSaved,
-    this.cachedContent,
-  });
+/// One lesson. Playable ones open the video; locked ones say so and stay put —
+/// there is nothing behind them to show until the course is bought.
+class _LessonRow extends StatelessWidget {
+  const _LessonRow({required this.lesson});
 
-  final CourseModuleModel module;
-  final int courseId;
-  final bool isLoggedIn;
-  final ModuleContentState? cachedContent;
-  final bool isLoadingContent;
-  final VoidCallback onRetryContent;
-  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
+  final CourseLessonSummary lesson;
 
   @override
   Widget build(BuildContext context) {
-    final description = module.description?.trim();
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingSm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            module.title,
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              height: 1.25,
+    final colors = context.colors;
+    final playable = lesson.isPlayable;
+    final icon = lesson.type == 'article'
+        ? Icons.article_outlined
+        : Icons.play_circle_outline_rounded;
+    final duration = lesson.formattedDuration;
+
+    return InkWell(
+      onTap: playable
+          ? () => openVideoPlayer(
+              context,
+              url: lesson.videoUrl,
+              title: lesson.title,
+            )
+          : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppConstants.spacingMd + AppConstants.spacingLg,
+          AppConstants.spacingSm,
+          AppConstants.spacingMd,
+          AppConstants.spacingSm,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              playable ? icon : Icons.lock_outline_rounded,
+              size: 16,
+              color: playable ? colors.primary : colors.onSurfaceVariant,
             ),
-          ),
-          const SizedBox(height: AppConstants.spacingSm),
-          _DayStatusLine(module: module),
-          if (description != null && description.isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingSm),
-            Text(
-              stripHtml(description),
-              style: context.textTheme.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-                height: 1.45,
+            const SizedBox(width: AppConstants.spacingSm),
+            Expanded(
+              child: Text(
+                lesson.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: playable ? null : colors.onSurfaceVariant,
+                  height: 1.3,
+                ),
               ),
             ),
+            if (lesson.isPlayablePreview) ...[
+              const SizedBox(width: AppConstants.spacingSm),
+              const _CurriculumTag(label: 'Preview'),
+            ],
+            if (duration != null) ...[
+              const SizedBox(width: AppConstants.spacingSm),
+              Text(
+                duration,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
-          if (module.isLocked)
-            _DayLockedNotice(isLoggedIn: isLoggedIn)
-          else
-            _DayActions(
-              module: module,
-              courseId: courseId,
-              cachedContent: cachedContent,
-              isLoadingContent: isLoadingContent,
-              onRetryContent: onRetryContent,
-              onSubmissionSaved: onSubmissionSaved,
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// "Live now" / "Scheduled" / "Completed" pill, plus the class date.
-class _DayStatusLine extends StatelessWidget {
-  const _DayStatusLine({required this.module});
+/// The small brand-tinted tag used for "Free" and "Preview".
+class _CurriculumTag extends StatelessWidget {
+  const _CurriculumTag({required this.label});
 
-  final CourseModuleModel module;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final (String label, Color color) = module.isLive
-        ? ('Live now', colors.error)
-        : module.isCompleted
-        ? ('Completed', AppColors.successColor(context))
-        : ('Scheduled', colors.onSurfaceVariant);
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: AppConstants.spacingSm,
-      runSpacing: 4,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppConstants.radius),
-          ),
-          child: Text(
-            label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        if (module.startTime != null)
-          Text(
-            DateFormat.yMMMEd().format(module.startTime!.toLocal()),
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Shown instead of the day's actions until the student can access it.
-class _DayLockedNotice extends StatelessWidget {
-  const _DayLockedNotice({required this.isLoggedIn});
-
-  final bool isLoggedIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingMd),
-      child: Row(
-        children: [
-          Icon(
-            Icons.lock_outline_rounded,
-            size: 18,
-            color: colors.onSurfaceVariant,
-          ),
-          const SizedBox(width: AppConstants.spacingSm),
-          Expanded(
-            child: Text(
-              isLoggedIn
-                  ? 'Enroll in this course to unlock this class.'
-                  : 'Log in and enroll to unlock this class.',
-              style: context.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The bulleted action list for an unlocked day. Each block hides itself when
-/// the day has nothing of that kind.
-class _DayActions extends StatelessWidget {
-  const _DayActions({
-    required this.module,
-    required this.courseId,
-    required this.isLoadingContent,
-    required this.onRetryContent,
-    required this.onSubmissionSaved,
-    this.cachedContent,
-  });
-
-  final CourseModuleModel module;
-  final int courseId;
-
-  /// This day's notes/resources/assignments, once [_ContentPreviewState] has
-  /// them. Null while the fetch is still out (or was never made).
-  final ModuleContentState? cachedContent;
-  final bool isLoadingContent;
-  final VoidCallback onRetryContent;
-  final ValueChanged<AssignmentSubmissionModel> onSubmissionSaved;
-
-  /// "8:00 – 9:00 PM" from the module's start/end, or just the start.
-  String? get _classTime {
-    final start = module.startTime?.toLocal();
-    if (start == null) return null;
-    final end = module.endTime?.toLocal();
-    final fmt = DateFormat.jm();
-    return end == null
-        ? fmt.format(start)
-        : '${fmt.format(start)} – ${fmt.format(end)}';
-  }
-
-  Future<void> _join(BuildContext context) async {
-    final opened = await openExternalUrl(module.liveClassUrl);
-    if (!opened && context.mounted) {
-      context.showSnackBar("Couldn't open the live class", isError: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final content = cachedContent;
-    final loading =
-        isLoadingContent || content?.status == ModuleContentStatus.loading;
-    // No content and nothing in flight means the fetch failed (or never ran) —
-    // offer the retry rather than sitting on a skeleton forever.
-    final failed =
-        !loading &&
-        (content == null || content.status == ModuleContentStatus.failure);
-    final notes = content?.notes ?? const <ModuleNoteModel>[];
-    final resources = content?.resources ?? const <ModuleResourceModel>[];
-    final assignments = content?.assignments ?? const <ModuleAssignmentModel>[];
-    final submissions = content?.submissionsByAssignmentId ?? const {};
-    final time = _classTime;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // One class, one way in — the live link first, the recording only when
-        // there's no link, and an explicit note when neither has been posted.
-        // Mirrors `_HeroActions` on the learn screen; the two must not disagree.
-        if (module.hasLiveClass)
-          _DaySection(
-            icon: Icons.videocam_rounded,
-            label: time == null ? 'Join class' : 'Join class ($time)',
-            child: CustomButton(
-              text: module.isLive ? 'Join live class' : 'Join class',
-              icon: const Icon(Icons.videocam_rounded, size: 18),
-              onPressed: () => _join(context),
-            ),
-          )
-        else if (module.hasRecording)
-          _DaySection(
-            icon: Icons.play_circle_outline_rounded,
-            label: 'Recorded class',
-            child: CustomButton(
-              text: 'Watch recording',
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              onPressed: () => openVideoPlayer(
-                context,
-                url: module.recordedClassUrl,
-                title: module.title,
-              ),
-            ),
-          )
-        else
-          _DaySection(
-            icon: Icons.link_off_rounded,
-            label: 'Class link',
-            child: _DayLinkPending(isCompleted: module.isCompleted),
-          ),
-        if (loading)
-          const _DayContentSkeleton()
-        else if (failed)
-          _DayContentError(onRetry: onRetryContent)
-        else ...[
-          if (resources.isNotEmpty)
-            _DaySection(
-              icon: Icons.folder_open_rounded,
-              label: 'Resources',
-              child: Wrap(
-                spacing: AppConstants.spacingSm,
-                runSpacing: AppConstants.spacingSm,
-                children: [
-                  for (final r in resources) _ResourceChip(resource: r),
-                ],
-              ),
-            ),
-          if (notes.isNotEmpty)
-            _DaySection(
-              icon: Icons.sticky_note_2_outlined,
-              label: 'Notes',
-              child: Wrap(
-                spacing: AppConstants.spacingSm,
-                runSpacing: AppConstants.spacingSm,
-                children: [for (final n in notes) _NoteChip(note: n)],
-              ),
-            ),
-          if (assignments.isNotEmpty)
-            _DaySection(
-              icon: Icons.assignment_outlined,
-              label: 'Assignments',
-              child: Column(
-                children: [
-                  for (final a in assignments)
-                    ModuleAssignmentTile(
-                      assignment: a,
-                      submission: submissions[a.id],
-                      onSubmit: () => _openSubmitSheet(context, a),
-                    ),
-                ],
-              ),
-            ),
-        ],
-        _DaySection(
-          icon: Icons.help_outline_rounded,
-          label: 'Your notes or query',
-          child: CustomButton.outlined(
-            text: 'Ask the instructor',
-            icon: const Icon(Icons.forum_outlined, size: 18),
-            onPressed: () => context.pushNamed(
-              AppRoutes.courseForum,
-              pathParameters: {'courseId': '$courseId'},
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _openSubmitSheet(
-    BuildContext context,
-    ModuleAssignmentModel assignment,
-  ) {
-    final cubit = context.read<ModuleContentCubit>();
-    final content = cachedContent;
-    AssignmentSubmitSheet.show(
-      context,
-      assignment: assignment,
-      initialNotes: content?.submissionFor(assignment.id)?.notes ?? '',
-      onSubmit: (notes) async {
-        final submission = await cubit.submitAssignment(assignment.id, notes);
-        // The cubit's own state isn't what this panel renders — fold the
-        // submission into the cached content so the tile flips to "submitted".
-        if (submission != null) onSubmissionSaved(submission);
-        return submission != null;
-      },
-    );
-  }
-}
-
-/// Placeholder where a day's join button would sit — the class carries neither
-/// a live link nor a recording yet.
-class _DayLinkPending extends StatelessWidget {
-  const _DayLinkPending({required this.isCompleted});
-
-  final bool isCompleted;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Container(
-      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.spacingSm,
+        vertical: 2,
+      ),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Join class link not available yet',
-            style: context.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            isCompleted
-                ? 'No link or recording has been posted for this class.'
-                : 'It shows up here the moment your instructor publishes it.',
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.35,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One bulleted block in the day panel: a small icon + label, then its content.
-class _DaySection extends StatelessWidget {
-  const _DaySection({
-    required this.icon,
-    required this.label,
-    required this.child,
-  });
-
-  final IconData icon;
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: colors.primary),
-              const SizedBox(width: AppConstants.spacingSm),
-              Expanded(
-                child: Text(
-                  label,
-                  style: context.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppConstants.spacingSm),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-/// A compact resource pill — ".pdf" / ".img" style, opens externally.
-class _ResourceChip extends StatelessWidget {
-  const _ResourceChip({required this.resource});
-
-  final ModuleResourceModel resource;
-
-  Future<void> _open(BuildContext context) async {
-    final url = resource.primaryUrl;
-    if (url == null) {
-      context.showSnackBar('This resource is unavailable');
-      return;
-    }
-    final opened = await openExternalUrl(url);
-    if (!opened && context.mounted) {
-      context.showSnackBar("Couldn't open this resource", isError: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return _Chip(
-      icon: resource.icon,
-      label: resource.title.trim().isEmpty
-          ? resource.type.toUpperCase()
-          : resource.title.trim(),
-      trailing: Icon(
-        Icons.open_in_new_rounded,
-        size: 13,
-        color: colors.primary,
-      ),
-      onTap: () => _open(context),
-    );
-  }
-}
-
-/// A note pill; tapping opens the full note (content + attachments).
-class _NoteChip extends StatelessWidget {
-  const _NoteChip({required this.note});
-
-  final ModuleNoteModel note;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Chip(
-      icon: Icons.sticky_note_2_outlined,
-      label: note.title.trim().isEmpty ? 'Note' : note.title.trim(),
-      onTap: () => CustomBottomSheet.show<void>(
-        context: context,
-        title: note.title.trim().isEmpty ? 'Note' : note.title.trim(),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (note.content.trim().isNotEmpty)
-                Text(
-                  stripHtml(note.content),
-                  style: context.textTheme.bodyMedium?.copyWith(height: 1.5),
-                ),
-              for (final file in note.files) LearnFileRow(file: file),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The shared pill shape behind resource/note chips.
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(AppConstants.radius),
-      child: InkWell(
-        onTap: onTap,
+        color: colors.primary.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(AppConstants.radius),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConstants.spacingSm + 2,
-            vertical: AppConstants.spacingSm,
-          ),
-          constraints: const BoxConstraints(maxWidth: 220),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppConstants.radius),
-            border: Border.all(color: AppColors.courseBorder),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: colors.primary),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 6), trailing!],
-            ],
-          ),
+      ),
+      child: Text(
+        label,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: colors.primary,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
 }
-
-/// Placeholder rows while the day's notes/resources/assignments load.
-class _DayContentSkeleton extends StatelessWidget {
-  const _DayContentSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: AppConstants.spacingLg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ShimmerBox(width: 120, height: 14),
-          SizedBox(height: AppConstants.spacingSm),
-          ShimmerBox(width: double.infinity, height: 38),
-          SizedBox(height: AppConstants.spacingMd),
-          ShimmerBox(width: 100, height: 14),
-          SizedBox(height: AppConstants.spacingSm),
-          ShimmerBox(width: double.infinity, height: 38),
-        ],
-      ),
-    );
-  }
-}
-
-/// Shown in a day panel when its notes/resources/assignments couldn't be
-/// fetched. Deliberately quiet — the class link above it still works.
-class _DayContentError extends StatelessWidget {
-  const _DayContentError({required this.onRetry});
-
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-      child: Row(
-        children: [
-          Icon(
-            Icons.cloud_off_rounded,
-            size: 18,
-            color: colors.onSurfaceVariant,
-          ),
-          const SizedBox(width: AppConstants.spacingSm),
-          Expanded(
-            child: Text(
-              "Couldn't load this class's materials.",
-              style: context.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          TextButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Shared building blocks ─────────────────────────────────────────────────
 
 /// Thin wrapper over the shared [SectionHeader] so every in-page subsection
 /// ("Description", "Requirements", "Instructor", …) reads with the same bold
