@@ -26,6 +26,7 @@ import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
 import 'package:course_fisher/feature/onboarding/index.dart';
 import 'package:course_fisher/feature/profile/index.dart';
+import 'package:course_fisher/feature/wallet/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
 
 Map<String, dynamic> _courseJson(int id, String title) => {
@@ -389,6 +390,75 @@ class _FakeProfileService implements ProfileService {
 /// Mirrors the learn endpoints. Module 16 is unlocked but *scheduled with no
 /// recording* — so the player shows its placeholder (no platform WebView) while
 /// still loading the module's notes/assignments for the sub-tabs.
+/// Stands in for the wallet API. Course detail loads the course's order on
+/// every open, so without this the screen awaits a real network call and never
+/// reaches its success state under test.
+class _FakePaymentService implements PaymentService {
+  /// Orders keyed by course id — empty by default, so a course simply has no
+  /// order. Populate it to exercise the payment-proof card.
+  final Map<int, PaymentTransactionModel> transactionsByCourse = {};
+
+  /// Every `GET /transactions?courseId=` — one entry per call, so a test can
+  /// prove the screen asks once rather than pulling the whole wallet.
+  final List<int> courseLookups = [];
+
+  @override
+  Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
+    int courseId,
+  ) async {
+    courseLookups.add(courseId);
+    final match = transactionsByCourse[courseId];
+    return match == null
+        ? const Result.failure(
+            Failure.notFound('No transaction found for this course.'),
+          )
+        : Result.success(match);
+  }
+
+  @override
+  Future<Result<List<PaymentTransactionModel>>> fetchMyTransactions({
+    String? status,
+  }) async => Result.success(transactionsByCourse.values.toList());
+
+  @override
+  Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions() =>
+      fetchMyTransactions(status: 'pending');
+
+  @override
+  Future<Result<PaymentTransactionModel>> fetchTransaction(int id) async {
+    for (final t in transactionsByCourse.values) {
+      if (t.id == id) return Result.success(t);
+    }
+    return const Result.failure(Failure.notFound('Payment not found.'));
+  }
+
+  @override
+  Future<Result<EnrollmentIntentResult>> createEnrollmentIntent({
+    required int courseId,
+    String mode = 'full',
+    List<int>? sectionIds,
+    List<int>? bundleIds,
+    String? couponCode,
+    String provider = 'esewa_sdk',
+  }) async => Result.success(
+    EnrollmentIntentResult.fromJson(const {'status': 'pending'}),
+  );
+
+  @override
+  Future<Result<EsewaSdkPayment>> initiatePayment({
+    required int transactionId,
+    String provider = 'esewa_sdk',
+  }) async =>
+      const Result.failure(Failure.unknown('No gateway in the test harness.'));
+
+  @override
+  Future<Result<PaymentStatusModel>> fetchPaymentStatus({
+    required String providerRef,
+    String provider = 'esewa_sdk',
+  }) async =>
+      const Result.failure(Failure.unknown('No gateway in the test harness.'));
+}
+
 class _FakeLearnService implements LearnService {
   final List<({int courseId, int moduleId})> offerResponses = [];
 
@@ -396,6 +466,10 @@ class _FakeLearnService implements LearnService {
   /// notes/resources/assignments/announcements/progress as one fan-out, so any
   /// id landing here means that module went to the network.
   final List<int> contentFetches = [];
+
+  /// Every `GET /courses/:id/modules/:moduleId` — one entry per call, so a
+  /// repeat shows up as a duplicate.
+  final List<int> detailFetches = [];
 
   @override
   Future<Result<ModuleOfferResponse>> respondToOffer({
@@ -450,6 +524,8 @@ class _FakeLearnService implements LearnService {
         'isUnlocked': true,
         'hasResponded': false,
       }),
+      // Trimmed exactly like the real list payload: no link, no schedule —
+      // those only come back from `/courses/:id/modules/:moduleId`.
       CourseModuleModel.fromJson({
         'id': 16,
         'courseId': courseId,
@@ -458,8 +534,6 @@ class _FakeLearnService implements LearnService {
         'description': 'Variables, functions, control flow.',
         'order': 2,
         'status': 'scheduled',
-        'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
-        'startTime': '2026-07-27T15:57:47.512Z',
         'isUnlocked': true,
       }),
       CourseModuleModel.fromJson({
@@ -474,13 +548,50 @@ class _FakeLearnService implements LearnService {
     ]);
   }
 
+  /// Mirrors the real detail payload: each day carries its **own** join link
+  /// and window, and — like the live API — none of them state `isUnlocked`.
+  static const _moduleDetails = <int, Map<String, dynamic>>{
+    16: {
+      'id': 16,
+      'title': 'JavaScript Fundamentals & the DOM',
+      'status': 'scheduled',
+      'joinClassUrl': 'https://meet.google.com/day-one-link',
+      'startTime': '2026-07-27T15:57:47.512Z',
+      'endTime': '2026-07-27T16:57:47.512Z',
+    },
+    17: {
+      'id': 17,
+      'title': 'React.js: Components, Hooks & State',
+      'status': 'scheduled',
+      'joinClassUrl': 'https://meet.google.com/day-two-link',
+      'startTime': '2026-07-28T15:57:47.512Z',
+      'endTime': '2026-07-28T17:57:47.512Z',
+    },
+    27: {
+      'id': 27,
+      'title': 'You will get first 2 live classes for free',
+      'type': 'offer',
+      'offerData': {'image': '', 'layout': 'info'},
+      'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
+      'recordedClassUrl': '',
+      'liveEndedAt': '2026-07-27T17:03:35.728Z',
+      'status': 'completed',
+      'hasResponded': true,
+    },
+  };
+
   @override
   Future<Result<CourseModuleModel>> fetchModuleDetail({
     required int courseId,
     required int moduleId,
   }) async {
-    final modulesResult = await fetchModules(courseId);
-    final list = modulesResult.dataOrNull ?? [];
+    detailFetches.add(moduleId);
+    final detail = _moduleDetails[moduleId];
+    if (detail != null) {
+      return Result.success(CourseModuleModel.fromJson(detail));
+    }
+    // Course 20's classes are defined inline on the list, so echo those back.
+    final list = (await fetchModules(courseId)).dataOrNull ?? [];
     final match = list.firstWhere(
       (m) => m.id == moduleId,
       orElse: () => CourseModuleModel(
@@ -962,7 +1073,9 @@ void main() {
       ..unregister<ChatService>()
       ..registerLazySingleton<ChatService>(_FakeChatService.new)
       ..unregister<ForumService>()
-      ..registerLazySingleton<ForumService>(_FakeForumService.new);
+      ..registerLazySingleton<ForumService>(_FakeForumService.new)
+      ..unregister<PaymentService>()
+      ..registerLazySingleton<PaymentService>(_FakePaymentService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1193,6 +1306,57 @@ void main() {
     expect(find.text('Watch recording'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Course detail: the receipt action opens the payment page addressed by '
+    'course, not a bottom sheet',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      payments.courseLookups.clear();
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const CourseDetailScreen(courseId: 1),
+          ),
+          GoRoute(
+            path: AppRoutes.transactionForCoursePath,
+            name: AppRoutes.transactionForCourse,
+            builder: (context, state) => Scaffold(
+              body: Center(
+                child: Text('TX PAGE ${state.pathParameters['courseId']}'),
+              ),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          designSize: const Size(375, 812),
+          builder: (context, _) => MaterialApp.router(
+            theme: lightTheme(context),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.tap(find.byIcon(Icons.receipt_long_outlined));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // A pushed route, addressed by course — no sheet in between.
+      expect(find.text('TX PAGE 1'), findsOneWidget);
+      expect(find.text('Bills & Payment Proof'), findsNothing);
+      // And the course's order was looked up once, on the detail screen's load.
+      expect(payments.courseLookups, [1]);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Course detail: tapping an offer card\'s CTA posts /respond and settles '
@@ -1902,6 +2066,48 @@ void main() {
         find.text('This class unlocks when your enrollment is active.'),
         findsWidgets,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Learn screen pulls each day\'s own detail once, and never for a locked one',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final learn = locator<LearnService>() as _FakeLearnService;
+      learn.detailFetches.clear();
+
+      await tester.pumpWidget(
+        _host(
+          const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The list payload carries no link — D1's own `joinClassUrl` arrives from
+      // `/courses/19/modules/16`, and the hero swaps to it.
+      expect(learn.detailFetches, [16]);
+      expect(find.text('Join class'), findsOneWidget);
+      expect(find.text('Join class link not available yet'), findsNothing);
+
+      // D2 (module 17) is locked: no detail call, and it stays locked — the
+      // detail payload omits `isUnlocked`, so a naive overwrite would unlock it.
+      await tester.tap(find.text('D2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(learn.detailFetches, isNot(contains(17)));
+      expect(find.text('Locked for now'), findsOneWidget);
+      expect(find.text('Join class'), findsNothing);
+
+      // Coming back to D1 reuses what was already fetched.
+      await tester.tap(find.text('D1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(learn.detailFetches, [16]);
       expect(tester.takeException(), isNull);
     },
   );

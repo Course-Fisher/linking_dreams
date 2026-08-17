@@ -207,10 +207,9 @@ abstract final class ApiEndpoints {
   static String paymentInitiate(String provider) =>
       '/payments/$provider/initiate';
 
+  /// The caller's orders. Takes `status` and `courseId` as query parameters —
+  /// one course's order comes from `?courseId=`, not a path of its own.
   static const String transactions = '/transactions';
-  static const String myTransactions = '/transactions';
-  static String transactionForCourse(Object courseId) =>
-      '/transactions/course-$courseId';
   static String transaction(Object id) => '/transactions/$id';
   static String transactionInvoice(Object id) => '/transactions/$id/invoice';
   static String transactionReceipt(Object id) => '/transactions/$id/receipt';

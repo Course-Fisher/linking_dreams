@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -114,8 +113,13 @@ class _CourseDetailContent extends StatelessWidget {
           if (state.isLoggedIn) ...[
             _GlassButton(
               icon: Icons.receipt_long_outlined,
-              onTap: () =>
-                  _showBillSheet(context, course.id, state.pendingTransaction),
+              // Straight to the payment screen, addressed by course — it loads
+              // the order from `GET /transactions?courseId=`, the one call this
+              // screen already uses.
+              onTap: () => context.pushNamed(
+                AppRoutes.transactionForCourse,
+                pathParameters: {'courseId': '${course.id}'},
+              ),
             ),
             const SizedBox(width: AppConstants.spacingSm),
           ],
@@ -349,211 +353,6 @@ class _Sheet extends StatelessWidget {
           //   ),
           // ] else
           //   const _LockedExplore(),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Payment details & bill bottom sheet ────────────────────────────────────
-
-void _showBillSheet(
-  BuildContext context,
-  int courseId,
-  PaymentTransactionModel? initialTransaction,
-) {
-  CustomBottomSheet.show<void>(
-    context: context,
-    title: 'Bills & Payment Proof',
-    child: _CourseBillBottomSheet(
-      courseId: courseId,
-      initialTransaction: initialTransaction,
-    ),
-  );
-}
-
-class _CourseBillBottomSheet extends StatefulWidget {
-  const _CourseBillBottomSheet({
-    required this.courseId,
-    this.initialTransaction,
-  });
-
-  final int courseId;
-  final PaymentTransactionModel? initialTransaction;
-
-  @override
-  State<_CourseBillBottomSheet> createState() => _CourseBillBottomSheetState();
-}
-
-class _CourseBillBottomSheetState extends State<_CourseBillBottomSheet> {
-  bool _isLoading = false;
-  PaymentTransactionModel? _transaction;
-  String? _errorMessage;
-
-  @override
-  void initState() {
-    super.initState();
-    _transaction = widget.initialTransaction;
-    _fetchBill();
-  }
-
-  Future<void> _fetchBill() async {
-    if (_transaction == null) {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = null;
-      });
-    }
-    final paymentService = locator<PaymentService>();
-    final result = await paymentService.fetchTransactionForCourse(
-      widget.courseId,
-    );
-    if (!mounted) return;
-
-    result.when(
-      success: (transaction) {
-        setState(() {
-          _isLoading = false;
-          _transaction = transaction;
-          _errorMessage = null;
-        });
-      },
-      failure: (failure) {
-        setState(() {
-          _isLoading = false;
-          if (_transaction == null) {
-            _errorMessage = failure.displayMessage;
-          }
-        });
-      },
-    );
-  }
-
-  /// Downloads/opens the transaction's actual file — the staff-attached
-  /// invoice if there is one, otherwise the student's own payment proof
-  /// (`paymentProofUrl`/`billImage`, same signed image `_PaymentDetailsCard`
-  /// shows above). Both are signed, time-limited URLs off the already-fetched
-  /// [tx], so no extra network call is needed here.
-  Future<void> _downloadTransactionFile(PaymentTransactionModel tx) async {
-    final url = tx.invoiceImage ?? tx.paymentProofUrl ?? tx.billImage;
-    if (url == null) {
-      context.showSnackBar('No downloadable file available yet.');
-      return;
-    }
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!launched && mounted) {
-      context.showSnackBar('Could not download transaction file');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading && _transaction == null) {
-      return const SizedBox(
-        height: 220,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_errorMessage != null && _transaction == null) {
-      return Padding(
-        padding: const EdgeInsets.all(AppConstants.spacingLg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.receipt_long_outlined,
-              size: 48,
-              color: Colors.grey,
-            ),
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: context.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppConstants.spacingLg),
-            FilledButton.icon(
-              onPressed: _fetchBill,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Retry'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final tx = _transaction;
-    if (tx == null) {
-      return Padding(
-        padding: const EdgeInsets.all(AppConstants.spacingLg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.receipt_long_outlined,
-              size: 48,
-              color: Colors.grey,
-            ),
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              'No payment transaction found for this course.',
-              textAlign: TextAlign.center,
-              style: context.textTheme.bodyMedium,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppConstants.spacingMd,
-        vertical: AppConstants.spacingSm,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _PaymentDetailsCard(
-            transaction: tx,
-            isPendingVerification: tx.isAwaitingReview,
-          ),
-          const SizedBox(height: AppConstants.spacingLg),
-          Row(
-            children: [
-              Expanded(
-                child: CustomButton(
-                  text: 'Download Transaction',
-                  icon: const Icon(Icons.file_download_outlined, size: 18),
-                  onPressed: () => _downloadTransactionFile(tx),
-                ),
-              ),
-              const SizedBox(width: AppConstants.spacingSm),
-              Expanded(
-                child: CustomButton.outlined(
-                  text: 'Full Details',
-                  icon: const Icon(Icons.receipt_outlined, size: 18),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    // The order id is already known from this sheet's own
-                    // fetch, so go straight to `GET /transactions/:id`
-                    // instead of the course-only route (which has no id to
-                    // work with and falls back to re-fetching the whole
-                    // `GET /transactions` list to find it).
-                    context.pushNamed(
-                      AppRoutes.transactionDetail,
-                      pathParameters: {'id': '${tx.id}'},
-                      queryParameters: {'courseId': '${widget.courseId}'},
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppConstants.spacingLg),
         ],
       ),
     );

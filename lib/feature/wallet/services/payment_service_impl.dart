@@ -89,22 +89,44 @@ class PaymentServiceImpl implements PaymentService {
   Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
     int courseId,
   ) async {
-    final listResult = await fetchMyTransactions();
-    return listResult.when(
+    final result = await _apiClient.get<List<PaymentTransactionModel>>(
+      ApiEndpoints.transactions,
+      queryParameters: {'courseId': courseId},
+      parser: (json) => parseJsonList(json, PaymentTransactionModel.fromJson),
+    );
+    return result.when(
       success: (transactions) {
-        final matches =
-            transactions.where((t) => t.courseId == courseId).toList()
-              ..sort((a, b) => b.id.compareTo(a.id));
-        if (matches.isNotEmpty) {
-          return Result.success(matches.first);
-        }
-        return const Result.failure(
-          Failure.notFound('No transaction found for this course.'),
-        );
+        final match = _pickForCourse(transactions);
+        return match == null
+            ? const Result.failure(
+                Failure.notFound('No transaction found for this course.'),
+              )
+            : Result.success(match);
       },
-      failure: (failure) => Result.failure(failure),
+      failure: Result.failure,
     );
   }
+
+  /// The order to show when a course has more than one — a failed attempt
+  /// followed by the one that went through, say. A settled order beats an
+  /// in-flight one, and the most recent beats an older one.
+  static PaymentTransactionModel? _pickForCourse(
+    List<PaymentTransactionModel> transactions,
+  ) {
+    if (transactions.isEmpty) return null;
+    final sorted = [...transactions]
+      ..sort((a, b) {
+        final byStatus = _statusRank(b).compareTo(_statusRank(a));
+        if (byStatus != 0) return byStatus;
+        final aAt = a.createdAt, bAt = b.createdAt;
+        if (aAt != null && bAt != null) return bAt.compareTo(aAt);
+        return b.id.compareTo(a.id);
+      });
+    return sorted.first;
+  }
+
+  static int _statusRank(PaymentTransactionModel t) =>
+      t.isCompleted ? 2 : (t.isFailed ? 1 : 0);
 
   @override
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id) {

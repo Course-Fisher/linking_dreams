@@ -20,6 +20,12 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
   /// follows a tap from the row all the way to the order it landed on.
   static const String _tag = 'NOTIFY';
 
+  /// The id the *caller* opened this screen with, which is not the same as the
+  /// id it resolved to. Null when the screen was addressed by course, and a
+  /// refresh then repeats the course lookup rather than switching to a
+  /// by-id fetch the caller never asked for.
+  int? _requestedTransactionId;
+
   /// Opens one order. Give it [transactionId], [courseId], or both.
   ///
   /// [transactionId] is treated as a **candidate**, not a certainty: a
@@ -34,6 +40,7 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
       transactionId != null || courseId != null,
       'load needs an order id, a course id, or both',
     );
+    _requestedTransactionId = transactionId;
     emit(
       TransactionDetailState(
         status: TransactionDetailStatus.loading,
@@ -73,12 +80,16 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
       return;
     }
 
-    final recovered = await _service.fetchMyTransactions();
+    // One server-filtered call — the course's own order — rather than pulling
+    // every transaction down and sifting for it here.
+    final recovered = await _service.fetchTransactionForCourse(courseId);
     if (isClosed) return;
     final match = recovered.when(
-      success: (transactions) => _pickForCourse(transactions, courseId),
+      success: (transaction) => transaction,
       failure: (f) {
-        failure ??= f;
+        // "This course has no order" is what the friendlier copy below is for;
+        // only a real failure (offline, server) is worth surfacing verbatim.
+        if (f is! NotFoundFailure) failure ??= f;
         return null;
       },
     );
@@ -104,7 +115,7 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
   }
 
   Future<void> refresh() async {
-    final id = state.transactionId;
+    final id = _requestedTransactionId;
     final courseId = state.courseId;
     if (id == null && courseId == null) return;
     await load(transactionId: id, courseId: courseId);
@@ -114,8 +125,9 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
     safeEmit(
       TransactionDetailState(
         status: TransactionDetailStatus.success,
-        // The *resolved* id, so a later refresh re-fetches this exact order
-        // rather than repeating the lookup.
+        // The *resolved* id — what the screen displays and links out to. A
+        // refresh doesn't read it; that follows how the caller addressed this
+        // screen (see [_requestedTransactionId]).
         transactionId: transaction.id,
         courseId: transaction.courseId ?? courseId,
         transaction: transaction,
@@ -136,22 +148,4 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
   /// The order a course-only reference means: its latest *settled* payment
   /// (completed beats failed beats pending — a `transaction_completed`
   /// notification is about money that went through), newest first within that.
-  static PaymentTransactionModel? _pickForCourse(
-    List<PaymentTransactionModel> transactions,
-    int courseId,
-  ) {
-    final mine = transactions.where((t) => t.courseId == courseId).toList();
-    if (mine.isEmpty) return null;
-    mine.sort((a, b) {
-      final byStatus = _statusRank(b).compareTo(_statusRank(a));
-      if (byStatus != 0) return byStatus;
-      final aAt = a.createdAt, bAt = b.createdAt;
-      if (aAt != null && bAt != null) return bAt.compareTo(aAt);
-      return b.id.compareTo(a.id);
-    });
-    return mine.first;
-  }
-
-  static int _statusRank(PaymentTransactionModel t) =>
-      t.isCompleted ? 2 : (t.isFailed ? 1 : 0);
 }

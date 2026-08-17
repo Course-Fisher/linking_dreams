@@ -220,6 +220,40 @@ class CourseModuleModel {
   bool get isPlayable =>
       isUnlocked && (hasRecording || (isLive && hasLiveClass));
 
+  /// Folds `GET /courses/:id/modules/:moduleId` into the row this came from in
+  /// `GET /courses/:id/modules`.
+  ///
+  /// The list payload is trimmed — no links, no schedule — so every class needs
+  /// its own detail call to know when it runs and where to join. [detail] wins
+  /// wherever it has something to say, with two carve-outs:
+  ///
+  /// * **Access.** The detail response doesn't send `isUnlocked`, and
+  ///   `fromJson` defaults a missing one to *unlocked* — taking it from there
+  ///   would quietly unlock every locked class the student opened.
+  /// * **Anything else it omits** (a `courseId`, an `order`) falls back to the
+  ///   list row rather than being blanked out.
+  CourseModuleModel mergeDetail(CourseModuleModel detail) => CourseModuleModel(
+    id: id,
+    title: detail.title.isNotEmpty ? detail.title : title,
+    courseId: detail.courseId ?? courseId,
+    bundleId: detail.bundleId ?? bundleId,
+    description: detail.description ?? description,
+    order: detail.order ?? order,
+    type: detail.type ?? type,
+    offerData: detail.offerData ?? offerData,
+    joinClassUrl: detail.joinClassUrl ?? joinClassUrl,
+    recordedClassUrl: detail.recordedClassUrl ?? recordedClassUrl,
+    startTime: detail.startTime ?? startTime,
+    endTime: detail.endTime ?? endTime,
+    liveStartedAt: detail.liveStartedAt ?? liveStartedAt,
+    liveEndedAt: detail.liveEndedAt ?? liveEndedAt,
+    isPublished: detail.isPublished,
+    status: detail.status == ModuleStatus.unknown ? status : detail.status,
+    isAdminCreated: detail.isAdminCreated,
+    isUnlocked: isUnlocked,
+    hasResponded: detail.hasResponded ?? hasResponded,
+  );
+
   CourseModuleModel copyWith({bool? isUnlocked, bool? hasResponded}) {
     return CourseModuleModel(
       id: id,

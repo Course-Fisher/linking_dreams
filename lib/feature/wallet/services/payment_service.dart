@@ -44,18 +44,18 @@ abstract interface class PaymentService {
   /// checkout resumes on it via [initiatePayment].
   Future<Result<List<PaymentTransactionModel>>> fetchPendingTransactions();
 
-  /// `GET /transactions/my` — the caller's orders, newest first, optionally
-  /// narrowed to one [status].
-  ///
-  /// The second recovery lookup: a `transaction_completed` notification names
-  /// the *course*, not the order, so the transaction screen finds the order
-  /// here. Filtering by course is done client-side — `/transactions/my` is only
-  /// specified to take `status`.
+  /// `GET /transactions` — the caller's orders, newest first, optionally
+  /// narrowed to one [status]. This is the whole-wallet list; for a single
+  /// course's order use [fetchTransactionForCourse], which lets the server do
+  /// the narrowing.
   Future<Result<List<PaymentTransactionModel>>> fetchMyTransactions({
     String? status,
   });
 
-  /// `GET /transactions/course-:courseId` — order for a given course.
+  /// `GET /transactions?courseId=:courseId` — the caller's order for one
+  /// course, filtered by the server rather than by pulling every transaction
+  /// down and sifting them here. Returns the newest when a course has several,
+  /// and a `notFound` failure when it has none.
   Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
     int courseId,
   );

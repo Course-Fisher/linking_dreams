@@ -16,6 +16,10 @@ class LearnCubit extends AppCubit<LearnState> {
   final LearnService _service;
   int? _courseId;
 
+  /// Modules whose detail call has already been made, so re-picking a day
+  /// doesn't re-hit the API.
+  final Set<int> _detailed = {};
+
   /// Loads the course player. [initialModuleId] opens a specific live class —
   /// it comes from a notification deep link and is honoured only when the
   /// course actually contains that module.
@@ -25,6 +29,9 @@ class LearnCubit extends AppCubit<LearnState> {
     int? initialModuleId,
   }) async {
     _courseId = courseId;
+    // A reload is the moment a class can turn out to be unlocked now, so the
+    // details are worth fetching again.
+    _detailed.clear();
     emit(LearnState(status: LearnStatus.loading, courseTitle: courseTitle));
 
     final modulesFuture = _service.fetchModules(courseId);
@@ -133,9 +140,22 @@ class LearnCubit extends AppCubit<LearnState> {
     return (sections.isNotEmpty ? sections.first.id : null, null);
   }
 
+  /// Fills in what `/courses/:id/modules` leaves out for one class — its own
+  /// `joinClassUrl` and schedule, both of which differ per day and only exist
+  /// on `/courses/:id/modules/:moduleId`.
+  ///
+  /// Fetched at most once per module (the payload doesn't change while the
+  /// screen is open), skipped entirely for a locked class, whose hero shows a
+  /// lock notice rather than a link, and merged rather than swapped in — see
+  /// [CourseModuleModel.mergeDetail] for why replacing the row outright would
+  /// unlock it.
   Future<void> _fetchModuleDetail(int moduleId) async {
     final courseId = _courseId;
     if (courseId == null) return;
+    final module = _moduleInState(moduleId);
+    if (module == null || module.isLocked) return;
+    if (!_detailed.add(moduleId)) return;
+
     final result = await _service.fetchModuleDetail(
       courseId: courseId,
       moduleId: moduleId,
@@ -147,13 +167,22 @@ class LearnCubit extends AppCubit<LearnState> {
           state.copyWith(
             modules: [
               for (final m in state.modules)
-                if (m.id == moduleId) detail else m,
+                if (m.id == moduleId) m.mergeDetail(detail) else m,
             ],
           ),
         );
       },
-      failure: (_) {},
+      // Let the next selection try again rather than leaving the class without
+      // its link for the rest of the session.
+      failure: (_) => _detailed.remove(moduleId),
     );
+  }
+
+  CourseModuleModel? _moduleInState(int moduleId) {
+    for (final m in state.modules) {
+      if (m.id == moduleId) return m;
+    }
+    return null;
   }
 
   void selectModule(int moduleId) {
