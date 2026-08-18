@@ -16,10 +16,6 @@ class LearnCubit extends AppCubit<LearnState> {
   final LearnService _service;
   int? _courseId;
 
-  /// Modules whose detail call has already been made, so re-picking a day
-  /// doesn't re-hit the API.
-  final Set<int> _detailed = {};
-
   /// Loads the course player. [initialModuleId] opens a specific live class —
   /// it comes from a notification deep link and is honoured only when the
   /// course actually contains that module.
@@ -29,9 +25,6 @@ class LearnCubit extends AppCubit<LearnState> {
     int? initialModuleId,
   }) async {
     _courseId = courseId;
-    // A reload is the moment a class can turn out to be unlocked now, so the
-    // details are worth fetching again.
-    _detailed.clear();
     emit(LearnState(status: LearnStatus.loading, courseTitle: courseTitle));
 
     final modulesFuture = _service.fetchModules(courseId);
@@ -144,9 +137,13 @@ class LearnCubit extends AppCubit<LearnState> {
   /// `joinClassUrl` and schedule, both of which differ per day and only exist
   /// on `/courses/:id/modules/:moduleId`.
   ///
-  /// Fetched at most once per module (the payload doesn't change while the
-  /// screen is open), skipped entirely for a locked class, whose hero shows a
-  /// lock notice rather than a link, and merged rather than swapped in — see
+  /// Runs on every pick of a day, not once per module: a class going live, its
+  /// meet link being published, a recording landing — all of it happens while
+  /// this screen is open, so re-selecting a day is how a student asks for the
+  /// current state of it.
+  ///
+  /// Skipped entirely for a locked class, whose hero shows a lock notice rather
+  /// than a link, and merged rather than swapped in — see
   /// [CourseModuleModel.mergeDetail] for why replacing the row outright would
   /// unlock it.
   Future<void> _fetchModuleDetail(int moduleId) async {
@@ -154,7 +151,6 @@ class LearnCubit extends AppCubit<LearnState> {
     if (courseId == null) return;
     final module = _moduleInState(moduleId);
     if (module == null || module.isLocked) return;
-    if (!_detailed.add(moduleId)) return;
 
     final result = await _service.fetchModuleDetail(
       courseId: courseId,
@@ -172,9 +168,9 @@ class LearnCubit extends AppCubit<LearnState> {
           ),
         );
       },
-      // Let the next selection try again rather than leaving the class without
-      // its link for the rest of the session.
-      failure: (_) => _detailed.remove(moduleId),
+      // Nothing to do on failure: the row keeps whatever the list gave it, and
+      // the next pick of this day tries again.
+      failure: (_) {},
     );
   }
 

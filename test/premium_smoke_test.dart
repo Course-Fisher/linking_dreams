@@ -2141,7 +2141,7 @@ void main() {
   );
 
   testWidgets(
-    'Learn screen pulls each day\'s own detail once, and never for a locked one',
+    'Learn screen refetches a day\'s detail on every pick, but never a locked one',
     (tester) async {
       _usePhoneViewport(tester);
       _signIn();
@@ -2172,12 +2172,13 @@ void main() {
       expect(find.text('Locked for now'), findsOneWidget);
       expect(find.text('Join class'), findsNothing);
 
-      // Coming back to D1 reuses what was already fetched.
+      // Coming back to D1 asks again: its link, schedule and status can all
+      // have moved on while the screen was open.
       await tester.tap(find.text('D1'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(learn.detailFetches, [16]);
+      expect(learn.detailFetches, [16, 16]);
       expect(tester.takeException(), isNull);
     },
   );
