@@ -1,5 +1,3 @@
-import '../../../core/constants/dev_mocks.dart';
-
 /// The image/layout for a promo "offer" module (`type: "offer"`), e.g. "get
 /// your first 2 live classes free".
 class ModuleOfferData {
@@ -164,20 +162,11 @@ class CourseModuleModel {
   final DateTime? liveEndedAt;
 
   /// The class's start/end as the student should see it: the real times once
-  /// they exist, the planned ones until then.
-  ///
-  /// While [DevMocks.fakeClassSchedule] is on (debug builds only) a module the
-  /// API sent no times for borrows a demo window, so the hero's time panel and
-  /// countdown can be worked on ahead of the backend.
-  DateTime? get startsAt =>
-      liveStartedAt ??
-      startTime ??
-      (DevMocks.fakeClassSchedule ? DevMocks.classStart : null);
+  /// they exist, the planned ones until then. Null when the API sent neither —
+  /// the schedule panel hides rather than inventing a window.
+  DateTime? get startsAt => liveStartedAt ?? startTime;
 
-  DateTime? get endsAt =>
-      liveEndedAt ??
-      endTime ??
-      (DevMocks.fakeClassSchedule ? DevMocks.classEnd : null);
+  DateTime? get endsAt => liveEndedAt ?? endTime;
 
   final bool isPublished;
   final ModuleStatus status;
@@ -197,16 +186,12 @@ class CourseModuleModel {
   bool get hasRecording =>
       recordedClassUrl != null && recordedClassUrl!.trim().isNotEmpty;
 
-  /// The live link to open, or null when there's nothing to open.
-  ///
-  /// While [DevMocks.fakeJoinClassUrl] is on (debug builds only) a class with
-  /// no published link borrows the placeholder one, so the join flow can be
-  /// exercised before the backend starts sending them. Open the class through
-  /// this, never [joinClassUrl] — otherwise the button shows but opens nothing.
+  /// The live link to open, or null when there's nothing to open — the API
+  /// sends an unpublished link as `""`, which is not something to hand to a
+  /// browser. Open the class through this, never [joinClassUrl] directly.
   String? get liveClassUrl {
     final url = joinClassUrl?.trim();
-    if (url != null && url.isNotEmpty) return url;
-    return DevMocks.fakeJoinClassUrl ? DevMocks.joinClassUrl : null;
+    return (url == null || url.isEmpty) ? null : url;
   }
 
   bool get hasLiveClass => liveClassUrl != null;

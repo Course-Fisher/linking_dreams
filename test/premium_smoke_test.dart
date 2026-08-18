@@ -1045,12 +1045,6 @@ class _HangingOnboardingStore implements OnboardingStore {
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    // Tests run in debug, where the dev stand-ins are on by default. Turn them
-    // off so assertions describe the real API shapes — a class without a link
-    // must still read "not available yet" here, and a fabricated schedule would
-    // leave the countdown's ticker running past the end of a test.
-    DevMocks.fakeJoinClassUrl = false;
-    DevMocks.fakeClassSchedule = false;
     // setupLocator() fires AuthCubit.bootstrap(), which reads the token from
     // flutter_secure_storage — stub its channel so the read returns null (no
     // session) instead of throwing MissingPluginException in the harness.
