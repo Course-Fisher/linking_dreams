@@ -530,13 +530,16 @@ class _FakeLearnService implements LearnService {
     }
     return Result.success([
       // A promo card rides in the same feed — it must not become a Day tab.
+      // Trimmed and locked exactly like the real list payload: an offer is
+      // advertising *at* a student who hasn't bought in, so it comes back
+      // locked and with none of its artwork or pitch — those only exist on
+      // `/courses/:id/modules/:moduleId`.
       CourseModuleModel.fromJson({
         'id': 27,
         'title': 'You will get first 2 live classes for free',
         'type': 'offer',
-        'offerData': {'image': '', 'layout': 'info'},
         'status': 'completed',
-        'isUnlocked': true,
+        'isUnlocked': false,
         'hasResponded': false,
       }),
       // Trimmed exactly like the real list payload: no link, no schedule —
@@ -586,6 +589,7 @@ class _FakeLearnService implements LearnService {
       'id': 27,
       'title': 'You will get first 2 live classes for free',
       'type': 'offer',
+      'description': 'Sit in on the first two sessions, on us.',
       'offerData': {'image': '', 'layout': 'info'},
       'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
       'recordedClassUrl': '',
@@ -2309,6 +2313,55 @@ void main() {
       await cubit.close();
     },
   );
+
+  // An offer card is the one thing on this screen that is *meant* for a
+  // student who hasn't bought in, so it arrives locked — and the list payload
+  // carries nothing but its title. Skipping the detail call for it (the rule
+  // for a locked class) would leave the ad with no artwork, no pitch and a
+  // default CTA.
+  test(
+    'LearnCubit fetches an offer\'s detail even though it reads locked',
+    () async {
+      final service = _FakeLearnService();
+      final cubit = LearnCubit(service);
+      await cubit.load(19, courseTitle: 'Bootcamp');
+
+      // Opens on a class, so only that class has gone to the network so far.
+      expect(service.detailFetches, [16]);
+
+      final offer = cubit.state.modules.firstWhere((m) => m.isOffer);
+      expect(offer.isLocked, isTrue);
+      expect(offer.offerData, isNull);
+      expect(offer.description, isNull);
+
+      cubit.selectModule(offer.id);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(service.detailFetches, [16, 27]);
+      final merged = cubit.state.selectedModule!;
+      expect(merged.offerData?.actionLabel, 'Info');
+      expect(merged.description, 'Sit in on the first two sessions, on us.');
+      // The detail response states no access; the ad stays locked.
+      expect(merged.isLocked, isTrue);
+
+      await cubit.close();
+    },
+  );
+
+  // A locked *class* is the case the skip still holds for: its hero shows a
+  // lock notice rather than a link, so there is nothing to go and fetch.
+  test('LearnCubit skips the detail call for a locked class', () async {
+    final service = _FakeLearnService();
+    final cubit = LearnCubit(service);
+    await cubit.load(19, courseTitle: 'Bootcamp');
+    service.detailFetches.clear();
+
+    cubit.selectModule(17); // locked day module
+    await Future<void>.delayed(Duration.zero);
+
+    expect(service.detailFetches, isEmpty);
+    await cubit.close();
+  });
 
   testWidgets('Course chat renders the thread, sender badges and composer', (
     tester,

@@ -142,15 +142,20 @@ class LearnCubit extends AppCubit<LearnState> {
   /// this screen is open, so re-selecting a day is how a student asks for the
   /// current state of it.
   ///
-  /// Skipped entirely for a locked class, whose hero shows a lock notice rather
-  /// than a link, and merged rather than swapped in — see
-  /// [CourseModuleModel.mergeDetail] for why replacing the row outright would
-  /// unlock it.
+  /// Skipped entirely for a locked *class*, whose hero shows a lock notice
+  /// rather than a link. A promo `offer` card is fetched either way: the list
+  /// payload carries only its title, so the artwork, video and pitch the card
+  /// renders exist nowhere but the detail response — and an offer reads as
+  /// locked whenever the student hasn't bought the course, which is exactly
+  /// who it's advertising to.
+  ///
+  /// Merged rather than swapped in — see [CourseModuleModel.mergeDetail] for
+  /// why replacing the row outright would unlock it.
   Future<void> _fetchModuleDetail(int moduleId) async {
     final courseId = _courseId;
     if (courseId == null) return;
     final module = _moduleInState(moduleId);
-    if (module == null || module.isLocked) return;
+    if (module == null || (module.isLocked && !module.isOffer)) return;
 
     final result = await _service.fetchModuleDetail(
       courseId: courseId,

@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/index.dart';
 
-const _kPhoneNumber = '9861100736';
+const _kPhoneNumber = '9705478100';
 
 /// Premium floating customer-care button with a gradient background, soft glow
 /// shadow, and a frosted-glass bottom sheet.
