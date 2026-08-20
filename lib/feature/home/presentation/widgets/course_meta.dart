@@ -195,3 +195,59 @@ class CoursePriceTag extends StatelessWidget {
     );
   }
 }
+
+/// The cohort's daily class window ("6:00 AM - 8:00 AM") — shown on every
+/// course card so a student can tell whether the timetable fits before they
+/// open the course.
+///
+/// Renders nothing when the course carries no schedule, so callers can drop it
+/// into a card unconditionally; the surrounding `if` is only there to keep the
+/// spacing above it from collapsing into a gap.
+class CourseClassTime extends StatelessWidget {
+  const CourseClassTime({super.key, required this.course, this.onDark = false});
+
+  final CourseModel course;
+
+  /// Set on cards that sit over a photo or dark gradient — the pill switches
+  /// to a white wash so it stays readable instead of sinking into the image.
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = course.classTimeLabel;
+    if (label == null) return const SizedBox.shrink();
+
+    final tint = onDark ? Colors.white : context.colors.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: onDark ? 0.18 : 0.07),
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+        border: Border.all(color: tint.withValues(alpha: onDark ? 0.35 : 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.schedule_rounded, size: 12, color: tint),
+          const SizedBox(width: 4),
+          // Scale-down rather than ellipsize: a half-shown time is worse than
+          // a slightly smaller one on the narrow rail cards.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: tint,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

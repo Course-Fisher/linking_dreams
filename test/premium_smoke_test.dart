@@ -41,6 +41,11 @@ Map<String, dynamic> _courseJson(int id, String title) => {
   'price': '1500.00',
   'discountedPrice': '999.00',
   'avgRating': 4.6,
+  // Every card renders the recurring class window, so keep it in the shared
+  // fixture — it's what makes the cards their tallest, and a rail that's too
+  // short for it overflows.
+  'startHour': '06:00',
+  'endHour': '08:00',
   'teacher': {'id': 't1', 'name': 'Ram Karki'},
   'category': {'id': 4, 'slug': 'mobile', 'title': 'Mobile'},
 };
@@ -2559,6 +2564,171 @@ void main() {
       expect(e.course, isNull);
       expect(e.courseId, 3);
       expect(e.status, EnrollmentStatus.unknown);
+    });
+  });
+
+  // ── Recordings that can't be embedded ───────────────────────────────────
+  // Only YouTube plays inline. A Drive link (or anything else an instructor
+  // pastes in) has to degrade to a poster that hands the URL to the browser —
+  // never a dead black box, and never an embed that silently fails to load.
+  group('LearnPlayer with a non-YouTube recording', () {
+    testWidgets('offers to open a Drive recording externally', (tester) async {
+      _usePhoneViewport(tester);
+      await tester.pumpWidget(
+        _host(
+          const Scaffold(
+            body: LearnPlayer(
+              videoUrl: 'https://drive.google.com/file/d/abc123/view',
+              placeholder: Text('NOTHING TO PLAY'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Watch on Google Drive'), findsOneWidget);
+      expect(find.text('Opens outside the app'), findsOneWidget);
+      expect(find.text('NOTHING TO PLAY'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('falls back to the placeholder with no URL', (tester) async {
+      _usePhoneViewport(tester);
+      await tester.pumpWidget(
+        _host(
+          const Scaffold(
+            body: LearnPlayer(
+              videoUrl: null,
+              placeholder: Text('NOTHING TO PLAY'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('NOTHING TO PLAY'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ── Course cards fit their containers ───────────────────────────────────
+  // Every card carries the recurring class window, and the rails that hold
+  // them are fixed-height — so a card grown by one more row overflows silently
+  // in release builds. These pin each card's tallest realistic shape (two-line
+  // title, teacher, schedule, rating, discounted price, Bestseller badge)
+  // inside the exact box the app gives it.
+  group('course cards with a class schedule', () {
+    final course = CourseModel.fromJson({
+      ..._courseJson(
+        90,
+        'The Complete Full-Stack Web Development Bootcamp for Beginners',
+      ),
+      'startHour': '06:00',
+      'endHour': '08:00',
+    });
+
+    Future<void> pumpCard(
+      WidgetTester tester,
+      Widget card, {
+      required double width,
+      required double height,
+    }) async {
+      _usePhoneViewport(tester);
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: Center(
+              child: SizedBox(width: width, height: height, child: card),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('the rail card fits its 316px rail', (tester) async {
+      await pumpCard(
+        tester,
+        CourseCard(course: course),
+        width: 172,
+        height: 316,
+      );
+      expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the featured card fits its 348px rail', (tester) async {
+      await pumpCard(
+        tester,
+        FeaturedCourseCard(course: course),
+        width: 300,
+        height: 348,
+      );
+      expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the wishlist tile fits its grid cell', (tester) async {
+      // The 2-up grid at 375 wide: (375 - 32 padding - 16 gutter) / 2, sized by
+      // the screen's childAspectRatio.
+      const cellWidth = (375 - 32 - AppConstants.spacingMd) / 2;
+      await pumpCard(
+        tester,
+        // The tile embeds a wishlist heart, which reads the cubit.
+        BlocProvider<WishlistCubit>.value(
+          value: locator<WishlistCubit>(),
+          child: WishlistCourseCard(course: course),
+        ),
+        width: cellWidth,
+        height: cellWidth / 0.60,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the list tile lays out at full width', (tester) async {
+      await pumpCard(
+        tester,
+        CourseListTile(course: course),
+        width: 375 - 32,
+        height: 200,
+      );
+      expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ── Class-window parsing ────────────────────────────────────────────────
+  // `startHour` / `endHour` arrive in whatever shape the backend feels like
+  // sending; the cards only ever show a clean 12-hour label, and hide the row
+  // entirely rather than printing junk.
+  group('CourseModel.classTimeLabel', () {
+    String? labelFor(Object? start, Object? end) => CourseModel.fromJson({
+      ..._courseJson(1, 'Course'),
+      'startHour': start,
+      'endHour': end,
+    }).classTimeLabel;
+
+    test('formats a 24-hour window as a 12-hour range', () {
+      expect(labelFor('06:00', '08:30'), '6:00 AM - 8:30 AM');
+      expect(labelFor('13:05', '15:00'), '1:05 PM - 3:00 PM');
+      expect(labelFor('00:00', '12:00'), '12:00 AM - 12:00 PM');
+    });
+
+    test('accepts seconds, bare hours and am/pm spellings', () {
+      expect(labelFor('18:00:00', 18), '6:00 PM - 6:00 PM');
+      expect(labelFor('6:00 PM', '7 pm'), '6:00 PM - 7:00 PM');
+      expect(labelFor('12:15 am', null), '12:15 AM');
+    });
+
+    test('falls back to whichever end of the window is present', () {
+      expect(labelFor(null, '08:00'), '8:00 AM');
+      expect(labelFor('08:00', null), '8:00 AM');
+    });
+
+    test('hides itself for missing or unusable values', () {
+      expect(labelFor(null, null), isNull);
+      expect(labelFor('', '   '), isNull);
+      expect(labelFor('soon', '25:00'), isNull);
     });
   });
 

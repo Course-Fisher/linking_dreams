@@ -128,7 +128,9 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               ),
               const SizedBox(height: AppConstants.spacingMd),
               SizedBox(
-                height: 288,
+                // Tall enough for the worst case: two-line title, teacher,
+                // schedule pill, rating, price and the Bestseller badge.
+                height: 316,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: data.length,
@@ -169,7 +171,9 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               ),
               const SizedBox(height: AppConstants.spacingMd),
               SizedBox(
-                height: 320,
+                // Same anatomy as the rail above at a larger type scale, plus
+                // the schedule pill.
+                height: 348,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: data.length,

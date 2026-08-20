@@ -70,6 +70,10 @@ class CourseCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (course.classTimeLabel != null) ...[
+              const SizedBox(height: 5),
+              CourseClassTime(course: course),
+            ],
             const SizedBox(height: 5),
             CourseRatingChip(avgRating: course.avgRating),
             const SizedBox(height: 4),

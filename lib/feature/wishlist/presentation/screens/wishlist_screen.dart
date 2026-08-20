@@ -168,7 +168,9 @@ class _WishlistGrid extends StatelessWidget {
       crossAxisCount: 2,
       crossAxisSpacing: AppConstants.spacingMd,
       mainAxisSpacing: AppConstants.spacingMd,
-      childAspectRatio: 0.66,
+      // Tuned to the tallest tile: thumbnail, two-line title, schedule
+      // pill, rating and price.
+      childAspectRatio: 0.60,
       padding: EdgeInsets.only(
         bottom: AppConstants.spacingMd + MediaQuery.paddingOf(context).bottom,
       ),

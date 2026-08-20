@@ -74,26 +74,26 @@ class HomeSkeleton extends StatelessWidget {
         const ShimmerBox(width: 180, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
-          height: 240,
+          height: 268,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 3,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
-            itemBuilder: (_, _) => const ShimmerBox(width: 172, height: 240),
+            itemBuilder: (_, _) => const ShimmerBox(width: 172, height: 268),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         const ShimmerBox(width: 160, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
-          height: 300,
+          height: 326,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 2,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
-            itemBuilder: (_, _) => const ShimmerBox(width: 300, height: 300),
+            itemBuilder: (_, _) => const ShimmerBox(width: 300, height: 326),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),

@@ -74,6 +74,10 @@ class EnrollmentCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (course?.classTimeLabel != null) ...[
+                    const SizedBox(height: 5),
+                    CourseClassTime(course: course!),
+                  ],
                   const SizedBox(height: AppConstants.spacingSm),
                   Row(
                     children: [

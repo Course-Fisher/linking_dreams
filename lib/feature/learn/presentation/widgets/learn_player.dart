@@ -107,8 +107,11 @@ class _LearnPlayerState extends State<LearnPlayer> {
 }
 
 /// Stand-in for the player when the recording lives somewhere we can't embed.
-/// Shaped like the player it replaces — same 16:9 black canvas — so the header
-/// keeps its height and the layout doesn't jump between classes.
+///
+/// Reads as a video poster rather than a form: the whole 16:9 tile is the tap
+/// target, with a quiet glyph and a one-line caption. A filled button here
+/// would out-shout the class title and the tabs below it — this is a fallback,
+/// not the screen's main action.
 class _ExternalVideoPanel extends StatelessWidget {
   const _ExternalVideoPanel({required this.url});
 
@@ -123,35 +126,70 @@ class _ExternalVideoPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final drive = isDriveLink(url);
-    return Padding(
-      padding: const EdgeInsets.all(AppConstants.spacingMd),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            drive ? Icons.folder_rounded : Icons.link_rounded,
-            size: 32,
-            color: Colors.white70,
-          ),
-          const SizedBox(height: AppConstants.spacingSm),
-          Text(
-            drive
-                ? 'This recording is hosted on Google Drive'
-                : 'This recording is hosted outside the app',
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.textTheme.bodySmall?.copyWith(color: Colors.white70),
-          ),
-          const SizedBox(height: AppConstants.spacingMd),
-          CustomButton(
-            text: 'Open recording',
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            isFullWidth: false,
-            onPressed: () => _open(context),
-          ),
-        ],
+    final label = isDriveLink(url)
+        ? 'Watch on Google Drive'
+        : 'Watch this recording';
+
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: () => _open(context),
+        splashColor: Colors.white10,
+        highlightColor: Colors.white10,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 30,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppConstants.spacingMd,
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.labelMedium?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 12,
+                  color: Colors.white.withValues(alpha: 0.55),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Opens outside the app',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

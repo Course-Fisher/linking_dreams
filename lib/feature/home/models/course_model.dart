@@ -94,6 +94,8 @@ class CourseModel {
     this.myEnrollmentStatus = MyEnrollmentStatus.none,
     this.enrolledCount,
     this.reviewsCount,
+    this.startHour,
+    this.endHour,
   });
 
   final int id;
@@ -178,6 +180,13 @@ class CourseModel {
   final int? enrolledCount;
   final int? reviewsCount;
 
+  /// The cohort's recurring daily class window, normalised to 24-hour `HH:mm`.
+  /// These are a timetable ("class runs 6:00–8:00 every day"), not a date —
+  /// the same pair the backend fires class reminders off. Null for
+  /// self-paced courses that have no fixed hour.
+  final String? startHour;
+  final String? endHour;
+
   /// [description] with its HTML markup stripped, ready for a plain `Text`.
   /// The API returns rich text (`<p>…</p>`), and the app has no HTML renderer.
   String get descriptionText => stripHtml(description);
@@ -205,6 +214,16 @@ class CourseModel {
   /// True while a time-limited discount is still running.
   bool get hasActiveSale =>
       discountEndsAt != null && discountEndsAt!.isAfter(DateTime.now());
+
+  /// The class window as students read it — "6:00 AM - 8:00 AM", or just the
+  /// start time when the backend only sends one end of it. Null when the
+  /// course has no timetable, so callers can hide the row entirely.
+  String? get classTimeLabel {
+    final start = _formatHour(startHour);
+    if (start == null) return _formatHour(endHour);
+    final end = _formatHour(endHour);
+    return end == null ? start : '$start - $end';
+  }
 
   /// [totalDurationMinutes] formatted as "32h 34m" / "45m", or null if unknown.
   String? get formattedDuration {
@@ -294,6 +313,12 @@ class CourseModel {
       myEnrollmentStatus: _enrollmentStatusFromJson(json['myEnrollmentStatus']),
       enrolledCount: json['enrolledCount'] as int?,
       reviewsCount: json['reviewsCount'] as int?,
+      startHour: _hourFromJson(
+        json['startHour'] ?? json['start_hour'] ?? json['startTime'],
+      ),
+      endHour: _hourFromJson(
+        json['endHour'] ?? json['end_hour'] ?? json['endTime'],
+      ),
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??
@@ -314,6 +339,61 @@ class CourseModel {
 /// Parses a nullable ISO date string; returns null on missing/invalid input.
 DateTime? _dateFromJson(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
+
+/// Normalises a time-of-day to 24-hour `HH:mm`, accepting every shape the
+/// backend has sent one in: `"18:00"`, `"18:00:00"`, `"6:00 PM"`, a bare hour
+/// (`18` or `"18"`), or a full ISO timestamp. Returns null for anything that
+/// isn't a readable time, so a stray value hides the row instead of printing
+/// junk on a card.
+String? _hourFromJson(Object? value) {
+  if (value == null) return null;
+
+  if (value is num) return _clampHour(value.toInt(), 0);
+
+  final raw = value.toString().trim();
+  if (raw.isEmpty) return null;
+
+  // Full timestamp — read the wall-clock time out of it.
+  if (raw.contains('T')) {
+    final date = DateTime.tryParse(raw)?.toLocal();
+    if (date != null) return _clampHour(date.hour, date.minute);
+  }
+
+  final match = RegExp(
+    r'^(\d{1,2})(?::(\d{2}))?(?::\d{2})?(?:\.\d+)?\s*([AaPp])?\.?[Mm]?\.?$',
+  ).firstMatch(raw);
+  if (match == null) return null;
+
+  var hour = int.parse(match.group(1)!);
+  final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+  final meridiem = match.group(3)?.toLowerCase();
+  if (meridiem == 'p' && hour < 12) hour += 12;
+  if (meridiem == 'a' && hour == 12) hour = 0;
+
+  return _clampHour(hour, minute);
+}
+
+/// Formats [hour]:[minute] as `HH:mm`, rejecting out-of-range values.
+String? _clampHour(int hour, int minute) {
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return '${hour.toString().padLeft(2, '0')}:'
+      '${minute.toString().padLeft(2, '0')}';
+}
+
+/// Turns a normalised `HH:mm` into the 12-hour label students read
+/// ("18:30" → "6:30 PM"). Written by hand rather than via `intl` so the models
+/// stay dependency-free like the rest of them.
+String? _formatHour(String? value) {
+  final parts = value?.split(':');
+  if (parts == null || parts.length != 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+
+  final period = hour >= 12 ? 'PM' : 'AM';
+  final display = hour % 12 == 0 ? 12 : hour % 12;
+  return '$display:${minute.toString().padLeft(2, '0')} $period';
+}
 
 /// Parses a bullet list into a clean `List<String>`, accepting either shape the
 /// backend uses: a JSON array, or an HTML string (`<ul><li>…</li></ul>`, which

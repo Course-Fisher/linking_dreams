@@ -22,7 +22,9 @@ class ContinueLearningCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppConstants.radius + 8),
       child: Container(
-        height: 168,
+        // Fits the tallest content — two-line title plus the schedule pill —
+        // with a little headroom for larger system text.
+        height: 180,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppConstants.radius + 8),
@@ -86,6 +88,10 @@ class ContinueLearningCard extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (course?.classTimeLabel != null) ...[
+                        const SizedBox(height: 6),
+                        CourseClassTime(course: course!, onDark: true),
+                      ],
                       const SizedBox(height: AppConstants.spacingSm),
                       Row(
                         children: [
