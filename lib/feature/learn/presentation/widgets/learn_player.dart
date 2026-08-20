@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../../../core/index.dart';
@@ -10,11 +9,12 @@ import '../../../../core/index.dart';
 ///   - **YouTube** (`youtu.be`, `youtube.com/watch?v=…`) → IFrame player via
 ///     `youtube_player_flutter`.  The controller is kept alive across tab
 ///     switches; only re-created when the video ID actually changes.
-///   - **Google Drive** (`drive.google.com/file/d/…`) → in-place WebView
-///     rendering the `/preview` embed.  A fresh [WebViewController] is built
-///     each time the URL changes (Drive preview pages don't support `loadUrl`
-///     switching the way YouTube IDs do).
-///   - **Anything else / null** → [placeholder] is shown instead.
+///   - **Any other link** (Google Drive, Vimeo, a raw file URL, …) → a panel
+///     with an "Open recording" button that hands the URL to the browser or
+///     the owning app.  Nothing but YouTube plays inside the app: Drive and
+///     friends gate playback behind sign-in, and their embeds break silently
+///     in a WebView, so the external app is the reliable path.
+///   - **Null / empty** → [placeholder] is shown instead.
 class LearnPlayer extends StatefulWidget {
   const LearnPlayer({
     super.key,
@@ -30,12 +30,7 @@ class LearnPlayer extends StatefulWidget {
 }
 
 class _LearnPlayerState extends State<LearnPlayer> {
-  // ── YouTube ───────────────────────────────────────────────────────────────
   YoutubePlayerController? _ytController;
-
-  // ── Google Drive ──────────────────────────────────────────────────────────
-  WebViewController? _driveController;
-  bool _driveLoading = true;
 
   @override
   void initState() {
@@ -51,62 +46,34 @@ class _LearnPlayerState extends State<LearnPlayer> {
     }
   }
 
-  /// Tears down stale controllers and sets up fresh ones for [widget.videoUrl].
+  /// Tears down a stale controller and sets up a fresh one for
+  /// [widget.videoUrl]. Non-YouTube URLs need no controller at all — they're
+  /// rendered as an open-externally panel.
   void _rebuild(String? previousUrl) {
-    final url = widget.videoUrl?.trim();
-
-    // ── YouTube ──────────────────────────────────────────────────────────────
-    final newId = youtubeVideoId(url);
-    if (newId != null) {
-      // Clear any Drive controller from a previous URL.
-      _driveController = null;
-      _driveLoading = true;
-
-      final prevId = youtubeVideoId(previousUrl);
-      if (_ytController == null) {
-        // First time or switching from Drive → create a new controller.
-        _ytController = YoutubePlayerController.fromVideoId(
-          videoId: newId,
-          autoPlay: false,
-          params: const YoutubePlayerParams(
-            showControls: true,
-            showFullscreenButton: true,
-            strictRelatedVideos: true,
-            enableCaption: false,
-          ),
-        );
-      } else if (newId != prevId) {
-        // Same player, different video — swap in place without a full rebuild.
-        _ytController!.loadVideoById(videoId: newId);
-      }
+    final newId = youtubeVideoId(widget.videoUrl?.trim());
+    if (newId == null) {
+      // Navigating away from YouTube — release the controller.
+      _ytController?.close();
+      _ytController = null;
       return;
     }
 
-    // Navigating away from YouTube — release the controller.
-    _ytController?.close();
-    _ytController = null;
-
-    // ── Google Drive ──────────────────────────────────────────────────────────
-    final embedUrl = googleDriveEmbedUrl(url);
-    if (embedUrl != null) {
-      _driveLoading = true;
-      _driveController = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(Colors.black)
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onPageFinished: (_) {
-              if (mounted) setState(() => _driveLoading = false);
-            },
-          ),
-        )
-        ..loadRequest(Uri.parse(embedUrl));
-      return;
+    if (_ytController == null) {
+      // First time, or switching in from an external link.
+      _ytController = YoutubePlayerController.fromVideoId(
+        videoId: newId,
+        autoPlay: false,
+        params: const YoutubePlayerParams(
+          showControls: true,
+          showFullscreenButton: true,
+          strictRelatedVideos: true,
+          enableCaption: false,
+        ),
+      );
+    } else if (newId != youtubeVideoId(previousUrl)) {
+      // Same player, different video — swap in place without a full rebuild.
+      _ytController!.loadVideoById(videoId: newId);
     }
-
-    // Nothing playable — clear Drive controller too.
-    _driveController = null;
-    _driveLoading = true;
   }
 
   @override
@@ -130,30 +97,62 @@ class _LearnPlayerState extends State<LearnPlayer> {
       return YoutubePlayer(controller: ytCtrl, aspectRatio: 16 / 9);
     }
 
-    // ── Drive WebView inline ──────────────────────────────────────────────────
-    final driveCtrl = _driveController;
-    if (driveCtrl != null) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          WebViewWidget(controller: driveCtrl),
-          // Thin loading shimmer while the Drive preview page loads.
-          if (_driveLoading)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                backgroundColor: Colors.transparent,
-                color: Colors.white54,
-              ),
-            ),
-        ],
-      );
-    }
+    // ── Everything else → hand it to the browser / owning app ────────────────
+    final url = widget.videoUrl?.trim() ?? '';
+    if (url.isNotEmpty) return _ExternalVideoPanel(url: url);
 
-    // ── Placeholder (locked / no recording / unrecognised URL) ───────────────
+    // ── Placeholder (locked / no recording) ──────────────────────────────────
     return widget.placeholder;
+  }
+}
+
+/// Stand-in for the player when the recording lives somewhere we can't embed.
+/// Shaped like the player it replaces — same 16:9 black canvas — so the header
+/// keeps its height and the layout doesn't jump between classes.
+class _ExternalVideoPanel extends StatelessWidget {
+  const _ExternalVideoPanel({required this.url});
+
+  final String url;
+
+  Future<void> _open(BuildContext context) async {
+    final opened = await openExternalUrl(url);
+    if (!opened && context.mounted) {
+      context.showSnackBar("Couldn't open this recording", isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final drive = isDriveLink(url);
+    return Padding(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            drive ? Icons.folder_rounded : Icons.link_rounded,
+            size: 32,
+            color: Colors.white70,
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          Text(
+            drive
+                ? 'This recording is hosted on Google Drive'
+                : 'This recording is hosted outside the app',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.bodySmall?.copyWith(color: Colors.white70),
+          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          CustomButton(
+            text: 'Open recording',
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            isFullWidth: false,
+            onPressed: () => _open(context),
+          ),
+        ],
+      ),
+    );
   }
 }

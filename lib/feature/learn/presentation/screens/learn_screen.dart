@@ -1535,15 +1535,21 @@ class _HeroActions extends StatelessWidget {
     }
 
     if (module.hasRecording) {
+      // Only YouTube plays inside the app. Drive links (and anything else the
+      // instructor pastes in) are handed to the browser or their owning app —
+      // they need a signed-in session the in-app player can't provide.
+      final url = module.recordedClassUrl;
+      final inApp = isYouTubeLink(url);
       return _HeroAction(
         child: CustomButton(
-          text: 'Watch recording',
-          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-          onPressed: () => openVideoPlayer(
-            context,
-            url: module.recordedClassUrl,
-            title: module.title,
+          text: inApp ? 'Watch recording' : 'Open recording',
+          icon: Icon(
+            inApp ? Icons.play_arrow_rounded : Icons.open_in_new_rounded,
+            size: inApp ? 20 : 18,
           ),
+          onPressed: inApp
+              ? () => openVideoPlayer(context, url: url, title: module.title)
+              : () => _openRecordingExternally(context, url),
         ),
       );
     }
@@ -1555,6 +1561,15 @@ class _HeroActions extends StatelessWidget {
           ? 'No link or recording has been posted for this class.'
           : 'It shows up here the moment your instructor publishes it.',
     );
+  }
+}
+
+/// Hands a non-embeddable recording to the browser / owning app, telling the
+/// student when the platform refuses it rather than failing silently.
+Future<void> _openRecordingExternally(BuildContext context, String? url) async {
+  final opened = await openExternalUrl(url);
+  if (!opened && context.mounted) {
+    context.showSnackBar("Couldn't open this recording", isError: true);
   }
 }
 
