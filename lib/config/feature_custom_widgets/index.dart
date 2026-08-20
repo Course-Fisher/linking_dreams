@@ -19,5 +19,6 @@ export 'premium_empty_view.dart';
 export 'scrollable_state_body.dart';
 export 'section_error_view.dart';
 export 'section_header.dart';
+export 'soft_pulse.dart';
 export 'shimmer_box.dart';
 export 'success_celebration.dart';

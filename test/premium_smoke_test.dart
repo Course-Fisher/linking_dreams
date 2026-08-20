@@ -2048,6 +2048,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // A class only enters `scheduled` on the day it runs, so that status is the
+  // app's "today" signal — it has to be findable in a strip of identical day
+  // chips, and spelled out in words where a bare date would make the student
+  // do the arithmetic.
+  testWidgets("Learn screen marks today's class as Today", (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // D1 is scheduled and unlocked: the hero says "Today", not "Scheduled" —
+    // once on the status pill, once as the day under the clock.
+    expect(find.text('Today'), findsNWidgets(2));
+    expect(find.text('Scheduled'), findsNothing);
+    // One glyph in the hero pill, one on the D1 tab. D2 is scheduled too but
+    // locked, so its chip keeps the padlock.
+    expect(find.byIcon(Icons.today_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+
+    // Two heartbeats: the hero badge and D1's chip glyph.
+    expect(find.byType(SoftPulse), findsNWidgets(2));
+
+    // D2 is today too, but locked. It still says so — a student wants to know
+    // today's class exists — yet the badge drops to a quiet wash and stops
+    // blinking, because there's nothing behind it to tap. Only D1's chip
+    // glyph is left pulsing.
+    await tester.tap(find.text('D2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Today'), findsWidgets);
+    expect(find.byType(SoftPulse), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Learn screen: a finished class still offers its join link, and a class '
     'with neither link says so instead of promising a recording',
@@ -2564,6 +2604,70 @@ void main() {
       expect(e.course, isNull);
       expect(e.courseId, 3);
       expect(e.status, EnrollmentStatus.unknown);
+    });
+  });
+
+  // ── The today heartbeat ─────────────────────────────────────────────────
+  group('SoftPulse', () {
+    // No MaterialApp: its route transitions bring FadeTransitions of their own.
+    Widget host(Widget child, {bool reduceMotion = false}) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduceMotion),
+      child: Directionality(textDirection: TextDirection.ltr, child: child),
+    );
+
+    double opacityOf(WidgetTester tester) => tester
+        .widget<FadeTransition>(find.byType(FadeTransition))
+        .opacity
+        .value;
+
+    testWidgets('fades the child in and out', (tester) async {
+      // Timings passed explicitly so the test pins the behaviour, not whatever
+      // the defaults are tuned to this week.
+      await tester.pumpWidget(
+        host(
+          const SoftPulse(
+            minOpacity: 0.4,
+            period: Duration(milliseconds: 1000),
+            child: Text('Today'),
+          ),
+        ),
+      );
+      await tester.pump();
+      final bright = opacityOf(tester);
+
+      // A full leg in, it sits at its dimmest — measurably down, but never
+      // off, or the label it marks would flicker out of readability.
+      await tester.pump(const Duration(milliseconds: 1000));
+      final dim = opacityOf(tester);
+      expect(dim, lessThan(bright));
+      expect(dim, closeTo(0.4, 0.01));
+
+      // …and climbs back on the return leg, so it pulses rather than snapping.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(opacityOf(tester), greaterThan(dim));
+    });
+
+    testWidgets('never fades far enough to hide its label', (tester) async {
+      await tester.pumpWidget(host(const SoftPulse(child: Text('Today'))));
+      await tester.pump();
+
+      // Sampled across a couple of full cycles at the shipped defaults: the
+      // badge blinks hard, but the word underneath stays readable throughout.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opacityOf(tester), greaterThanOrEqualTo(0.2));
+      }
+    });
+
+    testWidgets('holds still under reduce motion', (tester) async {
+      await tester.pumpWidget(
+        host(const SoftPulse(child: Text('Today')), reduceMotion: true),
+      );
+      await tester.pump(const Duration(milliseconds: 550));
+
+      expect(find.byType(FadeTransition), findsNothing);
+      expect(find.text('Today'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

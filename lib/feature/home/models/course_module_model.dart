@@ -82,7 +82,10 @@ class ModuleOfferResponse {
 
 /// Lifecycle of a cohort [CourseModuleModel] (a live class).
 enum ModuleStatus {
-  /// Upcoming — not started yet; has a [CourseModuleModel.joinClassUrl].
+  /// **Today's class**, not yet started; has a
+  /// [CourseModuleModel.joinClassUrl]. The backend only moves a class into
+  /// `scheduled` on the day it runs — a class further out stays out of this
+  /// state — so it's the signal the UI highlights as "Today".
   scheduled,
 
   /// Happening now.
@@ -197,6 +200,20 @@ class CourseModuleModel {
   bool get hasLiveClass => liveClassUrl != null;
 
   bool get isScheduled => status == ModuleStatus.scheduled;
+
+  /// Runs today and hasn't started yet. Read off [ModuleStatus.scheduled]
+  /// rather than [startsAt]: the status is the backend's own answer, and it
+  /// stays right even when a class carries no times at all. Kept as its own
+  /// getter so the day-means-scheduled rule lives in one place if the API's
+  /// lifecycle ever changes.
+  bool get isToday => isScheduled;
+
+  /// Today's class *and* open to the student — the only case the UI promotes
+  /// with a filled badge and a pulse. A locked class stays locked-looking on
+  /// its own day: blinking "Today" at something they can't open is a tease,
+  /// not a nudge. The plain [isToday] still holds, so the day can be stated
+  /// quietly.
+  bool get isOpenToday => isToday && isUnlocked;
   bool get isLive => status == ModuleStatus.live;
   bool get isCompleted => status == ModuleStatus.completed;
 

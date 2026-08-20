@@ -135,9 +135,7 @@ class _ModuleList extends StatelessWidget {
           locked: module.isLocked,
           leading: _StatusDot(module: module, selected: selected),
           title: module.title,
-          subtitle: module.startTime != null
-              ? DateFormat.yMMMd().add_jm().format(module.startTime!.toLocal())
-              : null,
+          subtitle: _subtitle(module),
           trailing: _statusBadge(context, module),
           onTap: () => onSelect(module.id),
         );
@@ -145,41 +143,59 @@ class _ModuleList extends StatelessWidget {
     );
   }
 
+  /// When the class runs. Today's says so in words — a student scanning the
+  /// list for "is it today?" shouldn't have to parse a date to answer it.
+  String? _subtitle(CourseModuleModel module) {
+    final start = module.startTime?.toLocal();
+    if (start == null) return module.isToday ? 'Today' : null;
+    final time = DateFormat.jm().format(start);
+    return (module.isToday || start.isToday)
+        ? 'Today · $time'
+        : DateFormat.yMMMd().add_jm().format(start);
+  }
+
   /// Colored pill mirroring `_ModuleMeta`'s header badge, so the picker and
   /// the player header read as the same status language.
   Widget? _statusBadge(BuildContext context, CourseModuleModel m) {
     final colors = context.colors;
+    final today = m.isOpenToday;
     final (String, Color)? status = m.isLocked
         ? ('Locked', colors.onSurfaceVariant)
         : m.isLive
         ? ('Live now', colors.error)
         : m.isCompleted
         ? ('Completed', AppColors.successColor(context))
+        : today
+        ? ('Today', colors.primary)
         : m.isScheduled
         ? ('Scheduled', colors.onSurfaceVariant)
         : null;
     if (status == null) return null;
     final (label, color) = status;
-    return Container(
+    final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: today ? color : color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppConstants.radius),
       ),
       child: Text(
         label,
         style: context.textTheme.labelSmall?.copyWith(
-          color: color,
+          color: today ? colors.onPrimary : color,
           fontWeight: FontWeight.w700,
         ),
       ),
     );
+    // Same heartbeat as the hero badge, so today's row is findable while
+    // scrolling a long cohort.
+    return today ? SoftPulse(child: badge) : badge;
   }
 }
 
 /// A small ringed status dot: filled + play glyph when selected, a check when
-/// completed, a lock when locked, a live pulse when live, and a plain ring
-/// otherwise — the module-list equivalent of a radio indicator.
+/// completed, a lock when locked, a live pulse when live, a date glyph when
+/// it's today's class, and a plain ring otherwise — the module-list equivalent
+/// of a radio indicator.
 class _StatusDot extends StatelessWidget {
   const _StatusDot({required this.module, required this.selected});
 
@@ -216,6 +232,13 @@ class _StatusDot extends StatelessWidget {
             colors.error.withValues(alpha: 0.14),
             colors.error.withValues(alpha: 0.5),
             colors.error,
+          )
+        : module.isOpenToday
+        ? (
+            Icons.today_rounded,
+            colors.primary.withValues(alpha: 0.14),
+            colors.primary.withValues(alpha: 0.5),
+            colors.primary,
           )
         : (
             null,

@@ -555,7 +555,8 @@ class _DayChip extends StatelessWidget {
   final bool selected;
 
   /// The hue that stands for this class's state, and the glyph that names it.
-  /// An upcoming class has neither — nothing has happened to it yet.
+  /// A class further out than today has neither — nothing has happened to it
+  /// yet, and nothing is about to.
   (Color, IconData?) _status(BuildContext context) {
     final colors = context.colors;
     if (module.isOffer) return (colors.primary, Icons.local_offer_rounded);
@@ -564,8 +565,17 @@ class _DayChip extends StatelessWidget {
     if (module.isCompleted) {
       return (AppColors.successColor(context), Icons.check_circle_rounded);
     }
+    // Today's class. Worth finding in a strip of otherwise identical day
+    // chips, so it takes the brand hue and the only date glyph on the row.
+    if (module.isToday) return (colors.primary, Icons.today_rounded);
     return (colors.onSurfaceVariant, null);
   }
+
+  /// Wraps [child] in the today heartbeat, and leaves every other state
+  /// perfectly still — including a locked class on its own day, whose chip
+  /// shows a padlock, and a blinking padlock invites a tap that goes nowhere.
+  Widget _maybePulse(Widget child) =>
+      module.isOpenToday && !module.isOffer ? SoftPulse(child: child) : child;
 
   @override
   Widget build(BuildContext context) {
@@ -622,13 +632,17 @@ class _DayChip extends StatelessWidget {
         children: [
           if (icon != null) ...[
             // Travels with the fill — a glyph that flipped to white instantly
-            // over a still-pink-ing chip is the flicker this avoids.
-            TweenAnimationBuilder<Color?>(
-              duration: _chipFade,
-              curve: Curves.easeOut,
-              tween: ColorTween(end: glyph),
-              builder: (context, value, _) =>
-                  Icon(icon, size: 14, color: value ?? glyph),
+            // over a still-pink-ing chip is the flicker this avoids. Today's
+            // glyph also pulses, so the right tab is findable without reading
+            // the strip; a pulsing chip *body* would strobe the whole header.
+            _maybePulse(
+              TweenAnimationBuilder<Color?>(
+                duration: _chipFade,
+                curve: Curves.easeOut,
+                tween: ColorTween(end: glyph),
+                builder: (context, value, _) =>
+                    Icon(icon, size: 14, color: value ?? glyph),
+              ),
             ),
             const SizedBox(width: AppConstants.spacingXs + 1),
           ],
@@ -851,27 +865,52 @@ class _ModuleMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Two different questions: *when* is this class (label), and is it worth
+    // shouting about (fill + pulse). A locked class still says "Today" — the
+    // student wants to know — but it says it quietly, in a wash, holding
+    // still, with the lock panel below carrying the real news.
+    final today = module.isToday;
+    final promote = module.isOpenToday;
     final (String label, Color color) = module.isLive
         ? ('Live now', colors.error)
         : module.isCompleted
         ? ('Completed', AppColors.successColor(context))
+        : today
+        ? ('Today', colors.primary)
         : ('Scheduled', colors.onSurfaceVariant);
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(AppConstants.radius),
-          ),
-          child: Text(
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: promote ? color : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (today) ...[
+            Icon(
+              Icons.today_rounded,
+              size: 11,
+              color: promote ? colors.onPrimary : color,
+            ),
+            const SizedBox(width: 3),
+          ],
+          Text(
             label,
             style: context.textTheme.labelSmall?.copyWith(
-              color: color,
+              color: promote ? colors.onPrimary : color,
               fontWeight: FontWeight.w700,
             ),
           ),
-        ),
+        ],
+      ),
+    );
+
+    return Row(
+      children: [
+        // Today's badge breathes — the one thing on this card worth a second
+        // glance. Every other status, locked included, is static.
+        promote ? SoftPulse(child: badge) : badge,
         if (module.startsAt != null) ...[
           const SizedBox(width: AppConstants.spacingSm),
           Text(
@@ -1392,8 +1431,11 @@ class _ClassTimeStrip extends StatelessWidget {
 
   final CourseModuleModel module;
 
+  /// The status is the backend's own answer about which day this runs, so it
+  /// outranks the timestamp — a class marked scheduled reads "Today" even if
+  /// its `startTime` was published for a day that has since slipped.
   String _day(DateTime at) =>
-      at.isToday ? 'Today' : DateFormat.MMMEd().format(at);
+      (module.isToday || at.isToday) ? 'Today' : DateFormat.MMMEd().format(at);
 
   @override
   Widget build(BuildContext context) {
