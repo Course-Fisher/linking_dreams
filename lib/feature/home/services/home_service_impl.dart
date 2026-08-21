@@ -92,7 +92,8 @@ class HomeServiceImpl implements HomeService {
   }) {
     return _apiClient.get<CourseModuleModel>(
       ApiEndpoints.courseModuleDetail(courseId, moduleId),
-      parser: (json) => CourseModuleModel.fromJson(json as Map<String, dynamic>),
+      parser: (json) =>
+          CourseModuleModel.fromJson(json as Map<String, dynamic>),
     );
   }
 
@@ -108,9 +109,13 @@ class HomeServiceImpl implements HomeService {
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   }) {
     return _apiClient.post<ModuleOfferResponse>(
       ApiEndpoints.moduleRespond(courseId, moduleId),
+      // A plain acknowledgement posts nothing; a `choices` card names the
+      // option the student picked by its own id.
+      data: choiceId == null ? null : {'choiceId': choiceId},
       parser: (json) => ModuleOfferResponse.fromJson(
         // The row is returned bare, but tolerate a {data: …} envelope.
         (json is Map<String, dynamic> && json['data'] is Map<String, dynamic>

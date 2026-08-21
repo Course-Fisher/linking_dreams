@@ -120,6 +120,20 @@ class _FakeHomeService implements HomeService {
           'isUnlocked': true,
           'hasResponded': false,
         }),
+        // An `ad` card: same `offerData` shape, different dress — and a `cta`
+        // layout, so it links out instead of asking for a response.
+        CourseModuleModel.fromJson({
+          'id': 30,
+          'title': 'New: Data Science Bootcamp',
+          'description': 'Enrollment closes Friday.',
+          'type': 'ad',
+          'offerData': {
+            'layout': 'cta',
+            'ctaUrl': 'https://linkingdreams.com/courses/data-science',
+          },
+          'status': 'draft',
+          'isUnlocked': true,
+        }),
         CourseModuleModel.fromJson({
           'id': 14,
           'courseId': id,
@@ -158,15 +172,22 @@ class _FakeHomeService implements HomeService {
     return Result.success(match);
   }
 
-  /// Records offer responses so the test can assert the POST fired.
-  final List<({int courseId, int moduleId})> offerResponses = [];
+  /// Records offer responses so the test can assert the POST fired, and with
+  /// which choice.
+  final List<({int courseId, int moduleId, String? choiceId})> offerResponses =
+      [];
 
   @override
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   }) async {
-    offerResponses.add((courseId: courseId, moduleId: moduleId));
+    offerResponses.add((
+      courseId: courseId,
+      moduleId: moduleId,
+      choiceId: choiceId,
+    ));
     return Result.success(
       ModuleOfferResponse.fromJson({
         'id': 4,
@@ -475,7 +496,8 @@ class _FakePaymentService implements PaymentService {
 }
 
 class _FakeLearnService implements LearnService {
-  final List<({int courseId, int moduleId})> offerResponses = [];
+  final List<({int courseId, int moduleId, String? choiceId})> offerResponses =
+      [];
 
   /// Every module whose sub-tab content was fetched. The learn screen requests
   /// notes/resources/assignments/announcements/progress as one fan-out, so any
@@ -490,13 +512,19 @@ class _FakeLearnService implements LearnService {
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   }) async {
-    offerResponses.add((courseId: courseId, moduleId: moduleId));
+    offerResponses.add((
+      courseId: courseId,
+      moduleId: moduleId,
+      choiceId: choiceId,
+    ));
     return Result.success(
       ModuleOfferResponse.fromJson({
         'id': 4,
         'moduleId': moduleId,
         'courseId': courseId,
+        'choiceId': choiceId,
         'createdAt': '2026-08-11T07:21:31.917Z',
       }),
     );
@@ -529,17 +557,15 @@ class _FakeLearnService implements LearnService {
       ]);
     }
     return Result.success([
-      // A promo card rides in the same feed — it must not become a Day tab.
-      // Trimmed and locked exactly like the real list payload: an offer is
-      // advertising *at* a student who hasn't bought in, so it comes back
-      // locked and with none of its artwork or pitch — those only exist on
-      // `/courses/:id/modules/:moduleId`.
+      // Slot cards ride in the same feed — they must not become Day tabs.
+      // The offer is trimmed to its title here; its artwork, layout and
+      // choices arrive from `/courses/:id/modules/:moduleId`.
       CourseModuleModel.fromJson({
         'id': 27,
         'title': 'You will get first 2 live classes for free',
         'type': 'offer',
         'status': 'completed',
-        'isUnlocked': false,
+        'isUnlocked': true,
         'hasResponded': false,
       }),
       // Trimmed exactly like the real list payload: no link, no schedule —
@@ -562,6 +588,22 @@ class _FakeLearnService implements LearnService {
         'order': 7,
         'status': 'scheduled',
         'isUnlocked': false,
+      }),
+      // A paywall card closing the feed: the way past this point costs money.
+      // Ordered last — the cubit sorts on `order` whenever the feed carries
+      // it, so a card with none would otherwise be shuffled to the front.
+      CourseModuleModel.fromJson({
+        'id': 28,
+        'order': 9,
+        'title': 'Unlock the advanced track',
+        'description': 'Continue past this point for Rs. 5,500.',
+        'type': 'payment',
+        'offerData': {
+          'layout': 'cta',
+          'ctaUrl': 'https://linkingdreams.com/courses/19/checkout',
+        },
+        'status': 'draft',
+        'isUnlocked': true,
       }),
     ]);
   }
@@ -590,12 +632,33 @@ class _FakeLearnService implements LearnService {
       'title': 'You will get first 2 live classes for free',
       'type': 'offer',
       'description': 'Sit in on the first two sessions, on us.',
-      'offerData': {'image': '', 'layout': 'info'},
-      'joinClassUrl': 'https://meet.google.com/abc-defg-hij',
-      'recordedClassUrl': '',
+      'offerData': {
+        'layout': 'choices',
+        'choices': [
+          {
+            'id': '2b31a91a-859c-4d48-b1da-200bd06df8f0',
+            'label': 'Count me in',
+          },
+          {
+            'id': 'bc7c802c-1416-4967-a6c3-e3726eeadda3',
+            'label': 'Maybe later',
+          },
+        ],
+      },
       'liveEndedAt': '2026-07-27T17:03:35.728Z',
       'status': 'completed',
-      'hasResponded': true,
+      'hasResponded': false,
+    },
+    28: {
+      'id': 28,
+      'title': 'Unlock the advanced track',
+      'description': 'Continue past this point for Rs. 5,500.',
+      'type': 'payment',
+      'offerData': {
+        'layout': 'cta',
+        'ctaUrl': 'https://linkingdreams.com/courses/19/checkout',
+      },
+      'status': 'draft',
     },
   };
 
@@ -1316,7 +1379,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('OFFER'), findsOneWidget);
-    expect(find.text('Info'), findsOneWidget); // CTA from offerData.layout
+    // `layout: "info"` has no CTA of its own, but an offer nobody can answer
+    // is a dead card — so it still gets a way to say yes.
+    expect(find.text("I'm interested"), findsOneWidget);
+
+    // The ad rides in the same feed and renders from the same `offerData`,
+    // dressed as an ad and pointing off-platform. No `onPay` on this screen —
+    // buying happens at the pinned CTA bar, not in a card.
+    await tester.ensureVisible(find.text('New: Data Science Bootcamp'));
+    await tester.pump();
+    expect(find.text('AD'), findsOneWidget);
+    expect(find.text('Enrollment closes Friday.'), findsOneWidget);
+    expect(find.text('Learn more'), findsOneWidget);
 
     // The curriculum is the course's own sections, summarised and listed. Live
     // classes belong to the learn screen and are no longer duplicated here.
@@ -1461,16 +1535,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      await tester.ensureVisible(find.text('Info'));
+      await tester.ensureVisible(find.text("I'm interested"));
       await tester.pump();
-      await tester.tap(find.text('Info'));
+      await tester.tap(find.text("I'm interested"));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       // POST /courses/1/modules/27/respond fired exactly once…
-      expect(home.offerResponses, [(courseId: 1, moduleId: 27)]);
-      // …and the CTA is replaced by the responded state (check icon in compact mode).
-      expect(find.text('Info'), findsNothing);
+      expect(home.offerResponses, [
+        (courseId: 1, moduleId: 27, choiceId: null),
+      ]);
+      // …and the CTA is replaced by the responded state.
+      expect(find.text("I'm interested"), findsNothing);
+      expect(find.text('Response recorded'), findsOneWidget);
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -2194,6 +2271,115 @@ void main() {
     await tester.pump();
   });
 
+  // A `payment` slot is the one card with something to sell, and the player
+  // already owns a checkout — so it opens the installment sheet in place
+  // rather than handing the student to a browser, whatever `ctaUrl` says.
+  testWidgets('Learn screen: a payment card checks out inside the app', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Its own tab, named for its type — not a day slot.
+    await tester.ensureVisible(find.text('Payment'));
+    await tester.pump();
+    await tester.tap(find.text('Payment'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('PAYMENT'), findsOneWidget);
+    expect(find.text('Unlock the advanced track'), findsOneWidget);
+    expect(
+      find.text('Continue past this point for Rs. 5,500.'),
+      findsOneWidget,
+    );
+    // The card names no price, so the section states exactly what's being
+    // bought: the next unowned installment, its size and its cost.
+    expect(find.text('Deep Dive'), findsOneWidget);
+    expect(find.text('Unlocks 1 class'), findsOneWidget);
+    // In-app checkout wins over the admin's link.
+    expect(find.text('Pay Rs. 5500'), findsOneWidget);
+
+    await tester.tap(find.text('Pay Rs. 5500'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Choose an installment'), findsOneWidget);
+    // Foundations is already paid for; the sheet opens on the one that isn't.
+    expect(find.text('Owned'), findsOneWidget);
+    expect(find.text('Deep Dive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  // `layout: "choices"` is a poll: one tap is the whole interaction, and the
+  // option's own id — not its index — is what goes back to the API.
+  testWidgets('Learn screen: an offer\'s choices post the picked option', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    final learn = locator<LearnService>() as _FakeLearnService;
+    learn.offerResponses.clear();
+
+    await tester.pumpWidget(
+      _host(
+        const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.ensureVisible(find.text('Offer'));
+    await tester.pump();
+    await tester.tap(find.text('Offer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The choices arrive with the detail fetch, not the list.
+    expect(find.text('OFFER'), findsOneWidget);
+    expect(find.text('Count me in'), findsOneWidget);
+    expect(find.text('Maybe later'), findsOneWidget);
+    // A poll has no separate submit — the option is the button.
+    expect(find.text("I'm interested"), findsNothing);
+
+    await tester.tap(find.text('Count me in'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(learn.offerResponses, [
+      (
+        courseId: 19,
+        moduleId: 27,
+        choiceId: '2b31a91a-859c-4d48-b1da-200bd06df8f0',
+      ),
+    ]);
+    // Answered: the list freezes and says so.
+    expect(find.text('Response recorded'), findsOneWidget);
+    final row = tester.widget<InkWell>(
+      find
+          .ancestor(
+            of: find.text('Maybe later'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(row.onTap, isNull);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   testWidgets(
     'Learn screen: a finished class still offers its join link, and a class '
     'with neither link says so instead of promising a recording',
@@ -2416,13 +2602,11 @@ void main() {
     },
   );
 
-  // An offer card is the one thing on this screen that is *meant* for a
-  // student who hasn't bought in, so it arrives locked — and the list payload
-  // carries nothing but its title. Skipping the detail call for it (the rule
-  // for a locked class) would leave the ad with no artwork, no pitch and a
-  // default CTA.
+  // The `/modules` list can trim a slot card down to its title — the artwork,
+  // layout and choices it renders live only on the single-module endpoint. So
+  // opening one has to go and get them, exactly like picking a day does.
   test(
-    'LearnCubit fetches an offer\'s detail even though it reads locked',
+    "LearnCubit fetches a slot card's detail when the list trimmed it",
     () async {
       final service = _FakeLearnService();
       final cubit = LearnCubit(service);
@@ -2432,8 +2616,8 @@ void main() {
       expect(service.detailFetches, [16]);
 
       final offer = cubit.state.modules.firstWhere((m) => m.isOffer);
-      expect(offer.isLocked, isTrue);
-      expect(offer.offerData, isNull);
+      expect(offer.type, ModuleType.offer);
+      expect(offer.hasSlotContent, isFalse);
       expect(offer.description, isNull);
 
       cubit.selectModule(offer.id);
@@ -2441,18 +2625,145 @@ void main() {
 
       expect(service.detailFetches, [16, 27]);
       final merged = cubit.state.selectedModule!;
-      expect(merged.offerData?.actionLabel, 'Info');
+      expect(merged.offerData?.layout, OfferLayout.choices);
+      expect(merged.offerData?.pickableChoices.map((c) => c.label), [
+        'Count me in',
+        'Maybe later',
+      ]);
       expect(merged.description, 'Sit in on the first two sessions, on us.');
-      // The detail response states no access; the ad stays locked.
-      expect(merged.isLocked, isTrue);
+      // The detail response says nothing about access, so the list's answer
+      // stands — merging must never quietly unlock anything.
+      expect(merged.isUnlocked, isTrue);
+      expect(merged.type, ModuleType.offer);
 
       await cubit.close();
     },
   );
 
-  // A locked *class* is the case the skip still holds for: its hero shows a
-  // lock notice rather than a link, so there is nothing to go and fetch.
-  test('LearnCubit skips the detail call for a locked class', () async {
+  // A payment card names no price, so the section has to find one. It buys the
+  // next rung of the ladder — lowest `order` the student doesn't already own —
+  // not merely the next one the API happened to list.
+  test('LearnState picks the next unowned installment by order', () {
+    CourseBundleModel bundle(int id, int order, {required bool owned}) =>
+        CourseBundleModel.fromJson({
+          'id': id,
+          'courseId': 19,
+          'title': 'Part $order',
+          'price': '${order}000.00',
+          'order': order,
+          'moduleIds': [id],
+          'isUnlocked': owned,
+        });
+
+    // Served out of order, with the paid-for rung in the middle.
+    final state = LearnState(
+      bundles: [
+        bundle(3, 2, owned: false),
+        bundle(1, 0, owned: true),
+        bundle(2, 1, owned: false),
+      ],
+      modules: [
+        CourseModuleModel.fromJson({'id': 1, 'title': 'a', 'isUnlocked': true}),
+        CourseModuleModel.fromJson({
+          'id': 2,
+          'title': 'b',
+          'isUnlocked': false,
+        }),
+        // A locked slot card is not a locked class — it must not make the
+        // paid-up panel claim access is still landing.
+        CourseModuleModel.fromJson({
+          'id': 9,
+          'title': 'ad',
+          'type': 'ad',
+          'isUnlocked': false,
+        }),
+      ],
+    );
+    expect(state.nextPayableBundle?.id, 2);
+    expect(state.hasLockedClasses, isTrue);
+
+    // Everything paid for: nothing to sell, so the section says so instead.
+    final paid = LearnState(
+      bundles: [bundle(1, 0, owned: true), bundle(2, 1, owned: true)],
+      modules: [
+        CourseModuleModel.fromJson({'id': 1, 'title': 'a', 'isUnlocked': true}),
+      ],
+    );
+    expect(paid.nextPayableBundle, isNull);
+    expect(paid.hasLockedClasses, isFalse);
+  });
+
+  test('ModuleType and OfferLayout parse the four slot types', () {
+    expect(ModuleType.fromJson(null), ModuleType.regular);
+    expect(ModuleType.fromJson('regular'), ModuleType.regular);
+    expect(ModuleType.fromJson('offer'), ModuleType.offer);
+    expect(ModuleType.fromJson('payment'), ModuleType.payment);
+    expect(ModuleType.fromJson('notification'), ModuleType.notification);
+    expect(ModuleType.fromJson('ad'), ModuleType.ad);
+    // A type this build doesn't know is a card, not a class — guessing "class"
+    // would mint a bogus day tab and fetch content that doesn't exist.
+    expect(ModuleType.fromJson('webinar'), ModuleType.unknown);
+    expect(ModuleType.unknown.isSlot, isTrue);
+    expect(ModuleType.regular.isSlot, isFalse);
+    // Only an offer can be answered.
+    expect(ModuleType.offer.acceptsResponse, isTrue);
+    expect(ModuleType.payment.acceptsResponse, isFalse);
+
+    expect(OfferLayout.fromJson('cta'), OfferLayout.cta);
+    expect(OfferLayout.fromJson('choices'), OfferLayout.choices);
+    expect(OfferLayout.fromJson('info'), OfferLayout.info);
+    expect(OfferLayout.fromJson(null), OfferLayout.unknown);
+
+    // Day numbering runs around the cards, whatever type they are.
+    final feed = [
+      CourseModuleModel.fromJson({'id': 1, 'title': 'a'}),
+      CourseModuleModel.fromJson({'id': 2, 'title': 'b', 'type': 'payment'}),
+      CourseModuleModel.fromJson({'id': 3, 'title': 'c'}),
+      CourseModuleModel.fromJson({
+        'id': 4,
+        'title': 'd',
+        'type': 'notification',
+      }),
+    ];
+    expect(moduleTabLabels(feed), ['D1', 'Payment', 'D2', 'Notice']);
+  });
+
+  test('ModuleOfferData reads a field only when its layout uses it', () {
+    // The backend stores whatever it is sent, mixed layouts included — a card
+    // must build against the fields its own layout renders.
+    final mixed = ModuleOfferData.fromJson({
+      'layout': 'cta',
+      'ctaUrl': 'https://linkingdreams.com/refer',
+      'choices': [
+        {'id': 'b1e2', 'label': 'Yes, apply my 15% off', 'couponId': 7},
+      ],
+    });
+    expect(mixed.ctaLink, 'https://linkingdreams.com/refer');
+    expect(mixed.pickableChoices, isEmpty); // not a choices card
+    expect(mixed.choices.single.couponId, 7);
+
+    final poll = ModuleOfferData.fromJson({
+      'layout': 'choices',
+      'ctaUrl': 'https://example.com/ignored',
+      'choices': [
+        {'id': 'x', 'label': '19'},
+        {'id': 'y', 'label': '20', 'description': 'best value'},
+      ],
+    });
+    expect(poll.ctaLink, isNull); // not a cta card
+    expect(poll.pickableChoices.length, 2);
+    expect(poll.pickableChoices.last.description, 'best value');
+
+    // An unset CTA arrives as "" as often as as null.
+    expect(
+      ModuleOfferData.fromJson({'layout': 'cta', 'ctaUrl': ''}).ctaLink,
+      isNull,
+    );
+  });
+
+  // A locked module of any kind is skipped: the single-module endpoint 403s
+  // rather than degrading, so the request could only ever fail.
+  test('LearnCubit skips the detail call for a locked module', () async {
     final service = _FakeLearnService();
     final cubit = LearnCubit(service);
     await cubit.load(19, courseTitle: 'Bootcamp');

@@ -285,15 +285,19 @@ class _Sheet extends StatelessWidget {
           // Bills and payment proof live on the payment screen (the receipt
           // action in the app bar), not inline here.
           _WhatYouWillLearn(course: course),
-          // Promo `offer` modules ride in the same `/modules` feed as the live
-          // classes. The classes belong to the learn screen; the promos are
-          // still worth showing here, so they keep a block of their own.
-          for (final offer in state.modules.where((m) => m.isOffer)) ...[
+          // Slot cards (offer / payment / notification / ad) ride in the same
+          // `/modules` feed as the live classes. The classes belong to the
+          // learn screen; the cards are still worth showing here, so they keep
+          // a block of their own. No `onPay` — buying happens at the CTA bar
+          // pinned to the bottom of this very screen, and a second way in
+          // would just be two buttons for one purchase.
+          for (final slot in state.offerModules) ...[
             const SizedBox(height: AppConstants.spacingLg),
-            OfferCard(
-              module: offer,
-              onRespond: () =>
-                  context.read<CourseDetailCubit>().respondToOffer(offer.id),
+            ModuleSlotCard(
+              module: slot,
+              onRespond: (choiceId) => context
+                  .read<CourseDetailCubit>()
+                  .respondToOffer(slot.id, choiceId: choiceId),
             ),
           ],
           const SizedBox(height: AppConstants.spacingLg),

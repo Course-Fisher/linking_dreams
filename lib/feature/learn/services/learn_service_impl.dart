@@ -32,9 +32,13 @@ class LearnServiceImpl implements LearnService {
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   }) {
     return _apiClient.post<ModuleOfferResponse>(
       ApiEndpoints.moduleRespond(courseId, moduleId),
+      // A plain acknowledgement posts nothing; a `choices` card names the
+      // option the student picked by its own id.
+      data: choiceId == null ? null : {'choiceId': choiceId},
       parser: (json) => ModuleOfferResponse.fromJson(
         // The row is returned bare, but tolerate a {data: …} envelope.
         (json is Map<String, dynamic> && json['data'] is Map<String, dynamic>

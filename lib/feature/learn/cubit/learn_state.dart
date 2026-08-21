@@ -30,8 +30,9 @@ class LearnState {
   final int? courseId;
   final String courseTitle;
 
-  /// The whole `/modules` feed in API order — cohort classes plus any promo
-  /// `offer` cards, which keep their position and get their own tab.
+  /// The whole `/modules` feed in API order — cohort classes plus any slot
+  /// cards (offer / payment / notification / ad), which keep their position
+  /// and get their own tab.
   final List<CourseModuleModel> modules;
 
   /// The course's installment bundles, from `GET /courses/:id/modules/bundles`
@@ -58,12 +59,29 @@ class LearnState {
     return bundle != null && !bundle.isOwned;
   }
 
-  /// Just the classes — offers excluded. Used for counts, not for tabs.
-  List<CourseModuleModel> get dayModules =>
-      modules.where((m) => !m.isOffer).toList();
+  /// The next installment still for sale — lowest `order` among the ones this
+  /// student doesn't own. What a `payment` card is asking them to buy: it
+  /// names no price of its own, so the course's own purchase ladder is the
+  /// only place one can come from. Null once everything is paid for.
+  CourseBundleModel? get nextPayableBundle {
+    CourseBundleModel? next;
+    for (final bundle in bundles) {
+      if (bundle.isOwned) continue;
+      if (next == null || bundle.order < next.order) next = bundle;
+    }
+    return next;
+  }
 
-  /// Whether the tab currently open is a promo card rather than a class.
-  bool get isOfferSelected => selectedModule?.isOffer ?? false;
+  /// Whether any actual class is still shut. Lets a paid-up payment card tell
+  /// the difference between "you're done here" and "access hasn't landed yet".
+  bool get hasLockedClasses => modules.any((m) => !m.isSlot && m.isLocked);
+
+  /// Just the classes — slot cards excluded. Used for counts, not for tabs.
+  List<CourseModuleModel> get dayModules =>
+      modules.where((m) => !m.isSlot).toList();
+
+  /// Whether the tab currently open is a slot card rather than a class.
+  bool get isSlotSelected => selectedModule?.isSlot ?? false;
 
   /// The selected tab's label ("D3", "Offer") — same numbering the tab bar
   /// shows, so the hero card and the tab always agree.

@@ -45,6 +45,7 @@ abstract interface class HomeService {
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   });
 
   /// `GET /courses` — browse/search published courses.

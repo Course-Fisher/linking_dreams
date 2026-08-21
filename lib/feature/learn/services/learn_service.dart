@@ -22,6 +22,7 @@ abstract interface class LearnService {
   Future<Result<ModuleOfferResponse>> respondToOffer({
     required int courseId,
     required int moduleId,
+    String? choiceId,
   });
 
   /// `GET /courses/:id/modules/bundles` — the course's installment bundles,

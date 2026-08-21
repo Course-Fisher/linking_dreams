@@ -6,7 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../home/models/index.dart';
-import '../../../home/presentation/widgets/offer_card.dart';
+import '../../../home/presentation/widgets/module_slot_card.dart';
 import '../../../wallet/index.dart';
 import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
@@ -168,9 +168,9 @@ class _LearnView extends StatelessWidget {
             if (module == null) return;
             final content = context.read<ModuleContentCubit>();
             // A locked class has no notes/resources/assignments/announcements
-            // to give this student, and a promo card renders its own layout
+            // to give this student, and a slot card renders its own layout
             // instead of the sub-tabs — neither is worth five requests.
-            if (module.isLocked || module.isOffer) {
+            if (module.isLocked || module.isSlot) {
               content.showEmpty(module.id, locked: module.isLocked);
             } else {
               content.load(module.id);
@@ -444,24 +444,31 @@ class _LearnContent extends StatelessWidget {
               child: _ModeToggle(mode: state.mode),
             ),
           ),
-        // Offer / D1 / D2 … — promo cards keep their position in the feed
-        // and get their own tab rather than a day slot.
+        // Offer / D1 / D2 … — slot cards keep their position in the feed and
+        // get their own tab rather than a day slot.
         if (state.mode == LearnMode.liveClasses && state.modules.length > 1)
           _DayTabs(
             modules: state.modules,
             selectedModuleId: state.selectedModuleId,
           ),
-        if (state.isOfferSelected)
+        if (state.isSlotSelected)
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppConstants.spacingMd),
               child: FadeSlideIn(
-                child: OfferCard(
-                  module: state.selectedModule!,
-                  onRespond: () => context.read<LearnCubit>().respondToOffer(
-                    state.selectedModule!.id,
-                  ),
-                ),
+                // A `payment` card gets a checkout step of its own rather than
+                // a promo card with a button on it — it's the one slot type
+                // asking for money, and this screen already owns the flow.
+                child: state.selectedModule!.isPaymentSlot
+                    ? _PaymentSlot(state: state)
+                    : ModuleSlotCard(
+                        module: state.selectedModule!,
+                        onRespond: (choiceId) =>
+                            context.read<LearnCubit>().respondToOffer(
+                              state.selectedModule!.id,
+                              choiceId: choiceId,
+                            ),
+                      ),
               ),
             ),
           )
@@ -501,6 +508,30 @@ class _LearnContent extends StatelessWidget {
   }
 }
 
+/// Hosts [PaymentSlotSection] and keeps its button in step with whichever
+/// checkout is running. Split out so the two `watch`es rebuild the paywall
+/// alone rather than the whole player.
+class _PaymentSlot extends StatelessWidget {
+  const _PaymentSlot({required this.state});
+
+  final LearnState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final bundle = state.nextPayableBundle;
+    final busy =
+        context.watch<CheckoutCubit>().state.isBusy ||
+        context.watch<ManualCheckoutCubit>().state.isBusy;
+    return PaymentSlotSection(
+      module: state.selectedModule!,
+      bundle: bundle,
+      isBusy: busy,
+      hasLockedClasses: state.hasLockedClasses,
+      onPay: bundle == null ? null : () => _openUnlockSheet(context, state),
+    );
+  }
+}
+
 /// Height of one tab chip — shared by the [Tab] slot and the chip's own
 /// background so the fill covers the slot exactly.
 const double _chipHeight = 36;
@@ -526,7 +557,7 @@ const Duration _chipFade = Duration(milliseconds: 200);
 
 /// How strongly an unselected chip carries its status colour: the fill, then
 /// the edge that outlines it. Both are one dial — raise them together and every
-/// state (done, live, locked, offer) deepens by the same amount, so no single
+/// state (done, live, locked, slot card) deepens by the same amount, so no single
 /// status starts shouting over the others.
 const double _chipWash = 0.20;
 const double _chipEdge = 0.42;
@@ -617,7 +648,7 @@ class _DayTabsState extends State<_DayTabs>
           horizontal: AppConstants.spacingXs,
         ),
         // No shared indicator: a single [TabBar] indicator can only draw one
-        // shape, and offer chips are square while day chips are pills — so each
+        // shape, and slot chips are square while day chips are pills — so each
         // [_DayChip] paints its own selected fill instead.
         indicatorSize: TabBarIndicatorSize.label,
         indicator: const BoxDecoration(),
@@ -650,7 +681,7 @@ class _DayTabsState extends State<_DayTabs>
   }
 }
 
-/// One day/offer chip.
+/// One day / slot-card chip.
 ///
 /// The strip carries two different things at once — which class is *open*, and
 /// what state each class is *in* — so they're drawn with different weights.
@@ -674,7 +705,9 @@ class _DayChip extends StatelessWidget {
   /// yet, and nothing is about to.
   (Color, IconData?) _status(BuildContext context) {
     final colors = context.colors;
-    if (module.isOffer) return (colors.primary, Icons.local_offer_rounded);
+    // Slot cards answer for themselves — each type brings its own glyph and
+    // tint, so an announcement never reads as an offer on the strip.
+    if (module.isSlot) return (module.type.tint(context), module.type.icon);
     if (module.isLive) return (colors.error, Icons.sensors_rounded);
     if (module.isLocked) return (colors.onSurfaceVariant, Icons.lock_rounded);
     if (module.isCompleted) {
@@ -690,12 +723,12 @@ class _DayChip extends StatelessWidget {
   /// perfectly still — including a locked class on its own day, whose chip
   /// shows a padlock, and a blinking padlock invites a tap that goes nowhere.
   Widget _maybePulse(Widget child) =>
-      module.isOpenToday && !module.isOffer ? SoftPulse(child: child) : child;
+      module.isOpenToday && !module.isSlot ? SoftPulse(child: child) : child;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final isOffer = module.isOffer;
+    final isSlot = module.isSlot;
     final (tint, icon) = _status(context);
     final height = _chipHeightFor(module);
     final isToday = height != _chipHeight;
@@ -719,11 +752,11 @@ class _DayChip extends StatelessWidget {
       height: height,
       // Squaring the circle: without a floor a plain "D1" would be narrower
       // than it is tall, so a day chip is at least as wide as it is high.
-      constraints: isOffer ? null : BoxConstraints(minWidth: height),
+      constraints: isSlot ? null : BoxConstraints(minWidth: height),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(
-          isOffer ? AppConstants.radius : height / 2,
+          isSlot ? AppConstants.radius : height / 2,
         ),
         // Just enough edge to separate a chip from the strip behind it.
         border: Border.all(

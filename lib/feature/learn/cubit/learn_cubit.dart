@@ -46,9 +46,9 @@ class LearnCubit extends AppCubit<LearnState> {
     final bundlesResult = await bundlesFuture;
     if (isClosed) return;
 
-    // Promo "offer" cards ride along in the same feed and keep their position —
-    // they get their own tab. `_firstPlayableModule` skips them so the screen
-    // never opens on an ad.
+    // Slot cards (offer / payment / notification / ad) ride along in the same
+    // feed and keep their position — each gets its own tab.
+    // `_firstPlayableModule` skips them so the screen never opens on an ad.
     final modules = [...?modulesResult.dataOrNull];
     // `/modules` no longer sends `order`; it arrives in display order. Only
     // sort when the field is actually present, since sorting on an all-zero
@@ -115,20 +115,20 @@ class LearnCubit extends AppCubit<LearnState> {
   }
 
   /// The deep-linked module, when [id] is set and names a real class in this
-  /// course. Promo cards are excluded so a stale link can't open on an ad.
+  /// course. Slot cards are excluded so a stale link can't open on an ad.
   CourseModuleModel? _moduleById(List<CourseModuleModel> all, int? id) {
     if (id == null) return null;
     for (final m in all) {
-      if (m.id == id && !m.isOffer) return m;
+      if (m.id == id && !m.isSlot) return m;
     }
     return null;
   }
 
   /// Prefer the first unlocked class that actually has a recording, then the
-  /// first unlocked one, then just the first. Promo cards are never auto-opened
+  /// first unlocked one, then just the first. Slot cards are never auto-opened
   /// — they read as unlocked, so without this the screen could land on an ad.
   CourseModuleModel? _firstPlayableModule(List<CourseModuleModel> all) {
-    final modules = all.where((m) => !m.isOffer).toList();
+    final modules = all.where((m) => !m.isSlot).toList();
     if (modules.isEmpty) return null;
     for (final m in modules) {
       if (m.isUnlocked && m.hasRecording) return m;
@@ -155,12 +155,15 @@ class LearnCubit extends AppCubit<LearnState> {
   /// this screen is open, so re-selecting a day is how a student asks for the
   /// current state of it.
   ///
-  /// Skipped entirely for a locked *class*, whose hero shows a lock notice
-  /// rather than a link. A promo `offer` card is fetched either way: the list
-  /// payload carries only its title, so the artwork, video and pitch the card
-  /// renders exist nowhere but the detail response — and an offer reads as
-  /// locked whenever the student hasn't bought the course, which is exactly
-  /// who it's advertising to.
+  /// Runs for slot cards too, not just classes: the list payload can be
+  /// trimmed to a title, and the artwork, pitch and choices a card renders
+  /// live on the detail response.
+  ///
+  /// Skipped entirely for a *locked* module of any kind. There is nothing to
+  /// fetch: the single-module endpoint answers 403 rather than degrading, and
+  /// the list already blanked the card's `offerData` on the way out. The hero
+  /// (or the card's own lock note) says so from `title`/`description`, which
+  /// stay readable while locked.
   ///
   /// Merged rather than swapped in — see [CourseModuleModel.mergeDetail] for
   /// why replacing the row outright would unlock it.
@@ -168,7 +171,7 @@ class LearnCubit extends AppCubit<LearnState> {
     final courseId = _courseId;
     if (courseId == null) return;
     final module = _moduleInState(moduleId);
-    if (module == null || (module.isLocked && !module.isOffer)) return;
+    if (module == null || module.isLocked) return;
 
     final result = await _service.fetchModuleDetail(
       courseId: courseId,
@@ -237,14 +240,17 @@ class LearnCubit extends AppCubit<LearnState> {
     );
   }
 
-  /// Records the student's response to a promo `offer` card and flips its
-  /// `hasResponded` locally. Returns the failure, or null on success.
-  Future<Failure?> respondToOffer(int moduleId) async {
+  /// Records the student's response to an `offer` card — optionally naming the
+  /// [choiceId] they picked — and flips its `hasResponded` locally. Returns the
+  /// failure, or null on success. Only `offer` modules accept this; the other
+  /// slot types are one-way.
+  Future<Failure?> respondToOffer(int moduleId, {String? choiceId}) async {
     final courseId = _courseId;
     if (courseId == null) return null;
     final result = await _service.respondToOffer(
       courseId: courseId,
       moduleId: moduleId,
+      choiceId: choiceId,
     );
     if (isClosed) return null;
     return result.when(

@@ -52,11 +52,11 @@ class CourseDetailState {
 
   /// The actual day-by-day content, in API order — one tab per entry.
   List<CourseModuleModel> get dayModules =>
-      modules.where((m) => !m.isOffer).toList();
+      modules.where((m) => !m.isSlot).toList();
 
   /// Promo/info cards (`type: "offer"`) — shown as banners, not day tabs.
   List<CourseModuleModel> get offerModules =>
-      modules.where((m) => m.isOffer).toList();
+      modules.where((m) => m.isSlot).toList();
 
   /// Course content (sections/lessons) is accessible once signed in.
   bool get contentUnlocked => isLoggedIn;

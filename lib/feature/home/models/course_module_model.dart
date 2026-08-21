@@ -1,50 +1,206 @@
-/// The image/layout for a promo "offer" module (`type: "offer"`), e.g. "get
-/// your first 2 live classes free".
+/// What a row in the `/modules` feed actually *is*.
+///
+/// Only [regular] is a day of class. The other four are "slot" cards — an
+/// admin-authored panel that rides along in the same ordered feed and renders
+/// from [ModuleOfferData] instead of a video and a schedule. The type doesn't
+/// change that payload's shape; it changes how the card is dressed and what
+/// the student is allowed to do with it (see [acceptsResponse]).
+enum ModuleType {
+  /// A cohort class — the thing the player is actually for.
+  regular,
+
+  /// A promo the student can answer: the only type that accepts a response.
+  offer,
+
+  /// A paywall card — the way on costs money.
+  payment,
+
+  /// An announcement. Read-only by design.
+  notification,
+
+  /// A banner advertising something off this course.
+  ad,
+
+  /// A slot type this build doesn't know yet. Treated as a card, not a class:
+  /// guessing "class" would mint a bogus day tab and send five content
+  /// requests after a module that has none.
+  unknown;
+
+  factory ModuleType.fromJson(String? value) =>
+      switch (value?.trim().toLowerCase()) {
+        null || '' || 'regular' => ModuleType.regular,
+        'offer' => ModuleType.offer,
+        'payment' => ModuleType.payment,
+        'notification' => ModuleType.notification,
+        'ad' => ModuleType.ad,
+        _ => ModuleType.unknown,
+      };
+
+  /// A card in the feed rather than a day of class. Everything that counts,
+  /// numbers or loads *classes* filters on this.
+  bool get isSlot => this != ModuleType.regular;
+
+  /// Whether `POST /courses/:c/modules/:m/respond` means anything here. Only
+  /// offers carry `hasResponded`, and only offers accept a response — the
+  /// other slot types are one-way.
+  bool get acceptsResponse => this == ModuleType.offer;
+
+  /// The chip label in the day strip. Short: it sits in a row of "D1 / D2".
+  String get tabLabel => switch (this) {
+    ModuleType.regular => '',
+    ModuleType.offer => 'Offer',
+    ModuleType.payment => 'Payment',
+    ModuleType.notification => 'Notice',
+    ModuleType.ad => 'Ad',
+    ModuleType.unknown => 'Info',
+  };
+
+  /// The small all-caps tag on the card itself.
+  String get badgeLabel => switch (this) {
+    ModuleType.regular => '',
+    ModuleType.offer => 'OFFER',
+    ModuleType.payment => 'PAYMENT',
+    ModuleType.notification => 'NOTICE',
+    ModuleType.ad => 'AD',
+    ModuleType.unknown => 'INFO',
+  };
+}
+
+/// How a slot card is laid out — the one field that really does change what
+/// gets rendered. Sent inside `offerData`, not on the module.
+enum OfferLayout {
+  /// Image + a single call-to-action pointing at [ModuleOfferData.ctaUrl].
+  cta,
+
+  /// Image + a set of options the student picks one of.
+  choices,
+
+  /// A plain announcement panel: no interactive element of its own.
+  info,
+
+  /// Missing or unrecognised. Rendered as [info] — copy with no controls is
+  /// the one layout that can't misfire.
+  unknown;
+
+  factory OfferLayout.fromJson(String? value) =>
+      switch (value?.trim().toLowerCase()) {
+        'cta' => OfferLayout.cta,
+        'choices' => OfferLayout.choices,
+        'info' => OfferLayout.info,
+        _ => OfferLayout.unknown,
+      };
+}
+
+/// One selectable option on a `layout: "choices"` card.
+class ModuleOfferChoice {
+  const ModuleOfferChoice({
+    required this.id,
+    required this.label,
+    this.description,
+    this.couponId,
+  });
+
+  /// Client-generated (a uuid), stable across admin edits — this is what goes
+  /// back in the response body, not the index.
+  final String id;
+  final String label;
+  final String? description;
+
+  /// Reference only. Nothing server-side applies a discount from this; the
+  /// student still types the coupon code at checkout. Kept so a card can name
+  /// the code the option corresponds to.
+  final int? couponId;
+
+  factory ModuleOfferChoice.fromJson(Map<String, dynamic> json) =>
+      ModuleOfferChoice(
+        id: json['id']?.toString() ?? '',
+        label: json['label'] as String? ?? '',
+        description: json['description'] as String?,
+        couponId: json['couponId'] as int?,
+      );
+}
+
+/// The card content shared by every slot type (`offer`, `payment`,
+/// `notification`, `ad`) — one JSON shape, four dresses.
+///
+/// Null when the module has no card content yet, and also whenever the student
+/// can't see it: the list endpoint blanks `offerData` on a locked slot module
+/// rather than sending content they haven't earned. [CourseModuleModel.title]
+/// and `description` stay readable in that case.
 class ModuleOfferData {
-  const ModuleOfferData({this.image, this.layout, this.videoUrl});
+  const ModuleOfferData({
+    this.image,
+    this.layout = OfferLayout.unknown,
+    this.ctaUrl,
+    this.choices = const [],
+    this.videoUrl,
+  });
 
   /// A static thumbnail / artwork image URL (Cloudinary, etc.).
   final String? image;
 
-  /// Drives the call-to-action label — `info` renders an "Info" button.
-  final String? layout;
+  /// Which of the three layouts to draw.
+  final OfferLayout layout;
+
+  /// Where the call-to-action goes. Only honoured on [OfferLayout.cta] — the
+  /// backend stores whatever it's sent, including fields the layout doesn't
+  /// use, so reading it anywhere else would surface a stray link.
+  final String? ctaUrl;
+
+  /// The options on a [OfferLayout.choices] card. Same caveat as [ctaUrl].
+  final List<ModuleOfferChoice> choices;
 
   /// Optional YouTube or Google Drive video URL.
   ///
-  /// When present the offer card hero becomes a tappable video thumbnail
-  /// (YouTube IFrame or Drive WebView) instead of a static image.
+  /// When present the card hero becomes a tappable video thumbnail (YouTube
+  /// IFrame or Drive WebView) instead of a static image.
   final String? videoUrl;
 
-  /// Whether this offer has a playable video.
+  /// Whether this card has a playable video.
   bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
 
-  /// The button label for this offer: the layout key, title-cased.
-  String get actionLabel {
-    final raw = layout?.trim();
-    if (raw == null || raw.isEmpty) return 'Learn more';
-    return raw[0].toUpperCase() + raw.substring(1);
+  /// Whether this card has artwork to lead with.
+  bool get hasImage => image != null && image!.trim().isNotEmpty;
+
+  /// The link a [OfferLayout.cta] card opens, or null when there's nothing
+  /// usable there — an unset CTA arrives as `""` as often as as `null`.
+  String? get ctaLink {
+    if (layout != OfferLayout.cta) return null;
+    final url = ctaUrl?.trim();
+    return (url == null || url.isEmpty) ? null : url;
   }
+
+  /// The options to draw, empty unless this really is a choices card.
+  List<ModuleOfferChoice> get pickableChoices =>
+      layout == OfferLayout.choices ? choices : const [];
 
   factory ModuleOfferData.fromJson(Map<String, dynamic> json) =>
       ModuleOfferData(
         image: json['image'] as String?,
-        layout: json['layout'] as String?,
+        layout: OfferLayout.fromJson(json['layout'] as String?),
+        ctaUrl: json['ctaUrl'] as String?,
+        choices:
+            (json['choices'] as List<dynamic>?)
+                ?.whereType<Map<String, dynamic>>()
+                .map(ModuleOfferChoice.fromJson)
+                .toList() ??
+            const [],
         videoUrl: json['videoUrl'] as String?,
       );
 }
 
-/// Tab labels for a flat `/modules` feed, in API order: promo cards read as
-/// "Offer", everything else is numbered "DN" (compact, so a long cohort's tab
-/// strip stays scannable).
+/// Tab labels for a flat `/modules` feed, in API order: slot cards read as
+/// their type ("Offer", "Payment", "Notice", "Ad"), everything else is
+/// numbered "DN" (compact, so a long cohort's tab strip stays scannable).
 ///
-/// Offers keep whatever position the backend gave them (first, middle, last)
-/// and are skipped by the numbering, so the day count stays continuous —
+/// Slot cards keep whatever position the backend gave them (first, middle,
+/// last) and are skipped by the numbering, so the day count stays continuous —
 /// `[offer, a, b]` → `Offer, D1, D2`; `[a, offer, b]` → `D1, Offer, D2`.
 List<String> moduleTabLabels(List<CourseModuleModel> modules) {
   var day = 0;
   return [
     for (final m in modules)
-      if (m.isOffer) 'Offer' else 'D${++day}',
+      if (m.isSlot) m.type.tabLabel else 'D${++day}',
   ];
 }
 
@@ -65,8 +221,9 @@ class ModuleOfferResponse {
   final int? courseId;
   final String? studentId;
 
-  /// Reserved for multi-choice offers; null for a plain acknowledgement.
-  final int? choiceId;
+  /// Which option the student picked on a `layout: "choices"` card — the
+  /// choice's own client-generated id. Null for a plain acknowledgement.
+  final String? choiceId;
   final DateTime? createdAt;
 
   factory ModuleOfferResponse.fromJson(Map<String, dynamic> json) =>
@@ -75,7 +232,7 @@ class ModuleOfferResponse {
         moduleId: json['moduleId'] as int?,
         courseId: json['courseId'] as int?,
         studentId: json['studentId']?.toString(),
-        choiceId: json['choiceId'] as int?,
+        choiceId: json['choiceId']?.toString(),
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
       );
 }
@@ -118,7 +275,7 @@ class CourseModuleModel {
     this.bundleId,
     this.description,
     this.order,
-    this.type,
+    this.type = ModuleType.regular,
     this.offerData,
     this.joinClassUrl,
     this.recordedClassUrl,
@@ -142,9 +299,14 @@ class CourseModuleModel {
   final String title;
   final String? description;
   final int? order;
-  final String? type;
 
-  /// Image/layout for a `type: "offer"` promo card.
+  /// Class, or one of the four slot cards. Absent means [ModuleType.regular]:
+  /// a row with no type is a day of content.
+  final ModuleType type;
+
+  /// The card content for a slot module. Null for a class, for a slot card the
+  /// admin hasn't filled in, and for a *locked* slot card — the list endpoint
+  /// blanks it rather than sending content the student hasn't earned.
   final ModuleOfferData? offerData;
 
   /// Live-class link (Google Meet) for a [ModuleStatus.scheduled]/[live] module.
@@ -180,9 +342,20 @@ class CourseModuleModel {
   /// Null for regular (non-offer) modules.
   final bool? hasResponded;
 
-  /// A promo/info card rather than an actual day of content — shown as a
-  /// banner, excluded from "DN" tab numbering.
-  bool get isOffer => type == 'offer';
+  /// A card rather than an actual day of content — shown as a banner,
+  /// excluded from "DN" tab numbering, and never auto-opened by the player.
+  bool get isSlot => type.isSlot;
+
+  /// The one slot type a student can answer.
+  bool get isOffer => type == ModuleType.offer;
+
+  /// A paywall card: the way past this point costs money.
+  bool get isPaymentSlot => type == ModuleType.payment;
+
+  /// Whether this card has content to draw at all. False for a locked slot
+  /// card, whose `offerData` the server blanks — the title and description
+  /// still read, so the card says what it is and why it's shut.
+  bool get hasSlotContent => offerData != null;
 
   bool get isLocked => !isUnlocked;
 
@@ -241,7 +414,10 @@ class CourseModuleModel {
     bundleId: detail.bundleId ?? bundleId,
     description: detail.description ?? description,
     order: detail.order ?? order,
-    type: detail.type ?? type,
+    // A detail payload that omits `type` parses as `regular`; taking that
+    // would turn a slot card into a phantom class, so only a real slot type
+    // from the detail response overrides the list row.
+    type: detail.type.isSlot ? detail.type : type,
     offerData: detail.offerData ?? offerData,
     joinClassUrl: detail.joinClassUrl ?? joinClassUrl,
     recordedClassUrl: detail.recordedClassUrl ?? recordedClassUrl,
@@ -289,7 +465,7 @@ class CourseModuleModel {
       title: json['title'] as String? ?? '',
       description: json['description'] as String?,
       order: json['order'] as int?,
-      type: json['type'] as String?,
+      type: ModuleType.fromJson(json['type'] as String?),
       offerData: offerJson == null ? null : ModuleOfferData.fromJson(offerJson),
       joinClassUrl: json['joinClassUrl'] as String?,
       recordedClassUrl: json['recordedClassUrl'] as String?,

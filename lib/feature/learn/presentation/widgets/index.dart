@@ -8,3 +8,4 @@ export 'module_assignment_tile.dart';
 export 'module_list_sheet.dart';
 export 'module_note_tile.dart';
 export 'module_resource_tile.dart';
+export 'payment_slot_section.dart';
