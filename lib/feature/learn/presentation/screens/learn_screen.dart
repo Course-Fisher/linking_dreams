@@ -505,6 +505,21 @@ class _LearnContent extends StatelessWidget {
 /// background so the fill covers the slot exactly.
 const double _chipHeight = 36;
 
+/// Today's chip runs taller. The strip is a row of near-identical day pills,
+/// and the one a student opens the app for is the one running today — size is
+/// what makes it findable in peripheral vision, before any colour or glyph is
+/// read. Kept to one step so the row still scans as a row.
+const double _todayChipHeight = 42;
+
+/// The height [module]'s chip is drawn at. Today's *open* class is the only one
+/// promoted — the same rule the heartbeat follows, so the chip that pulses is
+/// the chip that's bigger, rather than two different notions of "today"
+/// landing on two different chips. A locked class on its own day stays the
+/// normal size: it can't be opened, so growing it only makes the dead end
+/// louder.
+double _chipHeightFor(CourseModuleModel module) =>
+    module.isOpenToday ? _todayChipHeight : _chipHeight;
+
 /// How long a chip takes to pick up (or hand off) the selected colours. Matched
 /// to the [TabBar]'s own indicator travel so the strip moves as one thing.
 const Duration _chipFade = Duration(milliseconds: 200);
@@ -619,7 +634,10 @@ class _DayTabsState extends State<_DayTabs>
         tabs: [
           for (final (i, module) in widget.modules.indexed)
             Tab(
-              height: _chipHeight,
+              // Per-tab: the [TabBar] takes its height from the tallest tab
+              // and centres the rest, so today's chip grows the strip a little
+              // and every other chip keeps its own size inside it.
+              height: _chipHeightFor(module),
               child: _DayChip(
                 module: module,
                 label: labels[i],
@@ -679,6 +697,8 @@ class _DayChip extends StatelessWidget {
     final colors = context.colors;
     final isOffer = module.isOffer;
     final (tint, icon) = _status(context);
+    final height = _chipHeightFor(module);
+    final isToday = height != _chipHeight;
 
     // Selected chips are brand-filled; the rest wash their own status colour
     // over the surface — strong enough to read as a state at a glance, still
@@ -696,14 +716,14 @@ class _DayChip extends StatelessWidget {
       // rather than snapping on at the destination.
       duration: _chipFade,
       curve: Curves.easeOut,
-      height: _chipHeight,
+      height: height,
       // Squaring the circle: without a floor a plain "D1" would be narrower
-      // than it is tall, so a day chip is at least as wide as the strip is high.
-      constraints: isOffer ? null : const BoxConstraints(minWidth: _chipHeight),
+      // than it is tall, so a day chip is at least as wide as it is high.
+      constraints: isOffer ? null : BoxConstraints(minWidth: height),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(
-          isOffer ? AppConstants.radius : _chipHeight / 2,
+          isOffer ? AppConstants.radius : height / 2,
         ),
         // Just enough edge to separate a chip from the strip behind it.
         border: Border.all(
@@ -722,7 +742,13 @@ class _DayChip extends StatelessWidget {
               ]
             : null,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingSm),
+      // Today's chip widens with its height — a taller pill on the same
+      // padding reads as stretched rather than promoted.
+      padding: EdgeInsets.symmetric(
+        horizontal: isToday
+            ? AppConstants.spacingSm + AppConstants.spacingXs
+            : AppConstants.spacingSm,
+      ),
       alignment: Alignment.center,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -738,7 +764,7 @@ class _DayChip extends StatelessWidget {
                 curve: Curves.easeOut,
                 tween: ColorTween(end: glyph),
                 builder: (context, value, _) =>
-                    Icon(icon, size: 14, color: value ?? glyph),
+                    Icon(icon, size: isToday ? 16 : 14, color: value ?? glyph),
               ),
             ),
             const SizedBox(width: AppConstants.spacingXs + 1),

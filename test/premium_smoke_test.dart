@@ -2111,6 +2111,18 @@ void main() {
     // Two heartbeats: the hero badge and D1's chip glyph.
     expect(find.byType(SoftPulse), findsNWidgets(2));
 
+    // Today's chip also runs a step taller than the rest of the strip, so the
+    // class a student opened the app for is findable before any glyph is read.
+    double chipHeight(String label) => tester
+        .widget<Tab>(
+          find.ancestor(of: find.text(label), matching: find.byType(Tab)),
+        )
+        .height!;
+    expect(chipHeight('D1'), greaterThan(chipHeight('D2')));
+    // D2 is today too, but locked — it stays the standard size along with the
+    // offer chip, because there is nothing behind it to open.
+    expect(chipHeight('D2'), chipHeight('Offer'));
+
     // D2 is today too, but locked. It still says so — a student wants to know
     // today's class exists — yet the badge drops to a quiet wash and stops
     // blinking, because there's nothing behind it to tap. Only D1's chip
