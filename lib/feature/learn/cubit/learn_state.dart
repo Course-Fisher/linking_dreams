@@ -9,8 +9,10 @@ class LearnState {
   const LearnState({
     this.status = LearnStatus.loading,
     this.failure,
+    this.courseId,
     this.courseTitle = '',
     this.modules = const [],
+    this.bundles = const [],
     this.sections = const [],
     this.progress,
     this.submissionsByAssignmentId = const {},
@@ -22,11 +24,39 @@ class LearnState {
 
   final LearnStatus status;
   final Failure? failure;
+
+  /// The course being played. Carried on the state (not just the cubit) so the
+  /// checkout sheet opened from a locked class knows what it's buying into.
+  final int? courseId;
   final String courseTitle;
 
   /// The whole `/modules` feed in API order — cohort classes plus any promo
   /// `offer` cards, which keep their position and get their own tab.
   final List<CourseModuleModel> modules;
+
+  /// The course's installment bundles, from `GET /courses/:id/modules/bundles`
+  /// — the purchase options behind a locked class, each already knowing
+  /// whether this student owns it.
+  final List<CourseBundleModel> bundles;
+
+  /// The bundle that would unlock [moduleId], or null when the backend sent no
+  /// bundle covering it — in which case the class has no price to advertise
+  /// and the hero keeps its plain lock notice.
+  CourseBundleModel? bundleFor(int moduleId) {
+    for (final b in bundles) {
+      if (b.covers(moduleId)) return b;
+    }
+    return null;
+  }
+
+  /// Whether a locked class can actually be bought out of right now: there's a
+  /// bundle covering it and the student doesn't already own that bundle. (An
+  /// owned bundle over a still-locked module means the backend hasn't caught
+  /// up — selling it twice is the one thing not to do.)
+  bool canUnlock(int moduleId) {
+    final bundle = bundleFor(moduleId);
+    return bundle != null && !bundle.isOwned;
+  }
 
   /// Just the classes — offers excluded. Used for counts, not for tabs.
   List<CourseModuleModel> get dayModules =>
@@ -100,8 +130,10 @@ class LearnState {
   LearnState copyWith({
     LearnStatus? status,
     Failure? failure,
+    int? courseId,
     String? courseTitle,
     List<CourseModuleModel>? modules,
+    List<CourseBundleModel>? bundles,
     List<CourseSectionSummary>? sections,
     CourseProgressModel? progress,
     Map<int, AssignmentSubmissionModel>? submissionsByAssignmentId,
@@ -113,8 +145,10 @@ class LearnState {
     return LearnState(
       status: status ?? this.status,
       failure: failure ?? this.failure,
+      courseId: courseId ?? this.courseId,
       courseTitle: courseTitle ?? this.courseTitle,
       modules: modules ?? this.modules,
+      bundles: bundles ?? this.bundles,
       sections: sections ?? this.sections,
       progress: progress ?? this.progress,
       submissionsByAssignmentId:

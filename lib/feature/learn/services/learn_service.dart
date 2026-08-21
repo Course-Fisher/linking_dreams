@@ -24,6 +24,11 @@ abstract interface class LearnService {
     required int moduleId,
   });
 
+  /// `GET /courses/:id/modules/bundles` — the course's installment bundles,
+  /// each stating what this student already owns. The player needs them to
+  /// price the way out of a locked class.
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int courseId);
+
   /// `GET /courses/:id/curriculum` — sections → lessons (Course Content).
   Future<Result<List<CourseSectionSummary>>> fetchCurriculum(int courseId);
 

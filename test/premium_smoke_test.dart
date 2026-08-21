@@ -623,6 +623,38 @@ class _FakeLearnService implements LearnService {
     return Result.success(match);
   }
 
+  /// Mirrors the real `/courses/:id/modules/bundles` shape, ownership half
+  /// included: the student bought Foundations (which covers day 16), so the
+  /// only thing left to sell is the bundle over the locked day 17.
+  @override
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(
+    int courseId,
+  ) async => Result.success([
+    CourseBundleModel.fromJson({
+      'id': 3,
+      'courseId': courseId,
+      'title': 'Foundations',
+      'price': '4500.00',
+      'order': 0,
+      'moduleIds': [16],
+      'access': 'bundle',
+      'isUnlocked': true,
+      'ownedModuleIds': [16],
+      'pricePaid': '4500.00',
+      'purchasedAt': '2026-06-02T10:31:00.000Z',
+    }),
+    CourseBundleModel.fromJson({
+      'id': 4,
+      'courseId': courseId,
+      'title': 'Deep Dive',
+      'price': '5500.00',
+      'order': 1,
+      'moduleIds': [17],
+      'isUnlocked': false,
+      'ownedModuleIds': <int>[],
+    }),
+  ]);
+
   @override
   Future<Result<List<CourseSectionSummary>>> fetchCurriculum(
     int courseId,
@@ -2090,6 +2122,64 @@ void main() {
     expect(find.text('Today'), findsWidgets);
     expect(find.byType(SoftPulse), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  // A locked day is a day the student hasn't paid for, and the player is where
+  // they run into it — so the lock notice comes with the price of the way out
+  // rather than a dead end pointing back at the course page.
+  testWidgets('Learn screen sells the installment behind a locked class', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        const LearnScreen(courseId: 19, courseTitle: 'Full-Stack Bootcamp'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // D1 is owned, so no unlock CTA is anywhere near it.
+    expect(find.textContaining('Unlock for'), findsNothing);
+
+    await tester.tap(find.text('D2')); // module 17 — locked
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The lock names the installment that covers this class and prices it.
+    expect(find.text('Locked for now'), findsOneWidget);
+    expect(find.textContaining('Deep Dive covers this class'), findsOneWidget);
+    expect(find.text('Unlock for Rs. 5500'), findsOneWidget);
+
+    await tester.tap(find.text('Unlock for Rs. 5500'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The checkout sheet opens on the installments alone — buying the whole
+    // course again isn't on the menu for someone already inside it.
+    expect(find.text('Choose an installment'), findsOneWidget);
+    expect(find.text('Full course'), findsNothing);
+    // Foundations is already paid for: listed, badged, and not for sale.
+    expect(find.text('Foundations'), findsOneWidget);
+    expect(find.text('Owned'), findsOneWidget);
+    final owned = tester.widget<InkWell>(
+      find
+          .ancestor(
+            of: find.text('Foundations'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(owned.onTap, isNull);
+    // The one they don't own is selectable and drives the total.
+    expect(find.text('Deep Dive'), findsOneWidget);
+    expect(find.text('Rs. 5500'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    // Unmount so the sheet's route and the player's tickers go with it.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   testWidgets(

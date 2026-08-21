@@ -25,17 +25,25 @@ class LearnCubit extends AppCubit<LearnState> {
     int? initialModuleId,
   }) async {
     _courseId = courseId;
-    emit(LearnState(status: LearnStatus.loading, courseTitle: courseTitle));
+    emit(
+      LearnState(
+        status: LearnStatus.loading,
+        courseId: courseId,
+        courseTitle: courseTitle,
+      ),
+    );
 
     final modulesFuture = _service.fetchModules(courseId);
     final curriculumFuture = _service.fetchCurriculum(courseId);
     final progressFuture = _service.fetchCourseProgress(courseId);
     final submissionsFuture = _service.fetchMyAssignmentSubmissions(courseId);
+    final bundlesFuture = _service.fetchCourseBundles(courseId);
 
     final modulesResult = await modulesFuture;
     final curriculumResult = await curriculumFuture;
     final progressResult = await progressFuture;
     final submissionsResult = await submissionsFuture;
+    final bundlesResult = await bundlesFuture;
     if (isClosed) return;
 
     // Promo "offer" cards ride along in the same feed and keep their position —
@@ -56,6 +64,7 @@ class LearnCubit extends AppCubit<LearnState> {
       safeEmit(
         LearnState(
           status: LearnStatus.failure,
+          courseId: courseId,
           courseTitle: courseTitle,
           failure: modulesResult is ResultFailure<List<CourseModuleModel>>
               ? modulesResult.failure
@@ -76,8 +85,12 @@ class LearnCubit extends AppCubit<LearnState> {
     safeEmit(
       LearnState(
         status: LearnStatus.success,
+        courseId: courseId,
         courseTitle: courseTitle,
         modules: modules,
+        // Non-fatal like every other side load: no bundles just means a locked
+        // class shows its lock notice without a price beside it.
+        bundles: bundlesResult.dataOrNull ?? const [],
         sections: sections,
         progress: progressResult.dataOrNull,
         submissionsByAssignmentId: {

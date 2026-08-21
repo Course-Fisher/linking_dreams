@@ -68,6 +68,11 @@ abstract final class ApiEndpoints {
   /// (live/recorded classes plus promo `offer` cards), each with `isUnlocked`.
   static String courseModules(Object id) => '/courses/$id/modules';
 
+  /// Installment bundles for a course — the purchasable groups of modules,
+  /// each carrying the caller's own ownership (`isUnlocked`, `ownedModuleIds`,
+  /// `pricePaid`, `purchasedAt`).
+  static String courseBundles(Object id) => '/courses/$id/modules/bundles';
+
   /// GET /courses/:courseId/modules/:moduleId — details of a single module
   /// (including joinClassUrl and recordedClassUrl).
   static String courseModuleDetail(Object courseId, Object moduleId) =>

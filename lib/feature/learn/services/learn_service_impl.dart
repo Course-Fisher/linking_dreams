@@ -23,7 +23,8 @@ class LearnServiceImpl implements LearnService {
   }) {
     return _apiClient.get<CourseModuleModel>(
       ApiEndpoints.courseModuleDetail(courseId, moduleId),
-      parser: (json) => CourseModuleModel.fromJson(json as Map<String, dynamic>),
+      parser: (json) =>
+          CourseModuleModel.fromJson(json as Map<String, dynamic>),
     );
   }
 
@@ -41,6 +42,14 @@ class LearnServiceImpl implements LearnService {
                 : json)
             as Map<String, dynamic>,
       ),
+    );
+  }
+
+  @override
+  Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int courseId) {
+    return _apiClient.get<List<CourseBundleModel>>(
+      ApiEndpoints.courseBundles(courseId),
+      parser: (json) => parseJsonList(json, CourseBundleModel.fromJson),
     );
   }
 

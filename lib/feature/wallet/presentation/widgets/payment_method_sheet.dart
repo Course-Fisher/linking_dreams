@@ -38,6 +38,7 @@ class PaymentMethodSheet extends StatefulWidget {
     this.hasDiscount = false,
     this.discountPercent,
     this.bundles = const [],
+    this.allowFullCourse = true,
   });
 
   final int courseId;
@@ -46,7 +47,16 @@ class PaymentMethodSheet extends StatefulWidget {
   final double? originalPrice;
   final bool hasDiscount;
   final int? discountPercent;
+
+  /// The course's installment bundles. Ones the student already owns are shown
+  /// as owned and can't be selected — see [_PlanCard].
   final List<CourseBundleModel> bundles;
+
+  /// Whether "Full course" is on the menu. False when the sheet is opened from
+  /// inside the player, where the student is already part-way in and what they
+  /// need is the installment covering the class they just hit — re-buying the
+  /// whole course isn't a thing they can do.
+  final bool allowFullCourse;
 
   static Future<void> show(
     BuildContext context, {
@@ -57,6 +67,7 @@ class PaymentMethodSheet extends StatefulWidget {
     bool hasDiscount = false,
     int? discountPercent,
     List<CourseBundleModel> bundles = const [],
+    bool allowFullCourse = true,
   }) {
     final checkoutCubit = context.read<CheckoutCubit>();
     final manualCubit = context.read<ManualCheckoutCubit>();
@@ -80,6 +91,7 @@ class PaymentMethodSheet extends StatefulWidget {
           hasDiscount: hasDiscount,
           discountPercent: discountPercent,
           bundles: bundles,
+          allowFullCourse: allowFullCourse,
         ),
       ),
     );
@@ -101,26 +113,37 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
     super.initState();
     // The course-detail CTA advertises "Enroll for free" whenever a Rs. 0
     // bundle exists, so open on that bundle — the sheet then delivers exactly
-    // what the button promised, with the paid options one tap below it.
-    final free = _firstFreeBundle();
-    _selectedBundle = free;
-    _purchaseOption = free == null
+    // what the button promised, with the paid options one tap below it. With
+    // no free option, land on the first thing that's actually for sale rather
+    // than on a card the student already owns.
+    final opening =
+        _firstBuyable((b) => b.priceValue == 0) ??
+        (widget.allowFullCourse ? null : _firstBuyable((_) => true));
+    _selectedBundle = opening;
+    _purchaseOption = opening == null
         ? _PurchaseOption.full
         : _PurchaseOption.bundle;
   }
 
-  CourseBundleModel? _firstFreeBundle() {
+  /// The first bundle matching [test] that the student doesn't already own.
+  CourseBundleModel? _firstBuyable(bool Function(CourseBundleModel) test) {
     for (final bundle in widget.bundles) {
-      if (bundle.priceValue == 0) return bundle;
+      if (!bundle.isOwned && test(bundle)) return bundle;
     }
     return null;
   }
+
+  /// Whether there is anything left to buy. False only in the player-opened
+  /// case where every installment is already owned — the CTA goes flat rather
+  /// than starting a checkout for nothing.
+  bool get _hasSelection =>
+      _purchaseOption == _PurchaseOption.full || _selectedBundle != null;
 
   /// What the student is actually committing to — the full course, or the
   /// selected bundle.
   double get _effectivePrice => _purchaseOption == _PurchaseOption.full
       ? widget.displayPrice
-      : _selectedBundle!.priceValue;
+      : _selectedBundle?.priceValue ?? 0;
 
   /// A Rs. 0 selection needs no gateway: the intent call enrols outright
   /// (`requiresPayment == false`), whichever provider it names.
@@ -130,6 +153,10 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   /// usually cheaper, and the difference is worth showing rather than asking
   /// the student to add the installments up themselves.
   double? get _fullCourseSaving {
+    // Only honest for a student buying from scratch: once some installments
+    // are paid for, "the bundles add up to more" is comparing the full price
+    // against money they've already spent.
+    if (widget.bundles.any((bundle) => bundle.isOwned)) return null;
     final piecemeal = widget.bundles.fold<double>(
       0,
       (sum, bundle) => sum + bundle.priceValue,
@@ -177,6 +204,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   }
 
   void _continue() {
+    if (!_hasSelection) return;
     final coupon = _couponController.text.trim();
     // A free selection hides the coupon field — don't smuggle along whatever
     // was typed before the option was switched.
@@ -212,7 +240,10 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
     final bottomInset = media.viewInsets.bottom;
     final hasBundles = widget.bundles.isNotEmpty;
     final isFullCourse = _purchaseOption == _PurchaseOption.full;
-    final isFree = _isFreeSelection;
+    // Nothing left to sell: every installment is already the student's and
+    // there's no full-course option to fall back on.
+    final allOwned = !_hasSelection;
+    final isFree = _isFreeSelection && !allOwned;
     // Header and footer stay put; only the choices scroll. Leaves room for the
     // keyboard when the coupon field is focused.
     final maxHeight = (media.size.height * 0.9) - bottomInset;
@@ -243,9 +274,13 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                     FadeSlideIn(
                       child: _StepLabel(
                         step: 1,
-                        title: 'Choose your plan',
-                        caption:
-                            'Unlock everything at once, or pay by installment.',
+                        title: widget.allowFullCourse
+                            ? 'Choose your plan'
+                            : 'Choose an installment',
+                        caption: widget.allowFullCourse
+                            ? 'Unlock everything at once, or pay by installment.'
+                            : 'Pick the installment that covers the classes '
+                                  'you need.',
                       ),
                     ),
                     const SizedBox(height: AppConstants.spacingMd),
@@ -255,29 +290,38 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _PlanCard(
-                            title: 'Full course',
-                            subtitle:
-                                'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
-                            price: widget.displayPrice,
-                            originalPrice: widget.originalPrice,
-                            badge: _fullCourseSaving == null
-                                ? null
-                                : 'Save Rs. ${_fullCourseSaving!.toStringAsFixed(0)}',
-                            isSelected: isFullCourse,
-                            onTap: () => _selectPlan(() {
-                              _purchaseOption = _PurchaseOption.full;
-                              _selectedBundle = null;
-                            }),
-                          ),
-                          for (final bundle in widget.bundles) ...[
-                            const SizedBox(height: AppConstants.spacingSm),
+                          if (widget.allowFullCourse)
+                            _PlanCard(
+                              title: 'Full course',
+                              subtitle:
+                                  'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
+                              price: widget.displayPrice,
+                              originalPrice: widget.originalPrice,
+                              badge: _fullCourseSaving == null
+                                  ? null
+                                  : 'Save Rs. ${_fullCourseSaving!.toStringAsFixed(0)}',
+                              isSelected: isFullCourse,
+                              onTap: () => _selectPlan(() {
+                                _purchaseOption = _PurchaseOption.full;
+                                _selectedBundle = null;
+                              }),
+                            ),
+                          for (final (i, bundle) in widget.bundles.indexed) ...[
+                            if (i > 0 || widget.allowFullCourse)
+                              const SizedBox(height: AppConstants.spacingSm),
                             _PlanCard(
                               title: bundle.displayTitle,
                               subtitle:
                                   '${bundle.moduleIds.length} module${bundle.moduleIds.length > 1 ? 's' : ''}',
                               price: bundle.priceValue,
-                              badge: bundle.priceValue == 0
+                              // An installment the student has already paid for
+                              // is still worth listing — it's how they see
+                              // where their access ends — but it isn't for
+                              // sale, so it can't be selected.
+                              isOwned: bundle.isOwned,
+                              badge: bundle.isOwned
+                                  ? 'Owned'
+                                  : bundle.priceValue == 0
                                   ? 'Free trial'
                                   : null,
                               badgeIsPositive: true,
@@ -307,7 +351,9 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                     curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: AnimatedContentSwitcher(
-                      child: isFree
+                      child: allOwned
+                          ? const _AllOwnedNotice(key: ValueKey('owned'))
+                          : isFree
                           ? _FreeNotice(
                               key: const ValueKey('free'),
                               bundleTitle: _selectedBundle?.displayTitle,
@@ -350,7 +396,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
             // Footer padding must clear the gesture bar too, not just the
             // keyboard — `bottomInset` above is only used for sizing.
             bottomInset: context.sheetBottomInset,
-            onContinue: _continue,
+            onContinue: _hasSelection ? _continue : null,
           ),
         ],
       ),
@@ -499,6 +545,7 @@ class _PlanCard extends StatelessWidget {
     this.originalPrice,
     this.badge,
     this.badgeIsPositive = false,
+    this.isOwned = false,
     required this.isSelected,
     required this.onTap,
   });
@@ -512,40 +559,59 @@ class _PlanCard extends StatelessWidget {
   /// Positive badges (a free trial) read in the success colour; neutral ones
   /// (a saving on the full course) stay on brand pink.
   final bool badgeIsPositive;
+
+  /// Already bought. The card stays on the list — the student should be able
+  /// to see where their access already reaches — but it stops behaving like an
+  /// option: no tap, no radio, a tick and muted copy instead.
+  final bool isOwned;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final accent = badgeIsPositive
-        ? AppColors.successColor(context)
+    final success = AppColors.successColor(context);
+    final accent = isOwned
+        ? success
+        : badgeIsPositive
+        ? success
         : colors.primary;
+    // Owned cards never read as selected, whatever the parent thinks.
+    final selected = isSelected && !isOwned;
+    final muted = colors.onSurfaceVariant;
     return Material(
-      color: isSelected
+      color: isOwned
+          ? colors.onSurface.withValues(alpha: 0.03)
+          : selected
           ? colors.primary.withValues(alpha: 0.06)
           : colors.surface,
       borderRadius: BorderRadius.circular(_cardRadius),
       child: InkWell(
         borderRadius: BorderRadius.circular(_cardRadius),
-        onTap: onTap,
+        onTap: isOwned ? null : onTap,
         child: Container(
           padding: const EdgeInsets.all(AppConstants.spacingMd),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(_cardRadius),
             border: Border.all(
-              color: isSelected ? colors.primary : colors.outlineVariant,
-              width: isSelected ? 1.5 : 1,
+              color: selected ? colors.primary : colors.outlineVariant,
+              width: selected ? 1.5 : 1,
             ),
           ),
           child: Row(
             children: [
               Icon(
-                isSelected
+                isOwned
+                    ? Icons.check_circle_rounded
+                    : selected
                     ? Icons.radio_button_checked_rounded
                     : Icons.radio_button_off_rounded,
                 size: 22,
-                color: isSelected ? colors.primary : colors.onSurfaceVariant,
+                color: isOwned
+                    ? success
+                    : selected
+                    ? colors.primary
+                    : muted,
               ),
               const SizedBox(width: AppConstants.spacingMd),
               Expanded(
@@ -561,6 +627,7 @@ class _PlanCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: context.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w700,
+                              color: isOwned ? muted : colors.onSurface,
                             ),
                           ),
                         ),
@@ -588,7 +655,14 @@ class _PlanCard extends StatelessWidget {
                     'Rs. ${price.toStringAsFixed(0)}',
                     style: context.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: isSelected ? colors.primary : colors.onSurface,
+                      color: isOwned
+                          ? muted
+                          : selected
+                          ? colors.primary
+                          : colors.onSurface,
+                      // A price that can't be paid again shouldn't read as one.
+                      decoration: isOwned ? TextDecoration.lineThrough : null,
+                      decorationColor: muted,
                     ),
                   ),
                   if (originalPrice != null && originalPrice! > price)
@@ -764,6 +838,54 @@ class _MethodRow extends StatelessWidget {
 
 /// Stands in for the payment step when the selected plan is Rs. 0 — there's no
 /// gateway round-trip, the intent call enrols on the spot.
+/// Shown when the sheet has nothing to sell — every installment is owned.
+/// Only reachable from the player, where "Full course" isn't an option; the
+/// CTA below it is flat, so this is the sheet's whole answer.
+class _AllOwnedNotice extends StatelessWidget {
+  const _AllOwnedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final success = AppColors.successColor(context);
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        color: success.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(_cardRadius),
+        border: Border.all(color: success.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.verified_rounded, size: 22, color: success),
+          const SizedBox(width: AppConstants.spacingMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'You already own every installment',
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'If a class is still locked, pull to refresh the course — '
+                  'access can take a moment to land.',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FreeNotice extends StatelessWidget {
   const _FreeNotice({super.key, this.bundleTitle});
 
@@ -834,7 +956,10 @@ class _CheckoutFooter extends StatelessWidget {
   final int? discountPercent;
   final bool isFree;
   final double bottomInset;
-  final VoidCallback onContinue;
+
+  /// Null when every option is already owned — the CTA goes flat rather than
+  /// starting a checkout with nothing in it.
+  final VoidCallback? onContinue;
 
   @override
   Widget build(BuildContext context) {

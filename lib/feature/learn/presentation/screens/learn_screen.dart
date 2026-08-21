@@ -7,6 +7,7 @@ import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../home/models/index.dart';
 import '../../../home/presentation/widgets/offer_card.dart';
+import '../../../wallet/index.dart';
 import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
@@ -48,6 +49,13 @@ class LearnScreen extends StatelessWidget {
         BlocProvider<ModuleContentCubit>(
           create: (_) => locator<ModuleContentCubit>(),
         ),
+        // A locked class is a class the student hasn't paid for yet, so the
+        // player carries the same two checkout paths as the course detail
+        // screen — eSewa and manual/QR — behind the hero's "Unlock" button.
+        BlocProvider<CheckoutCubit>(create: (_) => locator<CheckoutCubit>()),
+        BlocProvider<ManualCheckoutCubit>(
+          create: (_) => locator<ManualCheckoutCubit>(),
+        ),
       ],
       child: _LearnView(courseId: courseId, courseTitle: courseTitle),
     );
@@ -65,28 +73,117 @@ class _LearnView extends StatelessWidget {
   final int courseId;
   final String? courseTitle;
 
+  /// Reacts to eSewa checkout transitions. A finished payment reloads the
+  /// player rather than routing anywhere — the student is already inside the
+  /// course, and what changed is which classes are theirs.
+  void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
+    switch (checkout.status) {
+      case CheckoutStatus.enrolled:
+      case CheckoutStatus.unlocked:
+        context.read<LearnCubit>().retry();
+        showSuccessCelebration(
+          context,
+          title: 'Payment successful 🎉',
+          message: 'Your classes are unlocked and ready to go.',
+          ctaLabel: 'Back to class',
+        );
+      case CheckoutStatus.paymentPending:
+        showCustomSnackbar(
+          context: context,
+          messageTitle: checkout.message ?? 'Payment is still processing.',
+          trailingLabel: 'Check again',
+          onPressedTrailing: () =>
+              context.read<CheckoutCubit>().confirmPayment(),
+        );
+      case CheckoutStatus.paymentFailed:
+        showCustomSnackbar(
+          context: context,
+          messageTitle: checkout.message ?? 'Payment failed.',
+          trailingLabel: 'Retry',
+          onPressedTrailing: () => context.read<CheckoutCubit>().retryPayment(),
+        );
+      case CheckoutStatus.failure:
+        context.showSnackBar(
+          checkout.failure?.displayMessage ?? 'Something went wrong',
+          isError: true,
+        );
+      // The native sheet opens on `awaitingGateway`; the rest are transient.
+      case CheckoutStatus.awaitingGateway:
+      case CheckoutStatus.idle:
+      case CheckoutStatus.processing:
+      case CheckoutStatus.verifying:
+        break;
+    }
+  }
+
+  /// Manual/QR checkout, mirroring the course-detail flow: `awaitingProof`
+  /// opens the QR + upload sheet, `submitted` refreshes and says an admin will
+  /// review it. The sheet stays open across both, so only the first opens it.
+  void _onManualCheckoutChanged(
+    BuildContext context,
+    ManualCheckoutState checkout,
+  ) {
+    switch (checkout.status) {
+      case ManualCheckoutStatus.awaitingProof:
+        ManualPaymentSheet.show(context, context.read<ManualCheckoutCubit>());
+      case ManualCheckoutStatus.submitted:
+        context.read<LearnCubit>().retry();
+        context.showSnackBar(
+          'Payment proof submitted! An admin will review it shortly.',
+        );
+      case ManualCheckoutStatus.enrolled:
+        context.read<LearnCubit>().retry();
+        showSuccessCelebration(
+          context,
+          title: 'Payment successful 🎉',
+          message: 'Your classes are unlocked and ready to go.',
+          ctaLabel: 'Back to class',
+        );
+      case ManualCheckoutStatus.failure:
+        context.showSnackBar(
+          checkout.failure?.displayMessage ?? 'Something went wrong',
+          isError: true,
+        );
+      case ManualCheckoutStatus.idle:
+      case ManualCheckoutStatus.processing:
+      case ManualCheckoutStatus.submittingProof:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<LearnCubit>();
     // Load the selected module's content on first success and whenever the
     // selected module changes.
-    return BlocListener<LearnCubit, LearnState>(
-      listenWhen: (p, c) =>
-          c.status == LearnStatus.success &&
-          (p.selectedModuleId != c.selectedModuleId || p.status != c.status),
-      listener: (context, state) {
-        final module = state.selectedModule;
-        if (module == null) return;
-        final content = context.read<ModuleContentCubit>();
-        // A locked class has no notes/resources/assignments/announcements to
-        // give this student, and a promo card renders its own layout instead of
-        // the sub-tabs — neither is worth five requests.
-        if (module.isLocked || module.isOffer) {
-          content.showEmpty(module.id, locked: module.isLocked);
-        } else {
-          content.load(module.id);
-        }
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<LearnCubit, LearnState>(
+          listenWhen: (p, c) =>
+              c.status == LearnStatus.success &&
+              (p.selectedModuleId != c.selectedModuleId ||
+                  p.status != c.status),
+          listener: (context, state) {
+            final module = state.selectedModule;
+            if (module == null) return;
+            final content = context.read<ModuleContentCubit>();
+            // A locked class has no notes/resources/assignments/announcements
+            // to give this student, and a promo card renders its own layout
+            // instead of the sub-tabs — neither is worth five requests.
+            if (module.isLocked || module.isOffer) {
+              content.showEmpty(module.id, locked: module.isLocked);
+            } else {
+              content.load(module.id);
+            }
+          },
+        ),
+        BlocListener<CheckoutCubit, CheckoutState>(
+          listener: _onCheckoutChanged,
+        ),
+        BlocListener<ManualCheckoutCubit, ManualCheckoutState>(
+          listener: _onManualCheckoutChanged,
+        ),
+      ],
       // The chrome (app bar, progress strip, action pill) is driven by a
       // two-field projection, so the frequent emissions — picking a class,
       // recording a submission — rebuild the body alone and leave the shell
@@ -1342,17 +1439,53 @@ class _ClassHero extends StatelessWidget {
           AppConstants.spacingMd,
           AppConstants.spacingXs,
         ),
-        child: _HeroCard(module: module, dayLabel: state.selectedDayLabel),
+        child: _HeroCard(
+          module: module,
+          dayLabel: state.selectedDayLabel,
+          // Only a locked class needs one, and only when the backend actually
+          // sent a bundle covering it that this student hasn't bought.
+          unlockBundle: module.isLocked && state.canUnlock(module.id)
+              ? state.bundleFor(module.id)
+              : null,
+          onUnlock: () => _openUnlockSheet(context, state),
+        ),
       ),
     );
   }
 }
 
+/// Opens the same checkout sheet the course-detail CTA uses, minus the "Full
+/// course" plan: the student is already enrolled in part of this course, so
+/// what's on the menu is the installments — the ones they own shown as owned,
+/// the rest for sale.
+void _openUnlockSheet(BuildContext context, LearnState state) {
+  PaymentMethodSheet.show(
+    context,
+    courseId: state.courseId ?? 0,
+    courseTitle: state.courseTitle,
+    // Only ever read by the "Full course" plan, which isn't offered here.
+    displayPrice: 0,
+    bundles: state.bundles,
+    allowFullCourse: false,
+  );
+}
+
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.module, required this.dayLabel});
+  const _HeroCard({
+    required this.module,
+    required this.dayLabel,
+    this.unlockBundle,
+    required this.onUnlock,
+  });
 
   final CourseModuleModel module;
   final String? dayLabel;
+
+  /// The installment that would unlock this class, when it's locked and still
+  /// purchasable. Null in every other case, and the hero falls back to a plain
+  /// lock notice.
+  final CourseBundleModel? unlockBundle;
+  final VoidCallback onUnlock;
 
   Future<void> _join(BuildContext context) async {
     final opened = await openExternalUrl(module.liveClassUrl);
@@ -1416,7 +1549,12 @@ class _HeroCard extends StatelessWidget {
               ),
             ),
           ],
-          _HeroActions(module: module, onJoin: () => _join(context)),
+          _HeroActions(
+            module: module,
+            onJoin: () => _join(context),
+            unlockBundle: unlockBundle,
+            onUnlock: onUnlock,
+          ),
         ],
       ),
     );
@@ -1551,18 +1689,54 @@ class _DayBadge extends StatelessWidget {
 /// keeps `joinClassUrl` after a class ends, and an empty `recordedClassUrl` is
 /// sent as `""`, not null).
 class _HeroActions extends StatelessWidget {
-  const _HeroActions({required this.module, required this.onJoin});
+  const _HeroActions({
+    required this.module,
+    required this.onJoin,
+    this.unlockBundle,
+    required this.onUnlock,
+  });
 
   final CourseModuleModel module;
   final VoidCallback onJoin;
+  final CourseBundleModel? unlockBundle;
+  final VoidCallback onUnlock;
 
   @override
   Widget build(BuildContext context) {
     if (module.isLocked) {
-      return const _HeroNote(
-        icon: Icons.lock_outline_rounded,
-        title: 'Locked for now',
-        caption: 'This class unlocks when your enrollment is active.',
+      final bundle = unlockBundle;
+      // Nothing to sell — either the course sends no bundles or the one
+      // covering this class is already bought and access hasn't landed yet.
+      // Say so plainly rather than dangling a button that leads nowhere.
+      if (bundle == null) {
+        return const _HeroNote(
+          icon: Icons.lock_outline_rounded,
+          title: 'Locked for now',
+          caption: 'This class unlocks when your enrollment is active.',
+        );
+      }
+      final free = bundle.priceValue == 0;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HeroNote(
+            icon: Icons.lock_outline_rounded,
+            title: 'Locked for now',
+            caption:
+                '${bundle.displayTitle} covers this class '
+                '(${bundle.moduleIds.length} '
+                'class${bundle.moduleIds.length > 1 ? 'es' : ''}).',
+          ),
+          _HeroAction(
+            child: CustomButton(
+              text: free
+                  ? 'Unlock for free'
+                  : 'Unlock for Rs. ${bundle.priceValue.toStringAsFixed(0)}',
+              icon: const Icon(Icons.lock_open_rounded, size: 18),
+              onPressed: onUnlock,
+            ),
+          ),
+        ],
       );
     }
 
