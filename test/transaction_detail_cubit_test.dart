@@ -12,20 +12,38 @@ class _FakePaymentService implements PaymentService {
   /// What `GET /transactions/:id` returns; a miss 404s.
   final Map<int, PaymentTransactionModel> byId;
 
-  /// What `GET /transactions/my` returns.
+  /// Every order the signed-in user has — i.e. what the server filters over.
   final List<PaymentTransactionModel> mine;
 
   int fetchByIdCalls = 0;
   int listCalls = 0;
 
+  /// Mirrors `PaymentServiceImpl.fetchTransactionForCourse`: one server-filtered
+  /// call that also does the picking, so the cubit is handed at most one order
+  /// and never ranks anything itself. Ranked the way the real one ranks — a
+  /// settled order beats an in-flight one, newest first within that.
   @override
   Future<Result<PaymentTransactionModel>> fetchTransactionForCourse(
     int courseId,
   ) async {
-    final matches = mine.where((t) => t.courseId == courseId).toList();
-    if (matches.isNotEmpty) return Result.success(matches.first);
-    return fetchTransaction(courseId);
+    listCalls++;
+    final matches = mine.where((t) => t.courseId == courseId).toList()
+      ..sort((a, b) {
+        final byStatus = _rank(b).compareTo(_rank(a));
+        if (byStatus != 0) return byStatus;
+        final aAt = a.createdAt, bAt = b.createdAt;
+        if (aAt != null && bAt != null) return bAt.compareTo(aAt);
+        return b.id.compareTo(a.id);
+      });
+    return matches.isEmpty
+        ? const Result.failure(
+            Failure.notFound('No transaction found for this course.'),
+          )
+        : Result.success(matches.first);
   }
+
+  static int _rank(PaymentTransactionModel t) =>
+      t.isCompleted ? 2 : (t.isFailed ? 1 : 0);
 
   @override
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id) async {
@@ -205,7 +223,8 @@ void main() {
     },
   );
 
-  test('refresh re-fetches the resolved order, not the candidate', () async {
+  test('refresh repeats how the screen was addressed, not what it resolved '
+      'to', () async {
     final service = _FakePaymentService(
       byId: {88: _order(88, courseId: 72)},
       mine: [_order(88, courseId: 72)],
@@ -218,7 +237,10 @@ void main() {
     await cubit.refresh();
 
     expect(cubit.state.transaction?.id, 88);
-    // The refresh went straight to `/transactions/88`.
-    expect(service.fetchByIdCalls, 1);
+    // Addressed by course, so the refresh re-runs the course lookup rather than
+    // switching to a by-id fetch the caller never asked for: #88 was this
+    // cubit's own conclusion, and a refresh is entitled to reach a new one.
+    expect(service.listCalls, 2);
+    expect(service.fetchByIdCalls, 0);
   });
 }

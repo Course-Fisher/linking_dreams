@@ -33,7 +33,7 @@ final GetIt locator = GetIt.instance;
 
 Future<void> setupLocator() async {
   locator.registerLazySingleton<ErrorReporter>(
-    () => const ConsoleErrorReporter(),
+    () => const CrashlyticsErrorReporter(),
   );
 
   locator.registerLazySingleton<ConnectivityService>(

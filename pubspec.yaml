@@ -38,6 +38,7 @@ dependencies:
   esewa_flutter_sdk:
     path: ./esewa_flutter_sdk
   image_picker: ^1.2.3
+  firebase_crashlytics: ^5.3.0
 
 dev_dependencies:
   flutter_test:

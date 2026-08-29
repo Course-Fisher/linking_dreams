@@ -9,9 +9,15 @@ import '../../config/env/index.dart';
 abstract final class AppLogger {
   const AppLogger._();
 
-  // Never throw from logging: if the config isn't initialised yet (tests,
-  // early startup), logging is simply off rather than crashing the caller.
-  static bool get _enabled => AppConfig.maybeInstance?.enableLogging ?? false;
+  // Two gates, and the order matters. `kDebugMode` is a compile-time constant,
+  // so in an AOT release build this folds to `false` and the whole body of
+  // every method below is dropped from the binary — no `developer.log`, no
+  // `debugPrint`, no log strings left to read out of the APK. The config check
+  // is the runtime half: it also never throws, so if the config isn't
+  // initialised yet (tests, early startup) logging is simply off rather than
+  // crashing the caller.
+  static bool get _enabled =>
+      kDebugMode && (AppConfig.maybeInstance?.enableLogging ?? false);
 
   /// `developer.log` alone is invisible for anything logged during startup:
   /// it only reaches the VM service, so it never appears in `adb logcat`, and
@@ -20,6 +26,7 @@ abstract final class AppLogger {
   /// is precisely the window we most need to see. `debugPrint` goes straight to
   /// logcat/stdout, so mirror to both.
   static void _emit(Object? message, String name) {
+    if (!kDebugMode) return;
     if (!_enabled) return;
     developer.log('$message', name: name);
     debugPrint('[$name] $message');
@@ -37,6 +44,7 @@ abstract final class AppLogger {
     Object? error,
     StackTrace? stackTrace,
   }) {
+    if (!kDebugMode) return;
     if (!_enabled) return;
     developer.log(
       '$message',

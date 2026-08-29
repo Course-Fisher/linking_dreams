@@ -1,4 +1,5 @@
 import 'package:debug_deck/debug_deck.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -18,10 +19,13 @@ abstract final class AppRouter {
 
   static final GoRouter router = GoRouter(
     initialLocation: AppRoutes.splashPath,
-    debugLogDiagnostics: true,
+    // go_router's own logging, independent of [AppLogger] — left on, it prints
+    // every redirect and route change (ids and query strings included) to the
+    // device console in a shipped build.
+    debugLogDiagnostics: kDebugMode,
     observers: [
       routeObserver,
-      if (DebugTools.enabled) DebugTools.routeObserver,
+      if (kDebugMode && DebugTools.enabled) DebugTools.routeObserver,
     ],
     // Re-run [_redirect] whenever the session state — or one of the gates —
     // changes.

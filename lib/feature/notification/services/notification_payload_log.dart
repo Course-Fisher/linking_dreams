@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 
@@ -15,8 +17,12 @@ import '../models/index.dart';
 /// Pairs with the `No route for …` line from `NotificationDeepLink`: this shows
 /// what arrived, that shows what was done with it.
 ///
-/// Everything routes through [AppLogger], so it is silent unless
-/// `AppConfig.enableLogging` is on — no payloads leak in a release build.
+/// Every entry point bails on `!kDebugMode` before touching the payload. That
+/// is stronger than relying on [AppLogger] being silent: the encoding and
+/// target-parsing here happen in the *arguments*, so a silent logger would
+/// still have paid for a full `jsonEncode` of every push and every page of
+/// notifications before discarding the result. Bailing first also lets AOT drop
+/// this class entirely — no payload strings reach a release binary.
 abstract final class NotificationPayloadLog {
   const NotificationPayloadLog._();
 
@@ -25,6 +31,7 @@ abstract final class NotificationPayloadLog {
   /// One page of `GET /notifications`: a compact line per row, plus the full
   /// JSON of any row the app won't be able to route (the interesting ones).
   static void page(Object? json) {
+    if (!kDebugMode) return;
     final map = json is Map<String, dynamic> ? json : null;
     final data = (map?['data'] ?? json);
     if (data is! List) {
@@ -51,6 +58,7 @@ abstract final class NotificationPayloadLog {
   /// A single notification — `GET /notifications/:id`, or an SSE arrival.
   /// Always dumps the whole payload; there's only one of them.
   static void row(Object? json, {required String source}) {
+    if (!kDebugMode) return;
     AppLogger.d('$source → ${_encode(json)}', name: _tag);
     if (json is Map<String, dynamic>) {
       AppLogger.d('  ${_summarise(json)}', name: _tag);
@@ -63,6 +71,7 @@ abstract final class NotificationPayloadLog {
   /// Remember every value in an FCM `data` block is a **string** — an integer
   /// here would be the anomaly, not the norm.
   static void push(Map<String, dynamic> data, {required String phase}) {
+    if (!kDebugMode) return;
     AppLogger.d('push[$phase] data → ${_encode(data)}', name: _tag);
     final target = NotificationTarget.fromPushData(data);
     AppLogger.d(

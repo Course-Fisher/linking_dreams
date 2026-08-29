@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../utils/index.dart';
 
 /// Sink for *handled and unhandled* errors. This is the one place to plug in a
@@ -15,8 +13,9 @@ abstract interface class ErrorReporter {
   });
 }
 
-/// Default reporter: logs to the console in debug via [AppLogger]. In release,
-/// forward to your crash service where the TODO is marked.
+/// Console-only reporter. Kept for tests and for anywhere Firebase is
+/// deliberately absent; the app itself uses [CrashlyticsErrorReporter], which
+/// logs the same way *and* uploads.
 class ConsoleErrorReporter implements ErrorReporter {
   const ConsoleErrorReporter();
 
@@ -34,11 +33,5 @@ class ConsoleErrorReporter implements ErrorReporter {
       error: error,
       stackTrace: stackTrace,
     );
-
-    if (!kDebugMode) {
-      // TODO: forward to Crashlytics / Sentry, e.g.
-      // await FirebaseCrashlytics.instance.recordError(error, stackTrace,
-      //     reason: reason, fatal: fatal);
-    }
   }
 }

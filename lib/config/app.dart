@@ -2,6 +2,7 @@ import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/cubit/index.dart';
 import 'package:debug_deck/debug_deck.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -48,11 +49,14 @@ class _AppState extends State<App> {
           // rebranded yet, so we don't want the OS dark setting to show it.
           themeMode: ThemeMode.light,
           routerConfig: AppRouter.router,
-          builder: (context, child) => DebugToolsHost(
-            child: DismissKeyboardOnTap(
+          builder: (context, child) {
+            final content = DismissKeyboardOnTap(
               child: child ?? const SizedBox.shrink(),
-            ),
-          ),
+            );
+            // Const-folded away in release, so the debug overlay host is not in
+            // the shipped widget tree at all — not merely inert inside it.
+            return kDebugMode ? DebugToolsHost(child: content) : content;
+          },
         );
       },
     );

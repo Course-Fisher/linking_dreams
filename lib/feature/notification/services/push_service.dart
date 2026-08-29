@@ -12,8 +12,10 @@ import 'notification_payload_log.dart';
 /// A push message, stripped of Firebase types so cubits and widgets never
 /// import `firebase_messaging`.
 ///
-/// The server sends an FCM `notification` block with a fixed [title]
-/// ("Linking Dreams") and the notification's `message` as [body]; anything the
+/// The server sends an FCM `notification` block with a fixed [title] — still
+/// the old "Linking Dreams", which only the **backend** can change; the app
+/// itself now says "Course Fisher" everywhere — and the notification's
+/// `message` as [body]. Anything the
 /// backend attaches for routing arrives in [data]:
 ///
 /// ```json

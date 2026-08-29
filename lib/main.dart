@@ -25,32 +25,23 @@ void main() {
 
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-    DebugTools.init(
-      enabled:
-          kDebugMode &&
-          !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS),
-      appInfo: DebugAppInfo(
-        version: AppConstants.appVersion,
-        environmentName: kDebugMode ? 'debug' : 'release',
-        baseUrl: AppConfig.instance.baseUrl,
-        isNativeCall: false,
-      ),
-    );
+    if (kDebugMode) {
+      DebugTools.init(
+        enabled:
+            !kIsWeb &&
+            (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS),
+        appInfo: DebugAppInfo(
+          version: AppConstants.appVersion,
+          environmentName: 'debug',
+          baseUrl: AppConfig.instance.baseUrl,
+          isNativeCall: false,
+        ),
+      );
+    }
 
     await setupLocator();
 
     return const App();
   });
 }
-
-// TODO: remove after testing
-// 9806800001
-// 9806800002
-// 9806800003
-// 9806800004
-// 9806800005
-// Password: Nepal@123
-
-// OTP: 123456

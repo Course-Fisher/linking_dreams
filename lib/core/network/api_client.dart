@@ -1,5 +1,6 @@
 import 'package:debug_deck/debug_deck.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 import '../../config/env/index.dart';
@@ -50,7 +51,7 @@ class ApiClient {
       );
     }
 
-    if (config.enableLogging) {
+    if (kDebugMode && config.enableLogging) {
       dio.interceptors.add(
         PrettyDioLogger(
           requestHeader: true,
@@ -66,7 +67,7 @@ class ApiClient {
 
     // Capture requests/responses for the debug_deck network inspector. Added
     // last so it records the final, fully-decorated request. Inert in prod.
-    if (DebugTools.enabled) {
+    if (kDebugMode && DebugTools.enabled) {
       dio.interceptors.add(DebugTools.dioInterceptor());
     }
     return dio;

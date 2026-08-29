@@ -22,6 +22,10 @@ plugins {
     id("com.android.application") version "9.0.1" apply false
     // START: FlutterFire Configuration
     id("com.google.gms.google-services") version("4.4.4") apply false
+    // Uploads the R8 mapping file and native symbols so release stack traces
+    // arrive deobfuscated — `isMinifyEnabled = true` makes them unreadable
+    // otherwise.
+    id("com.google.firebase.crashlytics") version("3.0.6") apply false
     // END: FlutterFire Configuration
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
 }

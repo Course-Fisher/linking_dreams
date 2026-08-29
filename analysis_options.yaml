@@ -23,6 +23,8 @@ analyzer:
     # The nested Flutter project vendored under lib/ ships its own build output
     # and analysis options; it isn't part of this app's source tree.
     - lib/core/nextbanker/**
+    - android/**
+    - ios/**
 
 linter:
   # The lint rules applied to this project can be customized in the

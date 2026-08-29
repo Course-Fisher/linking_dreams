@@ -37,7 +37,7 @@ class AuthServiceImpl implements AuthService {
 
       // Step 2 — exchange it for a real session. `SocialSignInRequest` nests the
       // token the way Better Auth wants: `idToken: { token: ... }`.
-      return _authenticate(
+      return await _authenticate(
         ApiEndpoints.signInSocial,
         SocialSignInRequest(provider: 'google', idToken: idToken).toJson(),
       );

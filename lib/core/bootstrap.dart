@@ -22,7 +22,7 @@ import 'error/index.dart';
 /// ```
 Future<void> bootstrap(
   Future<Widget> Function() builder, {
-  ErrorReporter reporter = const ConsoleErrorReporter(),
+  ErrorReporter reporter = const CrashlyticsErrorReporter(),
 }) async {
   await runZonedGuarded(
     () async {
