@@ -42,11 +42,9 @@ class AppConfig {
       connectTimeout: Duration(minutes: 3),
       receiveTimeout: Duration(minutes: 3),
       enableLogging: kDebugMode,
-      // The `coursefisher` web client, whose redirect URIs point at `baseUrl` —
-      // i.e. the client the backend's Better Auth Google provider is configured
-      // with. Sign-in only works while this matches the server's client id.
+
       googleServerClientId:
-          '135537113025-4vvob7h3388qrebeg0bnsresidqu7hat.apps.googleusercontent.com',
+          '881310562687-siba9pf8gv23msm1ob5hmmhkl8026aka.apps.googleusercontent.com',
       googleIosClientId: null,
       isProduction: kReleaseMode,
       esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',
