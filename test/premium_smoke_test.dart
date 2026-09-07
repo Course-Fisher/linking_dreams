@@ -495,6 +495,16 @@ class _FakePaymentService implements PaymentService {
       const Result.failure(Failure.unknown('No gateway in the test harness.'));
 }
 
+/// An ISO timestamp [hours] from now, held inside today when that would cross
+/// midnight: these fixtures stand for "today's class", and a suite run late in
+/// the evening must not push them into tomorrow.
+String _inHours(int hours) {
+  final now = DateTime.now();
+  final lastMoment = DateTime(now.year, now.month, now.day, 23, 59, 59);
+  final at = now.add(Duration(hours: hours));
+  return (at.isAfter(lastMoment) ? lastMoment : at).toUtc().toIso8601String();
+}
+
 class _FakeLearnService implements LearnService {
   final List<({int courseId, int moduleId, String? choiceId})> offerResponses =
       [];
@@ -620,22 +630,25 @@ class _FakeLearnService implements LearnService {
 
   /// Mirrors the real detail payload: each day carries its **own** join link
   /// and window, and — like the live API — none of them state `isUnlocked`.
-  static const _moduleDetails = <int, Map<String, dynamic>>{
+  static final _moduleDetails = <int, Map<String, dynamic>>{
     16: {
       'id': 16,
       'title': 'JavaScript Fundamentals & the DOM',
       'status': 'scheduled',
       'joinClassUrl': 'https://meet.google.com/day-one-link',
-      'startTime': '2026-07-27T15:57:47.512Z',
-      'endTime': '2026-07-27T16:57:47.512Z',
+      // Both of today's classes are dated relative to the run: "today" is read
+      // off the timestamp now, so a hardcoded date would stop being today the
+      // day after it was written.
+      'startTime': _inHours(1),
+      'endTime': _inHours(2),
     },
     17: {
       'id': 17,
       'title': 'React.js: Components, Hooks & State',
       'status': 'scheduled',
       'joinClassUrl': 'https://meet.google.com/day-two-link',
-      'startTime': '2026-07-28T15:57:47.512Z',
-      'endTime': '2026-07-28T17:57:47.512Z',
+      'startTime': _inHours(3),
+      'endTime': _inHours(4),
     },
     27: {
       'id': 27,
@@ -2702,9 +2715,46 @@ void main() {
       );
     });
 
-    // The real `/courses/1/modules` payload: eight weekly classes, every one
-    // `completed`, the last on 2026-08-10. Nothing is "today" and nothing is
-    // ahead, so the screen opens on day 8.
+    // The real `/courses/1/modules` payload with day 5 moved onto today's
+    // date. Every class is still `completed` — including that one, which ran
+    // this morning — so only the date can single it out.
+    test('the live cohort opens on the day dated today', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          for (final (i, at) in [
+            '2026-06-22T03:15:00.000Z',
+            '2026-06-29T15:21:34.294Z',
+            '2026-07-06T15:21:34.979Z',
+            '2026-07-13T15:21:35.673Z',
+            DateTime(
+              now.year,
+              now.month,
+              now.day,
+              8,
+              15,
+            ).toUtc().toIso8601String(),
+            '2026-07-27T15:21:37.065Z',
+            '2026-08-03T15:21:37.762Z',
+            '2026-08-10T15:21:38.463Z',
+          ].indexed)
+            {
+              'id': i + 1,
+              'courseId': 21,
+              'title': 'Day ${i + 1}',
+              'type': 'regular',
+              'status': 'completed',
+              'liveStartedAt': at,
+              'isUnlocked': true,
+            },
+        ]),
+        5,
+      );
+    });
+
+    // The same payload untouched: eight weekly classes, every one `completed`,
+    // the last on 2026-08-10. Nothing is today and nothing is ahead, so the
+    // screen opens on day 8.
     test('the live course-1 cohort opens on its final day', () async {
       const starts = [
         '2026-06-22T03:15:00.000Z',
@@ -3324,6 +3374,172 @@ void main() {
 
       expect(find.text('NOTHING TO PLAY'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ── Backing out of the app ──────────────────────────────────────────────
+  // A tab root has nothing to pop, so a back press there would close the app.
+  // It's the easiest gesture on the phone to fire by accident, so it asks
+  // first — and on another tab it walks back to Home instead.
+  group('back press out of the tab shell', () {
+    late List<MethodCall> platformCalls;
+
+    setUp(() {
+      ExitConfirmation.reset();
+      platformCalls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            platformCalls.add(call);
+            return null;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+      ExitConfirmation.reset();
+    });
+
+    bool closed() =>
+        platformCalls.any((c) => c.method == 'SystemNavigator.pop');
+
+    /// What the framework last told Android about who owns the back gesture.
+    /// Null when it never said.
+    bool? handlesBack() => platformCalls
+        .where((c) => c.method == 'SystemNavigator.setFrameworkHandlesBack')
+        .map((c) => c.arguments as bool)
+        .lastOrNull;
+
+    /// The shape of the real app: two branch tabs, each a
+    /// [BaseScaffoldWrapper], under one shell page. [shellHandlesBack] mirrors
+    /// the `PopScope` that `MainNavigationScreen` puts on the shell.
+    GoRouter buildRouter({bool shellHandlesBack = true}) => GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, shell) {
+            final scaffold = Scaffold(body: shell);
+            return shellHandlesBack
+                ? PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (didPop) return;
+                      ExitConfirmation.handleBack(context);
+                    },
+                    child: scaffold,
+                  )
+                : scaffold;
+          },
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (_, _) =>
+                      const BaseScaffoldWrapper(body: Text('Home tab')),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/explore',
+                  builder: (_, _) =>
+                      const BaseScaffoldWrapper(body: Text('Explore tab')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    Future<void> pumpShell(WidgetTester tester, GoRouter router) async {
+      _usePhoneViewport(tester);
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          designSize: const Size(375, 812),
+          builder: (context, _) => MaterialApp.router(
+            theme: lightTheme(context),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pump();
+      // The report to the platform only goes out with the app resumed, and
+      // only when the history changes — so visit the other tab and come back.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      router.go('/explore');
+      await tester.pump(const Duration(milliseconds: 400));
+      router.go('/home');
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> pressBack(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+    }
+
+    // Android decides who gets the back gesture by asking the *root*
+    // navigator's top route — the shell. The tab screens' own handling sits a
+    // navigator deeper, where the platform can't see it, so without a PopScope
+    // on the shell the framework answers "not mine" and Android (predictive
+    // back, on by default from targetSdk 35) closes the app without ever
+    // asking Flutter. These two pin that contract from both sides.
+    testWidgets('the shell claims the back gesture for Flutter', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+      expect(handlesBack(), isTrue);
+    });
+
+    testWidgets('without it the platform is told the opposite', (tester) async {
+      await pumpShell(tester, buildRouter(shellHandlesBack: false));
+      expect(handlesBack(), isFalse);
+    });
+
+    testWidgets('back on another tab returns to Home', (tester) async {
+      final router = buildRouter();
+      await pumpShell(tester, router);
+      router.go('/explore');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Explore tab'), findsOneWidget);
+
+      await pressBack(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Home tab'), findsOneWidget);
+      expect(find.text('Press back again to exit'), findsNothing);
+      expect(closed(), isFalse);
+    });
+
+    testWidgets('back on Home warns first, then leaves on the second press', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+
+      await pressBack(tester);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+      expect(closed(), isFalse);
+
+      await pressBack(tester);
+      expect(closed(), isTrue);
+    });
+
+    testWidgets('a fresh gesture asks again rather than exiting', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+
+      await pressBack(tester);
+      expect(closed(), isFalse);
+
+      // The offer expired between presses.
+      ExitConfirmation.reset();
+      await pressBack(tester);
+      expect(closed(), isFalse);
+      expect(find.text('Press back again to exit'), findsOneWidget);
     });
   });
 

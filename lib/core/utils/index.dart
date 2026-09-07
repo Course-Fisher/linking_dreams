@@ -1,3 +1,4 @@
+export 'exit_confirmation.dart';
 export 'html_text.dart';
 export 'logger.dart';
 export 'result.dart';

@@ -29,7 +29,11 @@ extension BuildContextX on BuildContext {
   double get sheetBottomInset =>
       MediaQuery.viewInsetsOf(this).bottom + MediaQuery.paddingOf(this).bottom;
 
-  void showSnackBar(String message, {bool isError = false}) {
+  void showSnackBar(
+    String message, {
+    bool isError = false,
+    Duration? duration,
+  }) {
     ScaffoldMessenger.of(this)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -37,6 +41,7 @@ extension BuildContextX on BuildContext {
           content: Text(message),
           backgroundColor: isError ? colors.error : null,
           behavior: SnackBarBehavior.floating,
+          duration: duration ?? const Duration(seconds: 4),
         ),
       );
   }
