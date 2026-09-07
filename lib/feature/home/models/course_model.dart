@@ -96,6 +96,10 @@ class CourseModel {
     this.reviewsCount,
     this.startHour,
     this.endHour,
+    this.startDate,
+    this.endDate,
+    this.durationValue,
+    this.durationUnit,
   });
 
   final int id;
@@ -187,6 +191,18 @@ class CourseModel {
   final String? startHour;
   final String? endHour;
 
+  /// The cohort's calendar span — the day the course opens and the day it
+  /// wraps. Distinct from [startHour]/[endHour], which are the daily class
+  /// window that repeats inside this span.
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// An explicit course length, sent as a number plus its unit (`8` +
+  /// `"weeks"`). Takes precedence over the [startDate]/[endDate] span, since
+  /// it's what the instructor actually advertised.
+  final int? durationValue;
+  final String? durationUnit;
+
   /// [description] with its HTML markup stripped, ready for a plain `Text`.
   /// The API returns rich text (`<p>…</p>`), and the app has no HTML renderer.
   String get descriptionText => stripHtml(description);
@@ -223,6 +239,39 @@ class CourseModel {
     if (start == null) return _formatHour(endHour);
     final end = _formatHour(endHour);
     return end == null ? start : '$start - $end';
+  }
+
+  /// How long the course runs, in the words a student would use — "10 days",
+  /// "2 weeks", "3 months". Prefers the backend's explicit
+  /// [durationValue]/[durationUnit]; falls back to the span between
+  /// [startDate] and [endDate]. Null when neither is known, so cards hide the
+  /// row instead of guessing.
+  String? get durationLabel {
+    final value = durationValue;
+    final unit = _normalisedDurationUnit;
+    if (value != null && value > 0 && unit != null) return _plural(value, unit);
+
+    final start = startDate;
+    final end = endDate;
+    if (start == null || end == null) return null;
+    final days = end.difference(start).inDays;
+    if (days <= 0) return null;
+    if (days < 14) return _plural(days, 'day');
+    if (days < 60) return _plural((days / 7).round(), 'week');
+    if (days < 365) return _plural((days / 30).round(), 'month');
+    return _plural((days / 365).round(), 'year');
+  }
+
+  /// [durationUnit] reduced to a known singular noun, or null when the backend
+  /// sent something this app can't spell ("sessions", a typo) — in which case
+  /// [durationLabel] falls through to the date span rather than printing junk.
+  String? get _normalisedDurationUnit {
+    final raw = durationUnit?.trim().toLowerCase();
+    if (raw == null || raw.isEmpty) return null;
+    final singular = raw.endsWith('s') ? raw.substring(0, raw.length - 1) : raw;
+    return const {'hour', 'day', 'week', 'month', 'year'}.contains(singular)
+        ? singular
+        : null;
   }
 
   /// [totalDurationMinutes] formatted as "32h 34m" / "45m", or null if unknown.
@@ -319,6 +368,16 @@ class CourseModel {
       endHour: _hourFromJson(
         json['endHour'] ?? json['end_hour'] ?? json['endTime'],
       ),
+      startDate: _dateFromJson(
+        json['startTime'] ?? json['startDate'] ?? json['start_date'],
+      ),
+      endDate: _dateFromJson(
+        json['endTime'] ?? json['endDate'] ?? json['end_date'],
+      ),
+      durationValue: _intFromJson(
+        json['durationValue'] ?? json['duration_value'] ?? json['duration'],
+      ),
+      durationUnit: (json['durationUnit'] ?? json['duration_unit']) as String?,
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??
@@ -339,6 +398,20 @@ class CourseModel {
 /// Parses a nullable ISO date string; returns null on missing/invalid input.
 DateTime? _dateFromJson(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
+
+/// Reads a count that may arrive as a number or a numeric string; null for
+/// anything else (including a `"8 weeks"`-style string, which belongs in
+/// `durationUnit` instead).
+int? _intFromJson(Object? value) => switch (value) {
+  final num n => n.round(),
+  final String s => int.tryParse(s.trim()),
+  _ => null,
+};
+
+/// "1 day" / "10 days" — the unit comes in singular and gets an `s` when the
+/// count isn't 1.
+String _plural(int count, String unit) =>
+    '$count $unit${count == 1 ? '' : 's'}';
 
 /// Normalises a time-of-day to 24-hour `HH:mm`, accepting every shape the
 /// backend has sent one in: `"18:00"`, `"18:00:00"`, `"6:00 PM"`, a bare hour

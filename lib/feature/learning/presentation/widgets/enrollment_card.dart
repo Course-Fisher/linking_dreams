@@ -63,16 +63,9 @@ class EnrollmentCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (course?.teacher != null) ...[
+                  if (course != null) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      course!.teacher!.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
+                    CourseByline(course: course),
                   ],
                   if (course?.classTimeLabel != null) ...[
                     const SizedBox(height: 5),

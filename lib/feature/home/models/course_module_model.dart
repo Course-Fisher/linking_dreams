@@ -387,6 +387,20 @@ class CourseModuleModel {
   /// not a nudge. The plain [isToday] still holds, so the day can be stated
   /// quietly.
   bool get isOpenToday => isToday && isUnlocked;
+
+  /// Whether this class falls on today's date, read off [startsAt] rather than
+  /// [status]. The two disagree in real cohorts: the backend leaves a class
+  /// `completed` once it has run, so a class that ran this morning is still
+  /// today's class even though [isToday] has already gone false.
+  ///
+  /// False when the class carries no schedule at all.
+  bool get runsToday {
+    final at = startsAt?.toLocal();
+    if (at == null) return false;
+    final now = DateTime.now();
+    return at.year == now.year && at.month == now.month && at.day == now.day;
+  }
+
   bool get isLive => status == ModuleStatus.live;
   bool get isCompleted => status == ModuleStatus.completed;
 

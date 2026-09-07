@@ -80,6 +80,83 @@ class CourseLevelBadge extends StatelessWidget {
   }
 }
 
+/// How long the course runs end to end — "2 weeks", "10 days" — as quiet grey
+/// meta text rather than a badge: it's a useful fact, not a headline, and the
+/// cards already carry a level badge, a class-time pill and a price.
+///
+/// Renders nothing when the length is unknown.
+class CourseDurationText extends StatelessWidget {
+  const CourseDurationText({super.key, required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = course.durationLabel;
+    if (label == null) return const SizedBox.shrink();
+
+    final color = context.colors.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.event_rounded, size: 12, color: color),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          maxLines: 1,
+          style: context.textTheme.bodySmall?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The line under a card's title: who teaches it on the left, how long it runs
+/// on the right. Both halves are optional — with neither, the row disappears
+/// and the card closes up around it.
+///
+/// Sharing one row is what keeps the length free: every card here sits in a
+/// fixed-height rail or grid cell, so an extra line of its own would push the
+/// price out the bottom.
+class CourseByline extends StatelessWidget {
+  const CourseByline({super.key, required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final teacher = course.teacher?.name;
+    if (teacher == null && course.durationLabel == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Row(
+      children: [
+        if (teacher != null)
+          Expanded(
+            child: Text(
+              teacher,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          )
+        else
+          const Spacer(),
+        if (course.durationLabel != null) ...[
+          const SizedBox(width: AppConstants.spacingSm),
+          CourseDurationText(course: course),
+        ],
+      ],
+    );
+  }
+}
+
 /// The yellow "Bestseller" pill Udemy shows on standout courses. Driven by
 /// [CourseModel.isFeatured].
 class CourseBestsellerBadge extends StatelessWidget {
@@ -198,7 +275,8 @@ class CoursePriceTag extends StatelessWidget {
 
 /// The cohort's daily class window ("6:00 AM - 8:00 AM") — shown on every
 /// course card so a student can tell whether the timetable fits before they
-/// open the course.
+/// open the course. Pairs with [CourseDurationBadge] on the thumbnail: this
+/// answers "what time each day?", that one "for how long?".
 ///
 /// Renders nothing when the course carries no schedule, so callers can drop it
 /// into a card unconditionally; the surrounding `if` is only there to keep the

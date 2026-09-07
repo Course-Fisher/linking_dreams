@@ -533,8 +533,18 @@ class _FakeLearnService implements LearnService {
   /// Course 20 mirrors the real `GET /courses/:id/modules/:id` shape for a
   /// finished class: `joinClassUrl` survives the class ending and
   /// `recordedClassUrl` comes back as `""` rather than null. Day 2 has neither.
+  /// Course 21 mirrors the live `/courses/:id/modules` payload, where every
+  /// day carries `liveStartedAt` and keeps `status: completed` once it has
+  /// run. Each test sets the dates it needs.
+  static List<Map<String, dynamic>> datedModules = const [];
+
   @override
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async {
+    if (courseId == 21) {
+      return Result.success(
+        datedModules.map(CourseModuleModel.fromJson).toList(),
+      );
+    }
     if (courseId == 20) {
       return Result.success([
         CourseModuleModel.fromJson({
@@ -2381,8 +2391,8 @@ void main() {
   });
 
   testWidgets(
-    'Learn screen: a finished class still offers its join link, and a class '
-    'with neither link says so instead of promising a recording',
+    'Learn screen opens on today\'s class, and a finished class still offers '
+    'its join link while one with neither link says so',
     (tester) async {
       _usePhoneViewport(tester);
       _signIn();
@@ -2392,20 +2402,22 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
+      // Opens on D2, the class scheduled for today — not D1, which has already
+      // wrapped. Neither of its links is published: say that plainly rather
+      // than promising a recording.
+      expect(find.text('Join class link not available yet'), findsOneWidget);
+      expect(find.text('Join class'), findsNothing);
+      expect(find.text('Watch recording'), findsNothing);
+
+      await tester.tap(find.text('D1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
       // `status: completed` with a live link and `recordedClassUrl: ""` — the
       // join link is the action, not a "recording is coming" placeholder.
       expect(find.text('Join class'), findsOneWidget);
       expect(find.text('Watch recording'), findsNothing);
       expect(find.text('Join class link not available yet'), findsNothing);
-
-      await tester.tap(find.text('D2'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      // Neither link published: say that plainly.
-      expect(find.text('Join class link not available yet'), findsOneWidget);
-      expect(find.text('Join class'), findsNothing);
-      expect(find.text('Watch recording'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2601,6 +2613,140 @@ void main() {
       await cubit.close();
     },
   );
+
+  // Coming back mid-cohort, a student wants the day they're on. Course 20's
+  // D1 has already wrapped and D2 is scheduled for today, so the screen opens
+  // on D2 — the same chip the tab strip pulses — rather than the first
+  // unlocked class in the list.
+  test("LearnCubit opens on today's class, not the first one", () async {
+    final cubit = LearnCubit(_FakeLearnService());
+    await cubit.load(20, courseTitle: 'Link rules');
+
+    expect(cubit.state.selectedModuleId, 42);
+    await cubit.close();
+  });
+
+  // A deep link still wins: tapping a class reminder for another day opens
+  // that day, today or not.
+  test('a deep-linked module still beats the auto-pick', () async {
+    final cubit = LearnCubit(_FakeLearnService());
+    await cubit.load(20, courseTitle: 'Link rules', initialModuleId: 41);
+
+    expect(cubit.state.selectedModuleId, 41);
+    await cubit.close();
+  });
+
+  // The live payload dates every day with `liveStartedAt` and leaves the
+  // status `completed` the moment a class ends — so "today" has to be read off
+  // the date, not the status, or a class that ran this morning stops counting
+  // as today's by lunchtime.
+  group('LearnCubit picks the day by date', () {
+    Map<String, dynamic> day(int id, DateTime at) => {
+      'id': id,
+      'courseId': 21,
+      'title': 'Day $id',
+      'status': 'completed',
+      'liveStartedAt': at.toUtc().toIso8601String(),
+      'liveEndedAt': at.add(const Duration(hours: 2)).toUtc().toIso8601String(),
+      'isUnlocked': true,
+    };
+
+    Future<int?> openedOn(List<Map<String, dynamic>> days) async {
+      _FakeLearnService.datedModules = days;
+      final cubit = LearnCubit(_FakeLearnService());
+      await cubit.load(21, courseTitle: 'Data Science');
+      final id = cubit.state.selectedModuleId;
+      await cubit.close();
+      return id;
+    }
+
+    tearDown(() => _FakeLearnService.datedModules = const []);
+
+    test("opens on the class dated today, however it's marked", () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.subtract(const Duration(days: 7))),
+          // Ran this morning, already `completed` — still today's class.
+          day(3, now.subtract(const Duration(hours: 3))),
+          day(4, now.add(const Duration(days: 7))),
+        ]),
+        3,
+      );
+    });
+
+    test('otherwise opens on the next class due to start', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.add(const Duration(days: 9))),
+          day(3, now.add(const Duration(days: 2))), // the closest one ahead
+          day(4, now.add(const Duration(days: 16))),
+        ]),
+        3,
+      );
+    });
+
+    test('a wrapped cohort opens on its last class', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 28))),
+          day(2, now.subtract(const Duration(days: 21))),
+          day(3, now.subtract(const Duration(days: 14))),
+          day(4, now.subtract(const Duration(days: 7))),
+        ]),
+        4,
+      );
+    });
+
+    // The real `/courses/1/modules` payload: eight weekly classes, every one
+    // `completed`, the last on 2026-08-10. Nothing is "today" and nothing is
+    // ahead, so the screen opens on day 8.
+    test('the live course-1 cohort opens on its final day', () async {
+      const starts = [
+        '2026-06-22T03:15:00.000Z',
+        '2026-06-29T15:21:34.294Z',
+        '2026-07-06T15:21:34.979Z',
+        '2026-07-13T15:21:35.673Z',
+        '2026-07-20T15:21:36.376Z',
+        '2026-07-27T15:21:37.065Z',
+        '2026-08-03T15:21:37.762Z',
+        '2026-08-10T15:21:38.463Z',
+      ];
+      expect(
+        await openedOn([
+          for (final (i, at) in starts.indexed)
+            {
+              'id': i + 1,
+              'courseId': 21,
+              'title': 'Day ${i + 1}',
+              'type': 'regular',
+              'status': 'completed',
+              'liveStartedAt': at,
+              'isUnlocked': true,
+            },
+        ]),
+        8,
+      );
+    });
+
+    test('a locked day is skipped for one the student can open', () async {
+      final now = DateTime.now();
+      final today = day(3, now.subtract(const Duration(hours: 2)))
+        ..['isUnlocked'] = false;
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.subtract(const Duration(days: 7))),
+          today,
+        ]),
+        2,
+      );
+    });
+  });
 
   // The `/modules` list can trim a slot card down to its title — the artwork,
   // layout and choices it renders live only on the single-module endpoint. So
@@ -3195,6 +3341,10 @@ void main() {
       ),
       'startHour': '06:00',
       'endHour': '08:00',
+      // The cards pair the daily window with the course's overall length, so
+      // the fixture carries both — that pair is the tallest the meta row gets.
+      'durationValue': 8,
+      'durationUnit': 'weeks',
     });
 
     Future<void> pumpCard(
@@ -3224,6 +3374,7 @@ void main() {
         height: 316,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -3235,6 +3386,7 @@ void main() {
         height: 348,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -3263,7 +3415,84 @@ void main() {
         height: 200,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ── Course length ───────────────────────────────────────────────────────
+  // How long the course runs comes from either an explicit value/unit pair or
+  // the cohort's start/end dates; the card shows one plain-language label and
+  // hides the row when neither is readable.
+  group('CourseModel.durationLabel', () {
+    String? labelFor(Map<String, Object?> extra) => CourseModel.fromJson({
+      ..._courseJson(1, 'Course'),
+      ...extra,
+    }).durationLabel;
+
+    test('prefers the explicit value/unit the instructor advertised', () {
+      expect(
+        labelFor({'durationValue': 2, 'durationUnit': 'weeks'}),
+        '2 weeks',
+      );
+      expect(labelFor({'durationValue': 10, 'durationUnit': 'day'}), '10 days');
+      expect(
+        labelFor({'durationValue': 1, 'durationUnit': 'months'}),
+        '1 month',
+      );
+      expect(
+        labelFor({'durationValue': '6', 'durationUnit': 'WEEKS'}),
+        '6 weeks',
+      );
+    });
+
+    test('falls back to the span between the cohort dates', () {
+      expect(
+        labelFor({
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-06-11T00:00:00Z',
+        }),
+        '10 days',
+      );
+      expect(
+        labelFor({
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-07-27T00:00:00Z',
+        }),
+        '8 weeks',
+      );
+      expect(
+        labelFor({
+          'startTime': '2026-01-01T00:00:00Z',
+          'endTime': '2026-04-01T00:00:00Z',
+        }),
+        '3 months',
+      );
+    });
+
+    test('ignores a unit it cannot spell and uses the dates instead', () {
+      expect(
+        labelFor({
+          'durationValue': 4,
+          'durationUnit': 'sessions',
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-06-08T00:00:00Z',
+        }),
+        '7 days',
+      );
+    });
+
+    test('hides itself when there is nothing to measure', () {
+      expect(labelFor({}), isNull);
+      expect(labelFor({'durationValue': 0, 'durationUnit': 'weeks'}), isNull);
+      expect(labelFor({'durationUnit': 'weeks'}), isNull);
+      expect(
+        labelFor({
+          'startTime': '2026-06-10T00:00:00Z',
+          'endTime': '2026-06-01T00:00:00Z',
+        }),
+        isNull,
+      );
     });
   });
 

@@ -20,7 +20,6 @@ class CourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
@@ -59,17 +58,8 @@ class CourseCard extends StatelessWidget {
                 height: 1.25,
               ),
             ),
-            if (course.teacher != null) ...[
-              const SizedBox(height: 3),
-              Text(
-                course.teacher!.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
+            const SizedBox(height: 3),
+            CourseByline(course: course),
             if (course.classTimeLabel != null) ...[
               const SizedBox(height: 5),
               CourseClassTime(course: course),
