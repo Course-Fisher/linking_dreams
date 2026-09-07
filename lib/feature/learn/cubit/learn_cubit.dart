@@ -133,10 +133,10 @@ class LearnCubit extends AppCubit<LearnState> {
   /// and — for a cohort that has already wrapped — the most recent class,
   /// which is where they left off.
   ///
-  /// Dates come from [CourseModuleModel.startsAt], not `status`: the backend
-  /// marks a class `completed` the moment it ends, so by the afternoon
-  /// today's class no longer reads as scheduled. The status check is kept last
-  /// as a fallback for feeds that send no schedule at all.
+  /// "Today" is [CourseModuleModel.isToday], which reads the date when the
+  /// class carries one and only falls back to `status` when it doesn't: the
+  /// backend marks a class `completed` the moment it ends, so by the afternoon
+  /// today's class no longer reads as scheduled.
   ///
   /// Locked days are skipped for the same reason the tab strip won't promote
   /// them — opening straight onto a paywall isn't where a student's day
@@ -148,7 +148,7 @@ class LearnCubit extends AppCubit<LearnState> {
       if (m.isLive) return m;
     }
     for (final m in open) {
-      if (m.runsToday) return m;
+      if (m.isToday) return m;
     }
 
     final now = DateTime.now();
@@ -173,12 +173,7 @@ class LearnCubit extends AppCubit<LearnState> {
         latest = m;
       }
     }
-    if (latest != null) return latest;
-
-    for (final m in open) {
-      if (m.isOpenToday) return m;
-    }
-    return null;
+    return latest;
   }
 
   /// Prefer the first unlocked class that actually has a recording, then the
