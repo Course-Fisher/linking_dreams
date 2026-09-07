@@ -185,7 +185,7 @@ class AuthDivider extends StatelessWidget {
 }
 
 /// Centred "prompt + action" row used at the foot of the auth screens, e.g.
-/// "New to Linking Dreams? Create an account".
+/// "New to Course Fisher? Create an account".
 class AuthFootnote extends StatelessWidget {
   const AuthFootnote({
     super.key,

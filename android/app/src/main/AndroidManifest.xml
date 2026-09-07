@@ -11,7 +11,7 @@
          messages arrive but are never shown. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
    <application
-        android:label="course_fisher"
+        android:label="Course Fisher"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

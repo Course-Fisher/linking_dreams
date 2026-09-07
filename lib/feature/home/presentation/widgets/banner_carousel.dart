@@ -180,7 +180,7 @@ class _BannerFallback extends StatelessWidget {
       alignment: Alignment.center,
       padding: const EdgeInsets.all(AppConstants.spacingMd),
       child: Text(
-        title ?? 'Linking Dreams',
+        title ?? AppConstants.appName,
         textAlign: TextAlign.center,
         style: context.textTheme.titleMedium?.copyWith(
           color: colors.onPrimary,

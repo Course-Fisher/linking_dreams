@@ -28,7 +28,7 @@
 //     await tester.pumpWidget(const App());
 //     await tester.pumpAndSettle();
 
-//     expect(find.text('Linking Dreams'), findsOneWidget);
+//     expect(find.text('Course Fisher'), findsOneWidget);
 //     expect(find.text('No dreams yet.'), findsOneWidget);
 //   });
 // }

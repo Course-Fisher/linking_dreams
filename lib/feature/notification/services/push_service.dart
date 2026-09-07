@@ -13,7 +13,7 @@ import 'notification_payload_log.dart';
 /// import `firebase_messaging`.
 ///
 /// The server sends an FCM `notification` block with a fixed [title]
-/// ("Linking Dreams") and the notification's `message` as [body]; anything the
+/// ("Course Fisher") and the notification's `message` as [body]; anything the
 /// backend attaches for routing arrives in [data]:
 ///
 /// ```json

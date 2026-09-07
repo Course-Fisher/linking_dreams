@@ -1,4 +1,4 @@
-/// Relative API paths for the Linking Dreams **student** API.
+/// Relative API paths for the Course Fisher **student** API.
 ///
 /// The host comes from `AppConfig.baseUrl`; these are path segments only.
 /// Constants are for fixed paths; methods build parameterised (`:id`) paths.

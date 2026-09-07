@@ -166,7 +166,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
           onPressed: () => context.pop(),
         ),
         title: Text(
-          widget.title ?? 'Linking Dreams',
+          widget.title ?? AppConstants.appName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

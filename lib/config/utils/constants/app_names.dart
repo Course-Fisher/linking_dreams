@@ -2,7 +2,7 @@
 class AppNames {
   AppNames._();
 
-  static const String appName = 'Linking Dreams';
+  static const String appName = 'Course Fisher';
 
   /// Global UI/body typeface (Inter) — the offline-bundled match for Udemy Sans.
   static const String fontFamily = 'Inter';

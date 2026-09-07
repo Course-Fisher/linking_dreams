@@ -12,7 +12,7 @@ import '../widgets/animated_onboarding_illustration.dart';
 
 /// The welcome tour shown once, before the app opens, on first launch.
 ///
-/// Three swipeable pages introduce Linking Dreams to a new (adult) student:
+/// Three swipeable pages introduce Course Fisher to a new (adult) student:
 /// the breadth of languages, expert-led courses, and measurable progress. On
 /// finishing — via "Get Started" or "Skip" — the [OnboardingGate] is marked
 /// complete (so this never shows again) and the router hands off to sign-in.
@@ -540,7 +540,7 @@ class _PageIndicator extends StatelessWidget {
   }
 }
 
-/// A compact "Linking Dreams" wordmark for the onboarding top bar.
+/// A compact "Course Fisher" wordmark for the onboarding top bar.
 class _BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

@@ -1,6 +1,6 @@
 # Student API — Mobile App
 
-REST API reference for the **Linking Dreams** Flutter mobile app. These are the
+REST API reference for the **Course Fisher** Flutter mobile app. These are the
 student-facing endpoints served by the NestJS backend. Admin/instructor routes
 (`/admin/*`, `/instructor/*`) are documented separately and are **not** used by
 the mobile app.

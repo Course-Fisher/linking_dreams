@@ -2,7 +2,7 @@
 abstract final class AppConstants {
   const AppConstants._();
 
-  static const String appName = 'Linking Dreams';
+  static const String appName = 'Course Fisher';
   static const String appVersion = '1.0.0+1';
 
   /// Instructor sign-up flow — the web dashboard where users apply to teach.

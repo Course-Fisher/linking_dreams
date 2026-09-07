@@ -73,7 +73,7 @@ simply gets no push; the notification is still stored and shown in the list.
 ### Handling a push payload
 
 Push messages are sent as an FCM `notification` with `title` (always
-`"Linking Dreams"`) and `body` (the notification's `message`), plus a `data`
+`"Course Fisher"`) and `body` (the notification's `message`), plus a `data`
 block carrying the routing info. **Every `data` value is a string** — FCM
 allows nothing else:
 
