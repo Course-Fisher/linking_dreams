@@ -495,6 +495,52 @@ class _FakePaymentService implements PaymentService {
       const Result.failure(Failure.unknown('No gateway in the test harness.'));
 }
 
+/// Stands in for `/refunds`. Empty by default — an order simply has no refund
+/// request — so the payment screen shows the request card. Populate
+/// [refundsByTransaction] to exercise the status card instead.
+class _FakeRefundService implements RefundService {
+  final Map<int, RefundModel> refundsByTransaction = {};
+
+  /// Every `POST /refunds` body, so a test can prove what was actually filed.
+  final List<({int transactionId, String reason})> requests = [];
+
+  @override
+  Future<Result<RefundModel>> requestRefund({
+    required int transactionId,
+    required String reason,
+  }) async {
+    requests.add((transactionId: transactionId, reason: reason));
+    final refund = RefundModel.fromJson({
+      'id': 900 + transactionId,
+      'status': 'pending',
+      'transactionId': transactionId,
+      'reason': reason,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    refundsByTransaction[transactionId] = refund;
+    return Result.success(refund);
+  }
+
+  @override
+  Future<Result<List<RefundModel>>> fetchMyRefunds({
+    String? status,
+    int limit = 100,
+  }) async => Result.success(refundsByTransaction.values.toList());
+
+  @override
+  Future<Result<RefundModel>> fetchRefund(int id) async {
+    for (final r in refundsByTransaction.values) {
+      if (r.id == id) return Result.success(r);
+    }
+    return const Result.failure(Failure.notFound('Refund not found.'));
+  }
+
+  @override
+  Future<Result<RefundModel?>> fetchRefundForTransaction(
+    int transactionId,
+  ) async => Result.success(refundsByTransaction[transactionId]);
+}
+
 /// An ISO timestamp [hours] from now, held inside today when that would cross
 /// midnight: these fixtures stand for "today's class", and a suite run late in
 /// the evening must not push them into tomorrow.
@@ -1206,7 +1252,9 @@ void main() {
       ..unregister<ForumService>()
       ..registerLazySingleton<ForumService>(_FakeForumService.new)
       ..unregister<PaymentService>()
-      ..registerLazySingleton<PaymentService>(_FakePaymentService.new);
+      ..registerLazySingleton<PaymentService>(_FakePaymentService.new)
+      ..unregister<RefundService>()
+      ..registerLazySingleton<RefundService>(_FakeRefundService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1477,6 +1525,159 @@ void main() {
       expect(find.text('Paid amount'), findsOneWidget);
       // The course is a labelled way through to the course itself.
       expect(find.text('Course'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: a fresh paid order offers a refund, and filing one turns '
+    'the card into its status',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      final refunds = locator<RefundService>() as _FakeRefundService;
+      payments.transactionsByCourse[21] = PaymentTransactionModel.fromJson({
+        'id': 88,
+        'status': 'completed',
+        'courseId': 21,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        // Two days old — comfortably inside the 7-day refund window.
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 2))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+      addTearDown(refunds.refundsByTransaction.clear);
+      addTearDown(refunds.requests.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 21)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The rules are on the card, not hidden behind the button.
+      expect(find.text('Refund'), findsOneWidget);
+      expect(find.text(RefundPolicy.criteria.first), findsOneWidget);
+
+      final requestButton = find.text('Request a refund');
+      await tester.ensureVisible(requestButton);
+      await tester.pump();
+      await tester.tap(requestButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The sheet restates the rules before asking for a reason.
+      expect(find.text('Why are you requesting a refund?'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'Enrolled by mistake',
+      );
+      await tester.pump();
+      // The sheet scrolls: rules, reason box and the review note push the
+      // button below the fold on a 812pt phone.
+      await tester.ensureVisible(find.text('Submit request'));
+      await tester.pump();
+      await tester.tap(find.text('Submit request'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Filed, not refunded — the closing view says who moves next.
+      expect(find.text('Refund requested'), findsOneWidget);
+      expect(refunds.requests.single.transactionId, 88);
+      expect(refunds.requests.single.reason, 'Enrolled by mistake');
+
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Back on the screen, the offer has become a status — no re-fetch.
+      expect(find.text('Under review'), findsOneWidget);
+      expect(find.text('Request a refund'), findsNothing);
+      expect(find.text('Enrolled by mistake'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: an order past the refund window says why, with no way to '
+    'request one',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      payments.transactionsByCourse[22] = PaymentTransactionModel.fromJson({
+        'id': 89,
+        'status': 'completed',
+        'courseId': 22,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 30))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 22)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Refunds for this order'), findsOneWidget);
+      expect(find.text('Request a refund'), findsNothing);
+      expect(
+        find.textContaining('refund window for this payment has closed'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: a decided refund shows the reviewer\'s response',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      final refunds = locator<RefundService>() as _FakeRefundService;
+      payments.transactionsByCourse[23] = PaymentTransactionModel.fromJson({
+        'id': 90,
+        'status': 'refunded',
+        'courseId': 23,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 3))
+            .toIso8601String(),
+      });
+      refunds.refundsByTransaction[90] = RefundModel.fromJson({
+        'id': 12,
+        'status': 'approved',
+        'transactionId': 90,
+        'reason': 'Course schedule clashes with my job',
+        'adminRemarks': 'Approved — we will call you today.',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 2))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+      addTearDown(refunds.refundsByTransaction.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 23)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The order's own hero reads `refunded` rather than falling through to
+      // the raw status string.
+      expect(find.text('REFUNDED'), findsOneWidget);
+      expect(find.text('Approved'), findsOneWidget);
+      expect(find.text('Response from our team'), findsOneWidget);
+      expect(find.text('Approved — we will call you today.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

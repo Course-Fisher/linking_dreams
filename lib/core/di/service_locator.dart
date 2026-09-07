@@ -221,8 +221,20 @@ Future<void> setupLocator() async {
     )
     // Factory: one fetch per opened screen — the row's status is exactly what
     // the notification that opened it is about, so it must always be fresh.
+    // Refunds are request-only for students: file one, then read where it
+    // stands. The service is stateless, so a singleton is fine.
+    ..registerLazySingleton<RefundService>(
+      () => RefundServiceImpl(locator<ApiClient>()),
+    )
+    // Factory: one sheet, one request.
+    ..registerFactory<RefundRequestCubit>(
+      () => RefundRequestCubit(locator<RefundService>()),
+    )
     ..registerFactory<TransactionDetailCubit>(
-      () => TransactionDetailCubit(locator<PaymentService>()),
+      () => TransactionDetailCubit(
+        locator<PaymentService>(),
+        locator<RefundService>(),
+      ),
     )
     // Factory: one fresh `GET /transactions` fetch per opened screen.
     ..registerFactory<TransactionsListCubit>(

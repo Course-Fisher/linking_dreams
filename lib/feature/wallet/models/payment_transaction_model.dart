@@ -70,6 +70,10 @@ class PaymentTransactionModel {
   bool get isCompleted => status == 'completed';
   bool get isFailed => status == 'failed';
 
+  /// Set once an approved refund has been paid back out — a terminal state,
+  /// and the only order status the app never puts there itself.
+  bool get isRefunded => status == 'refunded';
+
   /// Manual (QR) checkout only — proof was submitted and is awaiting admin
   /// review (still `pending`, but no longer just "waiting for the student").
   bool get isAwaitingReview => isPending && paymentProofUrl != null;

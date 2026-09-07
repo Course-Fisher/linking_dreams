@@ -6,6 +6,7 @@ import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
+import '../widgets/index.dart';
 
 /// Read-only view of one payment/order — where every payment notification lands
 /// (`transaction_initiated`, `transaction_completed`, `refund_approved`,
@@ -70,7 +71,11 @@ class _TransactionDetailView extends StatelessWidget {
             case TransactionDetailStatus.success:
               final transaction = state.transaction;
               if (transaction == null) return const SizedBox.shrink();
-              return _TransactionBody(transaction: transaction);
+              return _TransactionBody(
+                transaction: transaction,
+                refund: state.refund,
+                refundChecked: state.refundChecked,
+              );
           }
         },
       ),
@@ -123,9 +128,21 @@ class _TransactionFailure extends StatelessWidget {
 }
 
 class _TransactionBody extends StatelessWidget {
-  const _TransactionBody({required this.transaction});
+  const _TransactionBody({
+    required this.transaction,
+    required this.refundChecked,
+    this.refund,
+  });
 
   final PaymentTransactionModel transaction;
+
+  /// The refund request filed against this order, if any.
+  final RefundModel? refund;
+
+  /// Whether the refund lookup has finished. The refund block waits for it so
+  /// it can't render "request one" and then flip to "under review" a beat
+  /// later.
+  final bool refundChecked;
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +239,10 @@ class _TransactionBody extends StatelessWidget {
             ),
           ),
         ],
+        // Last, because it's the one thing on this screen that acts on the
+        // order rather than describing it.
+        if (refundChecked)
+          RefundSection(transaction: transaction, refund: refund),
       ],
     );
   }
@@ -243,15 +264,19 @@ class _TransactionBody extends StatelessWidget {
         strong: false,
       ),
     if (transaction.originalAmount != null)
-      (label: 'Price', value: _rs(transaction.originalAmount), strong: false),
+      (
+        label: 'Price',
+        value: rupees(transaction.originalAmount),
+        strong: false,
+      ),
     if (_hasDiscount)
       (
         label: 'Discount',
-        value: '- ${_rs(transaction.discountAmount)}',
+        value: '- ${rupees(transaction.discountAmount)}',
         strong: false,
       ),
     if (transaction.amount != null)
-      (label: 'Paid amount', value: _rs(transaction.amount), strong: true),
+      (label: 'Paid amount', value: rupees(transaction.amount), strong: true),
   ];
 
   bool get _hasDiscount {
@@ -267,15 +292,6 @@ class _TransactionBody extends StatelessWidget {
   bool get _hasRemarks =>
       (transaction.remarks?.isNotEmpty ?? false) ||
       (transaction.adminRemarks?.isNotEmpty ?? false);
-}
-
-/// Amounts arrive as decimal strings (`"1125.00"`); render whole rupees the
-/// way the rest of the app does, or "Free" for a zero-amount order.
-String _rs(String? amount) {
-  final value = double.tryParse(amount ?? '');
-  if (value == null) return 'Rs. ${amount ?? '—'}';
-  if (value == 0) return 'Free';
-  return 'Rs. ${value.toStringAsFixed(0)}';
 }
 
 /// The course this order is for, named straight from the order row
@@ -408,8 +424,14 @@ class _StatusHero extends StatelessWidget {
         ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Awaiting review')
         : transaction.isPending
         ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Pending')
-        // A status this build doesn't know (e.g. a future `refunded`) still
-        // renders — shown verbatim rather than mapped to a guess.
+        : transaction.isRefunded
+        ? (
+            Icons.assignment_return_rounded,
+            AppColors.successColor(context),
+            'Refunded',
+          )
+        // A status this build doesn't know still renders — shown verbatim
+        // rather than mapped to a guess.
         : (
             Icons.receipt_long_rounded,
             colors.onSurfaceVariant,
@@ -455,7 +477,7 @@ class _StatusHero extends StatelessWidget {
             // The headline figure — the question this screen is opened to
             // answer, so it outweighs the itemised copy of it further down.
             Text(
-              _rs(amount),
+              rupees(amount),
               textAlign: TextAlign.center,
               style: context.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w800,
