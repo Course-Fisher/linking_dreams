@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/models/index.dart';
+import 'package:course_fisher/feature/auth/services/google_sign_in_service.dart';
 
 /// The exact body Better Auth's `POST /api/auth/sign-in/social` accepts for a
 /// native Google sign-in. Pinned here because the nesting is easy to get wrong:
@@ -66,6 +67,43 @@ void main() {
         () => AuthSession.fromJson(const {'status': true}),
         throwsA(isA<ParseException>()),
       );
+    });
+  });
+
+  group('GoogleSignInServiceImpl.looksLikeMisconfiguration', () {
+    // Credential Manager reports a missing Android OAuth client (wrong
+    // package + SHA-1, e.g. a Play-signed build never registered) with the
+    // same "canceled" code as a user dismissing the picker. These strings are
+    // what the plugin passes through as the description.
+    test('flags the status codes that mean the OAuth client is missing', () {
+      expect(
+        GoogleSignInServiceImpl.looksLikeMisconfiguration(
+          '[16] Account reauth failed.',
+        ),
+        isTrue,
+      );
+      expect(
+        GoogleSignInServiceImpl.looksLikeMisconfiguration(
+          '[28444] Developer console is not set up correctly.',
+        ),
+        isTrue,
+      );
+    });
+
+    test('leaves a real user dismissal as a cancel', () {
+      expect(
+        GoogleSignInServiceImpl.looksLikeMisconfiguration(
+          '[16] Cancelled by user.',
+        ),
+        isFalse,
+      );
+      expect(
+        GoogleSignInServiceImpl.looksLikeMisconfiguration(
+          'activity is cancelled by the user.',
+        ),
+        isFalse,
+      );
+      expect(GoogleSignInServiceImpl.looksLikeMisconfiguration(null), isFalse);
     });
   });
 }

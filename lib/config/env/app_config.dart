@@ -43,8 +43,14 @@ class AppConfig {
       receiveTimeout: Duration(minutes: 3),
       enableLogging: kDebugMode,
 
+      // Must be the *web* OAuth client the backend's Better Auth Google
+      // provider is configured with (token `aud` is checked against it), and
+      // it must exist: the previous id (...siba9pf8...) was deleted in Google
+      // Cloud, which Credential Manager reports as "[28444] Developer console
+      // is not set up correctly". Verify with
+      //   curl -sL "https://accounts.google.com/o/oauth2/v2/auth?client_id=<id>&redirect_uri=https://localhost&response_type=code&scope=openid" | grep -o "deleted_client"
       googleServerClientId:
-          '881310562687-siba9pf8gv23msm1ob5hmmhkl8026aka.apps.googleusercontent.com',
+          '881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com',
       googleIosClientId: null,
       isProduction: kReleaseMode,
       esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',

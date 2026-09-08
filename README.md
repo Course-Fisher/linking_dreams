@@ -59,6 +59,26 @@ version you ship** — without the matching files, that release's Crashlytics
 traces cannot be deobfuscated. Android's R8 mapping file is uploaded
 automatically by the Crashlytics Gradle plugin.
 
+### Google Sign-In on Play builds
+
+Play re-signs every upload with its App Signing key, so the upload keystore's
+SHA-1 is never what Play users run — and the SHA-1 shown in Play Console ›
+Setup › App signing has been observed to differ from the certificate Play
+actually ships. Google matches the app by package name + SHA-1 of the
+**installed** APK, so read it off a phone that installed from Play:
+
+```bash
+scripts/play_installed_signer.sh            # one device connected
+scripts/play_installed_signer.sh prod SERIAL # pick a device
+```
+
+Register the printed package name + SHA-1 as an Android OAuth client in Google
+Auth Platform › Clients (same Cloud project as the web `serverClientId`), and
+also the certificates from Play Console › App signing › "Download certificates"
+(`keytool -printcert -file deployment_cert.der`). Nothing in the app changes:
+only the web client id is referenced in code. Re-run the script after every key
+change or if Play sign-in breaks while sideloads still work.
+
 ## Crash reporting
 
 Everything funnels into `ErrorReporter` (`lib/core/error/`):

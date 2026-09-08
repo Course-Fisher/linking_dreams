@@ -14,15 +14,7 @@
       },
       "oauth_client": [
         {
-          "client_id": "881310562687-qnro9uh0vsqqseqt3q11141jj0ij435d.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.coursefisher.app",
-            "certificate_hash": "9dbb4eec81dee532977e06ad06d8a6ede2eb103b"
-          }
-        },
-        {
-          "client_id": "881310562687-siba9pf8gv23msm1ob5hmmhkl8026aka.apps.googleusercontent.com",
+          "client_id": "881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -35,7 +27,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "881310562687-siba9pf8gv23msm1ob5hmmhkl8026aka.apps.googleusercontent.com",
+              "client_id": "881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
