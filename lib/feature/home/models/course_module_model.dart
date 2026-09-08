@@ -1,3 +1,5 @@
+import '../../../config/utils/extension/date_extension.dart';
+
 /// What a row in the `/modules` feed actually *is*.
 ///
 /// Only [regular] is a day of class. The other four are "slot" cards — an
@@ -374,19 +376,29 @@ class CourseModuleModel {
 
   bool get isScheduled => status == ModuleStatus.scheduled;
 
-  /// Runs today and hasn't started yet. Read off [ModuleStatus.scheduled]
-  /// rather than [startsAt]: the status is the backend's own answer, and it
-  /// stays right even when a class carries no times at all. Kept as its own
-  /// getter so the day-means-scheduled rule lives in one place if the API's
-  /// lifecycle ever changes.
-  bool get isToday => isScheduled;
+  /// Whether this class falls on today's date.
+  ///
+  /// The date decides whenever the class carries one: the backend flips a
+  /// class to `completed` the moment it ends, so by lunchtime today's class no
+  /// longer reads as scheduled — but it's still today's class, and the student
+  /// still wants to find it. [ModuleStatus.scheduled] is the fallback for a
+  /// feed that sends no times at all.
+  bool get isToday => startsAt?.isToday ?? isScheduled;
 
-  /// Today's class *and* open to the student — the only case the UI promotes
-  /// with a filled badge and a pulse. A locked class stays locked-looking on
-  /// its own day: blinking "Today" at something they can't open is a tease,
-  /// not a nudge. The plain [isToday] still holds, so the day can be stated
+  /// Whether the class has already finished. False when it carries no end —
+  /// an unfinished class and an untimed one both still lie ahead.
+  bool get hasEnded =>
+      endsAt != null && endsAt!.toLocal().isBefore(DateTime.now());
+
+  /// Today's class, open to the student and not over yet — the only case the
+  /// UI promotes with a filled badge and a pulse. A locked class stays
+  /// locked-looking on its own day: blinking "Today" at something they can't
+  /// open is a tease, not a nudge. A class that has already run gets the same
+  /// treatment for the opposite reason — there's nothing left to hurry to.
+  /// The plain [isToday] still holds either way, so the day can be stated
   /// quietly.
-  bool get isOpenToday => isToday && isUnlocked;
+  bool get isOpenToday => isToday && isUnlocked && !hasEnded;
+
   bool get isLive => status == ModuleStatus.live;
   bool get isCompleted => status == ModuleStatus.completed;
 

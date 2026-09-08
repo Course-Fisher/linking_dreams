@@ -89,6 +89,37 @@ class _FakePaymentService implements PaymentService {
   }) => throw UnimplementedError();
 }
 
+/// The refund lookup that runs once an order resolves. These tests are about
+/// *which order* the cubit lands on, so this one answers "no request filed"
+/// for everything and counts the calls, proving the lookup only fires for
+/// orders that could actually be refunded.
+class _FakeRefundService implements RefundService {
+  int lookups = 0;
+
+  @override
+  Future<Result<RefundModel?>> fetchRefundForTransaction(
+    int transactionId,
+  ) async {
+    lookups++;
+    return const Result.success(null);
+  }
+
+  @override
+  Future<Result<RefundModel>> requestRefund({
+    required int transactionId,
+    required String reason,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Result<List<RefundModel>>> fetchMyRefunds({
+    String? status,
+    int limit = 100,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Result<RefundModel>> fetchRefund(int id) => throw UnimplementedError();
+}
+
 PaymentTransactionModel _order(
   int id, {
   int? courseId,
@@ -109,7 +140,7 @@ void main() {
         byId: {55: _order(55, courseId: 12)},
         mine: [_order(99, courseId: 12)],
       );
-      final cubit = TransactionDetailCubit(service);
+      final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
       await cubit.load(transactionId: 55, courseId: 12);
 
@@ -127,7 +158,7 @@ void main() {
       byId: {72: _order(72, courseId: 4)},
       mine: [_order(88, courseId: 72, status: 'completed')],
     );
-    final cubit = TransactionDetailCubit(service);
+    final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
     await cubit.load(transactionId: 72, courseId: 72);
 
@@ -138,7 +169,7 @@ void main() {
 
   test('a 404 on the candidate falls back to the course lookup', () async {
     final service = _FakePaymentService(mine: [_order(88, courseId: 72)]);
-    final cubit = TransactionDetailCubit(service);
+    final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
     await cubit.load(transactionId: 999, courseId: 72);
 
@@ -172,7 +203,7 @@ void main() {
           ),
         ],
       );
-      final cubit = TransactionDetailCubit(service);
+      final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
       await cubit.load(courseId: 72);
 
@@ -190,7 +221,7 @@ void main() {
         _order(21, courseId: 72, createdAt: DateTime(2026, 8, 1)),
       ],
     );
-    final cubit = TransactionDetailCubit(service);
+    final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
     await cubit.load(courseId: 72);
 
@@ -199,7 +230,7 @@ void main() {
 
   test('no order for the course fails cleanly, keeping the course', () async {
     final service = _FakePaymentService(mine: [_order(30, courseId: 5)]);
-    final cubit = TransactionDetailCubit(service);
+    final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
     await cubit.load(transactionId: 72, courseId: 72);
 
@@ -214,7 +245,7 @@ void main() {
     () async {
       // `transaction_initiated` / refunds: the target *is* the order.
       final service = _FakePaymentService(byId: {55: _order(55, courseId: 12)});
-      final cubit = TransactionDetailCubit(service);
+      final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
       await cubit.load(transactionId: 55);
 
@@ -229,7 +260,7 @@ void main() {
       byId: {88: _order(88, courseId: 72)},
       mine: [_order(88, courseId: 72)],
     );
-    final cubit = TransactionDetailCubit(service);
+    final cubit = TransactionDetailCubit(service, _FakeRefundService());
 
     await cubit.load(courseId: 72);
     expect(cubit.state.transactionId, 88);

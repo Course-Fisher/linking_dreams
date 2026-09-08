@@ -257,7 +257,7 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 16.h),
             AuthFootnote(
-              prompt: 'New to Course Fisher?',
+              prompt: 'New to ${AppConstants.appName}?',
               actionLabel: 'Create an account',
               onPressed: () => context.pushNamed(AppRoutes.signup),
             ),

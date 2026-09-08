@@ -1,4 +1,4 @@
-/// Relative API paths for the Linking Dreams **student** API.
+/// Relative API paths for the Course Fisher **student** API.
 ///
 /// The host comes from `AppConfig.baseUrl`; these are path segments only.
 /// Constants are for fixed paths; methods build parameterised (`:id`) paths.
@@ -220,7 +220,11 @@ abstract final class ApiEndpoints {
   static String transactionReceipt(Object id) => '/transactions/$id/receipt';
   static String transactionPaymentProof(Object id) =>
       '/transactions/$id/payment-proof';
+
+  /// Refund requests. `POST` files one against a completed transaction;
+  /// `GET` lists the caller's (query: `status`, `page`, `limit`).
   static const String refunds = '/refunds';
+  static String refund(Object id) => '/refunds/$id';
 
   // Manual (QR) checkout — one platform-wide QR image (docs/enrollment.md).
   static const String paymentQr = '/settings/payment-qr';

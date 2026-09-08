@@ -78,8 +78,12 @@ class LearnCubit extends AppCubit<LearnState> {
     // A deep-linked module wins over the auto-pick, but only if it's really in
     // this course — a stale or cross-course link falls back to the first
     // playable class rather than opening on nothing.
+    // Otherwise open on the day the student is actually on — a student coming
+    // back on day 8 wants day 8, not day 1 — and only fall back to the first
+    // playable class when no day carries a date to place it by.
     final deepLinked = _moduleById(modules, initialModuleId);
-    final firstModule = deepLinked ?? _firstPlayableModule(modules);
+    final firstModule =
+        deepLinked ?? _dayToOpen(modules) ?? _firstPlayableModule(modules);
     final (firstSectionId, firstLessonId) = _firstLesson(sections);
 
     safeEmit(
@@ -122,6 +126,54 @@ class LearnCubit extends AppCubit<LearnState> {
       if (m.id == id && !m.isSlot) return m;
     }
     return null;
+  }
+
+  /// The day to open on, in the order a student would look for it: the class
+  /// that's live right now, the one dated today, the next one due to start,
+  /// and — for a cohort that has already wrapped — the most recent class,
+  /// which is where they left off.
+  ///
+  /// "Today" is [CourseModuleModel.isToday], which reads the date when the
+  /// class carries one and only falls back to `status` when it doesn't: the
+  /// backend marks a class `completed` the moment it ends, so by the afternoon
+  /// today's class no longer reads as scheduled.
+  ///
+  /// Locked days are skipped for the same reason the tab strip won't promote
+  /// them — opening straight onto a paywall isn't where a student's day
+  /// starts, so they land on something they can actually watch instead.
+  CourseModuleModel? _dayToOpen(List<CourseModuleModel> all) {
+    final open = all.where((m) => !m.isSlot && m.isUnlocked).toList();
+
+    for (final m in open) {
+      if (m.isLive) return m;
+    }
+    for (final m in open) {
+      if (m.isToday) return m;
+    }
+
+    final now = DateTime.now();
+    final dated = open.where((m) => m.startsAt != null);
+
+    // The next class due to start.
+    CourseModuleModel? next;
+    for (final m in dated) {
+      final at = m.startsAt!.toLocal();
+      if (at.isAfter(now) &&
+          (next == null || at.isBefore(next.startsAt!.toLocal()))) {
+        next = m;
+      }
+    }
+    if (next != null) return next;
+
+    // Nothing ahead: the cohort is over, so open on its last class.
+    CourseModuleModel? latest;
+    for (final m in dated) {
+      if (latest == null ||
+          m.startsAt!.toLocal().isAfter(latest.startsAt!.toLocal())) {
+        latest = m;
+      }
+    }
+    return latest;
   }
 
   /// Prefer the first unlocked class that actually has a recording, then the

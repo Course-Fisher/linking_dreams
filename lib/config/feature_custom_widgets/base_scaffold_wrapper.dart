@@ -1,6 +1,5 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 
@@ -71,9 +70,9 @@ class BaseScaffoldWrapper<T> extends StatelessWidget {
         }
 
         if (isRoot) {
-          // Reference invoked a native "closeFlutter"; the portable equivalent
-          // is to ask the OS to close the app.
-          SystemNavigator.pop();
+          // Nothing left to pop, so this press would close the app — ask
+          // first, and let a second press within a couple of seconds through.
+          ExitConfirmation.handleBack(context);
         }
       },
       child: Scaffold(

@@ -23,7 +23,6 @@ class FeaturedCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppConstants.radius),
@@ -63,17 +62,8 @@ class FeaturedCourseCard extends StatelessWidget {
                 height: 1.2,
               ),
             ),
-            if (course.teacher != null) ...[
-              const SizedBox(height: 3),
-              Text(
-                course.teacher!.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
+            const SizedBox(height: 3),
+            CourseByline(course: course),
             if (course.classTimeLabel != null) ...[
               const SizedBox(height: 6),
               CourseClassTime(course: course),
