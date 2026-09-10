@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:course_fisher/feature/auth/index.dart';
-import 'package:course_fisher/feature/webview/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -295,13 +294,7 @@ class _ProfileView extends StatelessWidget {
                 icon: Icons.cast_for_education_outlined,
                 title: 'Become an instructor',
                 subtitle: 'Create courses and start earning',
-                onTap: () => context.pushNamed(
-                  AppRoutes.webView,
-                  extra: const WebViewArgs(
-                    url: AppConstants.instructorSignupUrl,
-                    title: 'Become an Instructor',
-                  ),
-                ),
+                onTap: () => openInstructorSignup(context),
               ),
             ],
           ),

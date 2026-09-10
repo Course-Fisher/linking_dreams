@@ -63,3 +63,8 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+# ...except the DEBUG signing key, which is deliberately tracked. It has no
+# security value (a debug key's whole point is being shared) and committing it
+# is what keeps the SHA-1 — and the Android OAuth client registered against it —
+# identical on every machine. See android/app/build.gradle.kts for the why.
+!android/dev-debug.keystore
