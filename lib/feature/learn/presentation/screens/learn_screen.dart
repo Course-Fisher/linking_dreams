@@ -731,7 +731,11 @@ class _DayChip extends StatelessWidget {
     final isSlot = module.isSlot;
     final (tint, icon) = _status(context);
     final height = _chipHeightFor(module);
-    final isToday = height != _chipHeight;
+    // Two different things: the class the student should act on now (taller,
+    // pulsing), and the class dated today whatever its state (ringed). A class
+    // that already ran this morning is the second without being the first.
+    final promoted = height != _chipHeight;
+    final today = module.isToday && !isSlot;
 
     // Selected chips are brand-filled; the rest wash their own status colour
     // over the surface — strong enough to read as a state at a glance, still
@@ -758,11 +762,16 @@ class _DayChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           isSlot ? AppConstants.radius : height / 2,
         ),
-        // Just enough edge to separate a chip from the strip behind it.
+        // Just enough edge to separate a chip from the strip behind it —
+        // except today's, which takes a brand ring so it stays findable in a
+        // strip of green ticks once the class has been marked completed.
         border: Border.all(
           color: selected
               ? Colors.transparent
+              : today
+              ? colors.primary.withValues(alpha: 0.55)
               : tint.withValues(alpha: _chipEdge),
+          width: !selected && today ? 1.4 : 1,
         ),
         boxShadow: selected
             ? [
@@ -778,7 +787,7 @@ class _DayChip extends StatelessWidget {
       // Today's chip widens with its height — a taller pill on the same
       // padding reads as stretched rather than promoted.
       padding: EdgeInsets.symmetric(
-        horizontal: isToday
+        horizontal: promoted
             ? AppConstants.spacingSm + AppConstants.spacingXs
             : AppConstants.spacingSm,
       ),
@@ -797,7 +806,7 @@ class _DayChip extends StatelessWidget {
                 curve: Curves.easeOut,
                 tween: ColorTween(end: glyph),
                 builder: (context, value, _) =>
-                    Icon(icon, size: isToday ? 16 : 14, color: value ?? glyph),
+                    Icon(icon, size: promoted ? 16 : 14, color: value ?? glyph),
               ),
             ),
             const SizedBox(width: AppConstants.spacingXs + 1),
@@ -1025,15 +1034,18 @@ class _ModuleMeta extends StatelessWidget {
     // shouting about (fill + pulse). A locked class still says "Today" — the
     // student wants to know — but it says it quietly, in a wash, holding
     // still, with the lock panel below carrying the real news.
-    final today = module.isToday;
     final promote = module.isOpenToday;
     final (String label, Color color) = module.isLive
         ? ('Live now', colors.error)
         : module.isCompleted
         ? ('Completed', AppColors.successColor(context))
-        : today
+        : module.isToday
         ? ('Today', colors.primary)
         : ('Scheduled', colors.onSurfaceVariant);
+    // The glyph belongs to the word "Today"; a calendar icon next to
+    // "Completed" reads as a second, contradicting status. The strip below
+    // still says which day this is.
+    final today = label == 'Today';
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -1628,11 +1640,11 @@ class _ClassTimeStrip extends StatelessWidget {
 
   final CourseModuleModel module;
 
-  /// The status is the backend's own answer about which day this runs, so it
-  /// outranks the timestamp — a class marked scheduled reads "Today" even if
-  /// its `startTime` was published for a day that has since slipped.
+  /// The timestamp is the day this actually ran; [CourseModuleModel.isToday]
+  /// covers the class that carries no date at all and only says so through its
+  /// status.
   String _day(DateTime at) =>
-      (module.isToday || at.isToday) ? 'Today' : DateFormat.MMMEd().format(at);
+      (at.isToday || module.isToday) ? 'Today' : DateFormat.MMMEd().format(at);
 
   @override
   Widget build(BuildContext context) {

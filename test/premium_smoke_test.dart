@@ -495,6 +495,62 @@ class _FakePaymentService implements PaymentService {
       const Result.failure(Failure.unknown('No gateway in the test harness.'));
 }
 
+/// Stands in for `/refunds`. Empty by default — an order simply has no refund
+/// request — so the payment screen shows the request card. Populate
+/// [refundsByTransaction] to exercise the status card instead.
+class _FakeRefundService implements RefundService {
+  final Map<int, RefundModel> refundsByTransaction = {};
+
+  /// Every `POST /refunds` body, so a test can prove what was actually filed.
+  final List<({int transactionId, String reason})> requests = [];
+
+  @override
+  Future<Result<RefundModel>> requestRefund({
+    required int transactionId,
+    required String reason,
+  }) async {
+    requests.add((transactionId: transactionId, reason: reason));
+    final refund = RefundModel.fromJson({
+      'id': 900 + transactionId,
+      'status': 'pending',
+      'transactionId': transactionId,
+      'reason': reason,
+      'createdAt': DateTime.now().toIso8601String(),
+    });
+    refundsByTransaction[transactionId] = refund;
+    return Result.success(refund);
+  }
+
+  @override
+  Future<Result<List<RefundModel>>> fetchMyRefunds({
+    String? status,
+    int limit = 100,
+  }) async => Result.success(refundsByTransaction.values.toList());
+
+  @override
+  Future<Result<RefundModel>> fetchRefund(int id) async {
+    for (final r in refundsByTransaction.values) {
+      if (r.id == id) return Result.success(r);
+    }
+    return const Result.failure(Failure.notFound('Refund not found.'));
+  }
+
+  @override
+  Future<Result<RefundModel?>> fetchRefundForTransaction(
+    int transactionId,
+  ) async => Result.success(refundsByTransaction[transactionId]);
+}
+
+/// An ISO timestamp [hours] from now, held inside today when that would cross
+/// midnight: these fixtures stand for "today's class", and a suite run late in
+/// the evening must not push them into tomorrow.
+String _inHours(int hours) {
+  final now = DateTime.now();
+  final lastMoment = DateTime(now.year, now.month, now.day, 23, 59, 59);
+  final at = now.add(Duration(hours: hours));
+  return (at.isAfter(lastMoment) ? lastMoment : at).toUtc().toIso8601String();
+}
+
 class _FakeLearnService implements LearnService {
   final List<({int courseId, int moduleId, String? choiceId})> offerResponses =
       [];
@@ -533,8 +589,18 @@ class _FakeLearnService implements LearnService {
   /// Course 20 mirrors the real `GET /courses/:id/modules/:id` shape for a
   /// finished class: `joinClassUrl` survives the class ending and
   /// `recordedClassUrl` comes back as `""` rather than null. Day 2 has neither.
+  /// Course 21 mirrors the live `/courses/:id/modules` payload, where every
+  /// day carries `liveStartedAt` and keeps `status: completed` once it has
+  /// run. Each test sets the dates it needs.
+  static List<Map<String, dynamic>> datedModules = const [];
+
   @override
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async {
+    if (courseId == 21) {
+      return Result.success(
+        datedModules.map(CourseModuleModel.fromJson).toList(),
+      );
+    }
     if (courseId == 20) {
       return Result.success([
         CourseModuleModel.fromJson({
@@ -610,22 +676,25 @@ class _FakeLearnService implements LearnService {
 
   /// Mirrors the real detail payload: each day carries its **own** join link
   /// and window, and — like the live API — none of them state `isUnlocked`.
-  static const _moduleDetails = <int, Map<String, dynamic>>{
+  static final _moduleDetails = <int, Map<String, dynamic>>{
     16: {
       'id': 16,
       'title': 'JavaScript Fundamentals & the DOM',
       'status': 'scheduled',
       'joinClassUrl': 'https://meet.google.com/day-one-link',
-      'startTime': '2026-07-27T15:57:47.512Z',
-      'endTime': '2026-07-27T16:57:47.512Z',
+      // Both of today's classes are dated relative to the run: "today" is read
+      // off the timestamp now, so a hardcoded date would stop being today the
+      // day after it was written.
+      'startTime': _inHours(1),
+      'endTime': _inHours(2),
     },
     17: {
       'id': 17,
       'title': 'React.js: Components, Hooks & State',
       'status': 'scheduled',
       'joinClassUrl': 'https://meet.google.com/day-two-link',
-      'startTime': '2026-07-28T15:57:47.512Z',
-      'endTime': '2026-07-28T17:57:47.512Z',
+      'startTime': _inHours(3),
+      'endTime': _inHours(4),
     },
     27: {
       'id': 27,
@@ -1183,7 +1252,9 @@ void main() {
       ..unregister<ForumService>()
       ..registerLazySingleton<ForumService>(_FakeForumService.new)
       ..unregister<PaymentService>()
-      ..registerLazySingleton<PaymentService>(_FakePaymentService.new);
+      ..registerLazySingleton<PaymentService>(_FakePaymentService.new)
+      ..unregister<RefundService>()
+      ..registerLazySingleton<RefundService>(_FakeRefundService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1454,6 +1525,159 @@ void main() {
       expect(find.text('Paid amount'), findsOneWidget);
       // The course is a labelled way through to the course itself.
       expect(find.text('Course'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: a fresh paid order offers a refund, and filing one turns '
+    'the card into its status',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      final refunds = locator<RefundService>() as _FakeRefundService;
+      payments.transactionsByCourse[21] = PaymentTransactionModel.fromJson({
+        'id': 88,
+        'status': 'completed',
+        'courseId': 21,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        // Two days old — comfortably inside the 7-day refund window.
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 2))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+      addTearDown(refunds.refundsByTransaction.clear);
+      addTearDown(refunds.requests.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 21)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The rules are on the card, not hidden behind the button.
+      expect(find.text('Refund'), findsOneWidget);
+      expect(find.text(RefundPolicy.criteria.first), findsOneWidget);
+
+      final requestButton = find.text('Request a refund');
+      await tester.ensureVisible(requestButton);
+      await tester.pump();
+      await tester.tap(requestButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The sheet restates the rules before asking for a reason.
+      expect(find.text('Why are you requesting a refund?'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField).last,
+        'Enrolled by mistake',
+      );
+      await tester.pump();
+      // The sheet scrolls: rules, reason box and the review note push the
+      // button below the fold on a 812pt phone.
+      await tester.ensureVisible(find.text('Submit request'));
+      await tester.pump();
+      await tester.tap(find.text('Submit request'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Filed, not refunded — the closing view says who moves next.
+      expect(find.text('Refund requested'), findsOneWidget);
+      expect(refunds.requests.single.transactionId, 88);
+      expect(refunds.requests.single.reason, 'Enrolled by mistake');
+
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Back on the screen, the offer has become a status — no re-fetch.
+      expect(find.text('Under review'), findsOneWidget);
+      expect(find.text('Request a refund'), findsNothing);
+      expect(find.text('Enrolled by mistake'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: an order past the refund window says why, with no way to '
+    'request one',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      payments.transactionsByCourse[22] = PaymentTransactionModel.fromJson({
+        'id': 89,
+        'status': 'completed',
+        'courseId': 22,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 30))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 22)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Refunds for this order'), findsOneWidget);
+      expect(find.text('Request a refund'), findsNothing);
+      expect(
+        find.textContaining('refund window for this payment has closed'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Payment screen: a decided refund shows the reviewer\'s response',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      final payments = locator<PaymentService>() as _FakePaymentService;
+      final refunds = locator<RefundService>() as _FakeRefundService;
+      payments.transactionsByCourse[23] = PaymentTransactionModel.fromJson({
+        'id': 90,
+        'status': 'refunded',
+        'courseId': 23,
+        'courseTitle': 'Flutter From Scratch',
+        'amount': '1125.00',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 3))
+            .toIso8601String(),
+      });
+      refunds.refundsByTransaction[90] = RefundModel.fromJson({
+        'id': 12,
+        'status': 'approved',
+        'transactionId': 90,
+        'reason': 'Course schedule clashes with my job',
+        'adminRemarks': 'Approved — we will call you today.',
+        'createdAt': DateTime.now()
+            .subtract(const Duration(days: 2))
+            .toIso8601String(),
+      });
+      addTearDown(payments.transactionsByCourse.clear);
+      addTearDown(refunds.refundsByTransaction.clear);
+
+      await tester.pumpWidget(
+        _host(const TransactionDetailScreen(courseId: 23)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // The order's own hero reads `refunded` rather than falling through to
+      // the raw status string.
+      expect(find.text('REFUNDED'), findsOneWidget);
+      expect(find.text('Approved'), findsOneWidget);
+      expect(find.text('Response from our team'), findsOneWidget);
+      expect(find.text('Approved — we will call you today.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2381,8 +2605,8 @@ void main() {
   });
 
   testWidgets(
-    'Learn screen: a finished class still offers its join link, and a class '
-    'with neither link says so instead of promising a recording',
+    'Learn screen opens on today\'s class, and a finished class still offers '
+    'its join link while one with neither link says so',
     (tester) async {
       _usePhoneViewport(tester);
       _signIn();
@@ -2392,20 +2616,22 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
+      // Opens on D2, the class scheduled for today — not D1, which has already
+      // wrapped. Neither of its links is published: say that plainly rather
+      // than promising a recording.
+      expect(find.text('Join class link not available yet'), findsOneWidget);
+      expect(find.text('Join class'), findsNothing);
+      expect(find.text('Watch recording'), findsNothing);
+
+      await tester.tap(find.text('D1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
       // `status: completed` with a live link and `recordedClassUrl: ""` — the
       // join link is the action, not a "recording is coming" placeholder.
       expect(find.text('Join class'), findsOneWidget);
       expect(find.text('Watch recording'), findsNothing);
       expect(find.text('Join class link not available yet'), findsNothing);
-
-      await tester.tap(find.text('D2'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      // Neither link published: say that plainly.
-      expect(find.text('Join class link not available yet'), findsOneWidget);
-      expect(find.text('Join class'), findsNothing);
-      expect(find.text('Watch recording'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2601,6 +2827,177 @@ void main() {
       await cubit.close();
     },
   );
+
+  // Coming back mid-cohort, a student wants the day they're on. Course 20's
+  // D1 has already wrapped and D2 is scheduled for today, so the screen opens
+  // on D2 — the same chip the tab strip pulses — rather than the first
+  // unlocked class in the list.
+  test("LearnCubit opens on today's class, not the first one", () async {
+    final cubit = LearnCubit(_FakeLearnService());
+    await cubit.load(20, courseTitle: 'Link rules');
+
+    expect(cubit.state.selectedModuleId, 42);
+    await cubit.close();
+  });
+
+  // A deep link still wins: tapping a class reminder for another day opens
+  // that day, today or not.
+  test('a deep-linked module still beats the auto-pick', () async {
+    final cubit = LearnCubit(_FakeLearnService());
+    await cubit.load(20, courseTitle: 'Link rules', initialModuleId: 41);
+
+    expect(cubit.state.selectedModuleId, 41);
+    await cubit.close();
+  });
+
+  // The live payload dates every day with `liveStartedAt` and leaves the
+  // status `completed` the moment a class ends — so "today" has to be read off
+  // the date, not the status, or a class that ran this morning stops counting
+  // as today's by lunchtime.
+  group('LearnCubit picks the day by date', () {
+    Map<String, dynamic> day(int id, DateTime at) => {
+      'id': id,
+      'courseId': 21,
+      'title': 'Day $id',
+      'status': 'completed',
+      'liveStartedAt': at.toUtc().toIso8601String(),
+      'liveEndedAt': at.add(const Duration(hours: 2)).toUtc().toIso8601String(),
+      'isUnlocked': true,
+    };
+
+    Future<int?> openedOn(List<Map<String, dynamic>> days) async {
+      _FakeLearnService.datedModules = days;
+      final cubit = LearnCubit(_FakeLearnService());
+      await cubit.load(21, courseTitle: 'Data Science');
+      final id = cubit.state.selectedModuleId;
+      await cubit.close();
+      return id;
+    }
+
+    tearDown(() => _FakeLearnService.datedModules = const []);
+
+    test("opens on the class dated today, however it's marked", () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.subtract(const Duration(days: 7))),
+          // Ran this morning, already `completed` — still today's class.
+          day(3, now.subtract(const Duration(hours: 3))),
+          day(4, now.add(const Duration(days: 7))),
+        ]),
+        3,
+      );
+    });
+
+    test('otherwise opens on the next class due to start', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.add(const Duration(days: 9))),
+          day(3, now.add(const Duration(days: 2))), // the closest one ahead
+          day(4, now.add(const Duration(days: 16))),
+        ]),
+        3,
+      );
+    });
+
+    test('a wrapped cohort opens on its last class', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 28))),
+          day(2, now.subtract(const Duration(days: 21))),
+          day(3, now.subtract(const Duration(days: 14))),
+          day(4, now.subtract(const Duration(days: 7))),
+        ]),
+        4,
+      );
+    });
+
+    // The real `/courses/1/modules` payload with day 5 moved onto today's
+    // date. Every class is still `completed` — including that one, which ran
+    // this morning — so only the date can single it out.
+    test('the live cohort opens on the day dated today', () async {
+      final now = DateTime.now();
+      expect(
+        await openedOn([
+          for (final (i, at) in [
+            '2026-06-22T03:15:00.000Z',
+            '2026-06-29T15:21:34.294Z',
+            '2026-07-06T15:21:34.979Z',
+            '2026-07-13T15:21:35.673Z',
+            DateTime(
+              now.year,
+              now.month,
+              now.day,
+              8,
+              15,
+            ).toUtc().toIso8601String(),
+            '2026-07-27T15:21:37.065Z',
+            '2026-08-03T15:21:37.762Z',
+            '2026-08-10T15:21:38.463Z',
+          ].indexed)
+            {
+              'id': i + 1,
+              'courseId': 21,
+              'title': 'Day ${i + 1}',
+              'type': 'regular',
+              'status': 'completed',
+              'liveStartedAt': at,
+              'isUnlocked': true,
+            },
+        ]),
+        5,
+      );
+    });
+
+    // The same payload untouched: eight weekly classes, every one `completed`,
+    // the last on 2026-08-10. Nothing is today and nothing is ahead, so the
+    // screen opens on day 8.
+    test('the live course-1 cohort opens on its final day', () async {
+      const starts = [
+        '2026-06-22T03:15:00.000Z',
+        '2026-06-29T15:21:34.294Z',
+        '2026-07-06T15:21:34.979Z',
+        '2026-07-13T15:21:35.673Z',
+        '2026-07-20T15:21:36.376Z',
+        '2026-07-27T15:21:37.065Z',
+        '2026-08-03T15:21:37.762Z',
+        '2026-08-10T15:21:38.463Z',
+      ];
+      expect(
+        await openedOn([
+          for (final (i, at) in starts.indexed)
+            {
+              'id': i + 1,
+              'courseId': 21,
+              'title': 'Day ${i + 1}',
+              'type': 'regular',
+              'status': 'completed',
+              'liveStartedAt': at,
+              'isUnlocked': true,
+            },
+        ]),
+        8,
+      );
+    });
+
+    test('a locked day is skipped for one the student can open', () async {
+      final now = DateTime.now();
+      final today = day(3, now.subtract(const Duration(hours: 2)))
+        ..['isUnlocked'] = false;
+      expect(
+        await openedOn([
+          day(1, now.subtract(const Duration(days: 14))),
+          day(2, now.subtract(const Duration(days: 7))),
+          today,
+        ]),
+        2,
+      );
+    });
+  });
 
   // The `/modules` list can trim a slot card down to its title — the artwork,
   // layout and choices it renders live only on the single-module endpoint. So
@@ -3181,6 +3578,172 @@ void main() {
     });
   });
 
+  // ── Backing out of the app ──────────────────────────────────────────────
+  // A tab root has nothing to pop, so a back press there would close the app.
+  // It's the easiest gesture on the phone to fire by accident, so it asks
+  // first — and on another tab it walks back to Home instead.
+  group('back press out of the tab shell', () {
+    late List<MethodCall> platformCalls;
+
+    setUp(() {
+      ExitConfirmation.reset();
+      platformCalls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            platformCalls.add(call);
+            return null;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+      ExitConfirmation.reset();
+    });
+
+    bool closed() =>
+        platformCalls.any((c) => c.method == 'SystemNavigator.pop');
+
+    /// What the framework last told Android about who owns the back gesture.
+    /// Null when it never said.
+    bool? handlesBack() => platformCalls
+        .where((c) => c.method == 'SystemNavigator.setFrameworkHandlesBack')
+        .map((c) => c.arguments as bool)
+        .lastOrNull;
+
+    /// The shape of the real app: two branch tabs, each a
+    /// [BaseScaffoldWrapper], under one shell page. [shellHandlesBack] mirrors
+    /// the `PopScope` that `MainNavigationScreen` puts on the shell.
+    GoRouter buildRouter({bool shellHandlesBack = true}) => GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, shell) {
+            final scaffold = Scaffold(body: shell);
+            return shellHandlesBack
+                ? PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (didPop) return;
+                      ExitConfirmation.handleBack(context);
+                    },
+                    child: scaffold,
+                  )
+                : scaffold;
+          },
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (_, _) =>
+                      const BaseScaffoldWrapper(body: Text('Home tab')),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/explore',
+                  builder: (_, _) =>
+                      const BaseScaffoldWrapper(body: Text('Explore tab')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    Future<void> pumpShell(WidgetTester tester, GoRouter router) async {
+      _usePhoneViewport(tester);
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          designSize: const Size(375, 812),
+          builder: (context, _) => MaterialApp.router(
+            theme: lightTheme(context),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pump();
+      // The report to the platform only goes out with the app resumed, and
+      // only when the history changes — so visit the other tab and come back.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      router.go('/explore');
+      await tester.pump(const Duration(milliseconds: 400));
+      router.go('/home');
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> pressBack(WidgetTester tester) async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+    }
+
+    // Android decides who gets the back gesture by asking the *root*
+    // navigator's top route — the shell. The tab screens' own handling sits a
+    // navigator deeper, where the platform can't see it, so without a PopScope
+    // on the shell the framework answers "not mine" and Android (predictive
+    // back, on by default from targetSdk 35) closes the app without ever
+    // asking Flutter. These two pin that contract from both sides.
+    testWidgets('the shell claims the back gesture for Flutter', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+      expect(handlesBack(), isTrue);
+    });
+
+    testWidgets('without it the platform is told the opposite', (tester) async {
+      await pumpShell(tester, buildRouter(shellHandlesBack: false));
+      expect(handlesBack(), isFalse);
+    });
+
+    testWidgets('back on another tab returns to Home', (tester) async {
+      final router = buildRouter();
+      await pumpShell(tester, router);
+      router.go('/explore');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Explore tab'), findsOneWidget);
+
+      await pressBack(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Home tab'), findsOneWidget);
+      expect(find.text('Press back again to exit'), findsNothing);
+      expect(closed(), isFalse);
+    });
+
+    testWidgets('back on Home warns first, then leaves on the second press', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+
+      await pressBack(tester);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+      expect(closed(), isFalse);
+
+      await pressBack(tester);
+      expect(closed(), isTrue);
+    });
+
+    testWidgets('a fresh gesture asks again rather than exiting', (
+      tester,
+    ) async {
+      await pumpShell(tester, buildRouter());
+
+      await pressBack(tester);
+      expect(closed(), isFalse);
+
+      // The offer expired between presses.
+      ExitConfirmation.reset();
+      await pressBack(tester);
+      expect(closed(), isFalse);
+      expect(find.text('Press back again to exit'), findsOneWidget);
+    });
+  });
+
   // ── Course cards fit their containers ───────────────────────────────────
   // Every card carries the recurring class window, and the rails that hold
   // them are fixed-height — so a card grown by one more row overflows silently
@@ -3195,6 +3758,10 @@ void main() {
       ),
       'startHour': '06:00',
       'endHour': '08:00',
+      // The cards pair the daily window with the course's overall length, so
+      // the fixture carries both — that pair is the tallest the meta row gets.
+      'durationValue': 8,
+      'durationUnit': 'weeks',
     });
 
     Future<void> pumpCard(
@@ -3224,6 +3791,7 @@ void main() {
         height: 316,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -3235,6 +3803,7 @@ void main() {
         height: 348,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -3263,7 +3832,84 @@ void main() {
         height: 200,
       );
       expect(find.text('6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // ── Course length ───────────────────────────────────────────────────────
+  // How long the course runs comes from either an explicit value/unit pair or
+  // the cohort's start/end dates; the card shows one plain-language label and
+  // hides the row when neither is readable.
+  group('CourseModel.durationLabel', () {
+    String? labelFor(Map<String, Object?> extra) => CourseModel.fromJson({
+      ..._courseJson(1, 'Course'),
+      ...extra,
+    }).durationLabel;
+
+    test('prefers the explicit value/unit the instructor advertised', () {
+      expect(
+        labelFor({'durationValue': 2, 'durationUnit': 'weeks'}),
+        '2 weeks',
+      );
+      expect(labelFor({'durationValue': 10, 'durationUnit': 'day'}), '10 days');
+      expect(
+        labelFor({'durationValue': 1, 'durationUnit': 'months'}),
+        '1 month',
+      );
+      expect(
+        labelFor({'durationValue': '6', 'durationUnit': 'WEEKS'}),
+        '6 weeks',
+      );
+    });
+
+    test('falls back to the span between the cohort dates', () {
+      expect(
+        labelFor({
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-06-11T00:00:00Z',
+        }),
+        '10 days',
+      );
+      expect(
+        labelFor({
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-07-27T00:00:00Z',
+        }),
+        '8 weeks',
+      );
+      expect(
+        labelFor({
+          'startTime': '2026-01-01T00:00:00Z',
+          'endTime': '2026-04-01T00:00:00Z',
+        }),
+        '3 months',
+      );
+    });
+
+    test('ignores a unit it cannot spell and uses the dates instead', () {
+      expect(
+        labelFor({
+          'durationValue': 4,
+          'durationUnit': 'sessions',
+          'startTime': '2026-06-01T00:00:00Z',
+          'endTime': '2026-06-08T00:00:00Z',
+        }),
+        '7 days',
+      );
+    });
+
+    test('hides itself when there is nothing to measure', () {
+      expect(labelFor({}), isNull);
+      expect(labelFor({'durationValue': 0, 'durationUnit': 'weeks'}), isNull);
+      expect(labelFor({'durationUnit': 'weeks'}), isNull);
+      expect(
+        labelFor({
+          'startTime': '2026-06-10T00:00:00Z',
+          'endTime': '2026-06-01T00:00:00Z',
+        }),
+        isNull,
+      );
     });
   });
 

@@ -58,23 +58,20 @@ class ContinueLearningCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'CONTINUE LEARNING',
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                  // The course's length rides alongside the banner chip
+                  // rather than under the title: this card is a fixed height,
+                  // and the top row has the room to spare.
+                  Row(
+                    children: [
+                      _OverlayChip(
+                        label: 'CONTINUE LEARNING',
                         letterSpacing: 0.8,
                       ),
-                    ),
+                      if (course?.durationLabel != null) ...[
+                        const SizedBox(width: AppConstants.spacingSm),
+                        _OverlayChip(label: course!.durationLabel!),
+                      ],
+                    ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,6 +123,33 @@ class ContinueLearningCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A translucent white pill for the labels that sit on this card's photo.
+class _OverlayChip extends StatelessWidget {
+  const _OverlayChip({required this.label, this.letterSpacing});
+
+  final String label;
+  final double? letterSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          letterSpacing: letterSpacing,
         ),
       ),
     );

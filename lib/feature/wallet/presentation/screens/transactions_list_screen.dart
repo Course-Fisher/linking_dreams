@@ -116,15 +116,6 @@ class _TransactionTile extends StatelessWidget {
 
   final PaymentTransactionModel transaction;
 
-  /// Amounts arrive as decimal strings (`"1125.00"`); render whole rupees, or
-  /// "Free" for a zero-amount order.
-  static String _rs(String amount) {
-    final value = double.tryParse(amount);
-    if (value == null) return 'Rs. $amount';
-    if (value == 0) return 'Free';
-    return 'Rs. ${value.toStringAsFixed(0)}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -138,6 +129,12 @@ class _TransactionTile extends StatelessWidget {
         ? (Icons.money_off_rounded, colors.error, 'Failed')
         : transaction.isAwaitingReview
         ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Awaiting review')
+        : transaction.isRefunded
+        ? (
+            Icons.assignment_return_rounded,
+            AppColors.successColor(context),
+            'Refunded',
+          )
         : (Icons.hourglass_top_rounded, AppColors.ratingText, 'Pending');
     final hasCourseTitle = transaction.courseTitle?.trim().isNotEmpty ?? false;
     final title = hasCourseTitle
@@ -182,7 +179,7 @@ class _TransactionTile extends StatelessWidget {
       ),
       trailing: transaction.amount != null
           ? Text(
-              _rs(transaction.amount!),
+              rupees(transaction.amount!),
               style: context.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),

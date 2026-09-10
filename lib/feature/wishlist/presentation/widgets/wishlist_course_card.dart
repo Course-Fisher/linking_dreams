@@ -69,6 +69,8 @@ class WishlistCourseCard extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(height: 2),
+                  CourseByline(course: course),
                   if (course.classTimeLabel != null) ...[
                     const SizedBox(height: 5),
                     CourseClassTime(course: course),

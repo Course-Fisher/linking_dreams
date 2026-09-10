@@ -54,16 +54,33 @@ class MainNavigationScreen extends StatelessWidget {
         },
         child: _PushTapListener(
           cubit: notificationCubit,
-          child: Scaffold(
-            // Let the tab bodies extend behind the floating pill; each screen's
-            // SafeArea (via BaseScaffoldWrapper) still keeps content clear of it.
-            extendBody: true,
-            body: navigationShell,
-            bottomNavigationBar: _FloatingNavBar(
-              currentIndex: navigationShell.currentIndex,
-              onSelect: (index) => navigationShell.goBranch(
-                index,
-                initialLocation: index == navigationShell.currentIndex,
+          // Android reads "does the app handle back?" off the *root*
+          // navigator's top route, and that route is this shell — the tab
+          // screens' own back handling lives one navigator deeper, where the
+          // platform can't see it. Without this the system takes the gesture
+          // for itself and closes the app before Flutter is ever asked.
+          //
+          // The press still reaches the tab screen first (go_router pops the
+          // innermost navigator first), so this callback is the fallback for
+          // the rare tab that isn't wrapped in a BaseScaffoldWrapper.
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              ExitConfirmation.handleBack(context);
+            },
+            child: Scaffold(
+              // Let the tab bodies extend behind the floating pill; each
+              // screen's SafeArea (via BaseScaffoldWrapper) still keeps content
+              // clear of it.
+              extendBody: true,
+              body: navigationShell,
+              bottomNavigationBar: _FloatingNavBar(
+                currentIndex: navigationShell.currentIndex,
+                onSelect: (index) => navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                ),
               ),
             ),
           ),

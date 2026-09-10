@@ -12,9 +12,15 @@ part 'transaction_detail_state.dart';
 /// each opened screen fetches fresh — the row's status is exactly what the
 /// notification is about, so a cached copy would defeat the point.
 class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
-  TransactionDetailCubit(this._service) : super(const TransactionDetailState());
+  TransactionDetailCubit(this._service, this._refundService)
+    : super(const TransactionDetailState());
 
   final PaymentService _service;
+
+  /// Read-only here: this screen shows whether a refund was already requested
+  /// and where it stands. Filing one is the request sheet's job
+  /// ([RefundRequestCubit]); [applyRefund] folds the result back in.
+  final RefundService _refundService;
 
   /// Log tag shared with the notification resolver, so one grep for `NOTIFY`
   /// follows a tap from the row all the way to the order it landed on.
@@ -56,7 +62,7 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
       if (isClosed) return;
       final transaction = result.dataOrNull;
       if (transaction != null && _matchesCourse(transaction, courseId)) {
-        _emitTransaction(transaction, courseId: courseId);
+        await _emitTransaction(transaction, courseId: courseId);
         return;
       }
       failure = result.when(success: (_) => null, failure: (f) => f);
@@ -111,7 +117,7 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
       return;
     }
     AppLogger.i('  resolved to order #${match.id}', name: _tag);
-    _emitTransaction(match, courseId: courseId);
+    await _emitTransaction(match, courseId: courseId);
   }
 
   Future<void> refresh() async {
@@ -121,7 +127,10 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
     await load(transactionId: id, courseId: courseId);
   }
 
-  void _emitTransaction(PaymentTransactionModel transaction, {int? courseId}) {
+  Future<void> _emitTransaction(
+    PaymentTransactionModel transaction, {
+    int? courseId,
+  }) async {
     safeEmit(
       TransactionDetailState(
         status: TransactionDetailStatus.success,
@@ -133,6 +142,43 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
         transaction: transaction,
       ),
     );
+    await _loadRefund(transaction);
+  }
+
+  /// Looks up the refund request filed against this order, so the screen can
+  /// show where it stands instead of offering to file a second one.
+  ///
+  /// Runs *after* the order is on screen and never fails it: an order that
+  /// can't be refunded has nothing to look up, and a lookup that errors leaves
+  /// [TransactionDetailState.refund] null — the request card then shows, and
+  /// the server refuses a duplicate with a message of its own.
+  Future<void> _loadRefund(PaymentTransactionModel transaction) async {
+    // `refunded` as much as `completed`: an order that's already been paid
+    // back is precisely when the request behind it is worth reading.
+    if (!transaction.isCompleted && !transaction.isRefunded) {
+      safeEmit(state.copyWith(refundChecked: true));
+      return;
+    }
+    final result = await _refundService.fetchRefundForTransaction(
+      transaction.id,
+    );
+    if (isClosed) return;
+    final refund = result.dataOrNull;
+    if (result.isFailure) {
+      AppLogger.i(
+        '  refund lookup for order #${transaction.id} failed — '
+        'showing the request card',
+        name: _tag,
+      );
+    }
+    safeEmit(state.copyWith(refund: refund, refundChecked: true));
+  }
+
+  /// Folds a just-filed request into the screen, so the refund card flips from
+  /// "request one" to "under review" without a re-fetch.
+  void applyRefund(RefundModel refund) {
+    if (state.status != TransactionDetailStatus.success) return;
+    safeEmit(state.copyWith(refund: refund, refundChecked: true));
   }
 
   /// Whether [transaction] is plausibly the one the caller meant. An order that

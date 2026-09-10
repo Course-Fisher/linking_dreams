@@ -110,7 +110,7 @@ class _SignupViewState extends State<_SignupView> {
                 const AuthHeadline(
                   title: 'Create your student account',
                   subtitle:
-                      'Join Course Fisher to enroll in courses, take quizzes and earn certificates.',
+                      'Join ${AppConstants.appName} to enroll in courses, take quizzes and earn certificates.',
                 ),
                 SizedBox(height: 24.h),
                 Form(
