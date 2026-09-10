@@ -3,7 +3,12 @@ abstract final class AppConstants {
   const AppConstants._();
 
   static const String appName = 'Course Fisher';
-  static const String appVersion = '1.0.0+1';
+
+  /// Mirror of the `version:` line in `pubspec.yaml`. Only a *fallback*: the
+  /// version users see comes from the platform package via `AppInfo`, and this
+  /// is what `AppInfo.load` returns when that channel is unavailable (tests).
+  /// `test/app_version_test.dart` keeps it in step with pubspec.
+  static const String appVersion = '1.0.1+4';
 
   /// Instructor sign-up flow — the web dashboard where users apply to teach.
   /// Opened in an in-app WebView from the Login and Profile screens.

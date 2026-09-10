@@ -1,3 +1,4 @@
+export 'app_info.dart';
 export 'html_text.dart';
 export 'logger.dart';
 export 'result.dart';

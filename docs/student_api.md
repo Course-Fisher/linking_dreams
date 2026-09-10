@@ -10,7 +10,7 @@ the mobile app.
 > app (`AppConfig.baseUrl`), and `lib/core/network/api_endpoints.dart` for the
 > relative paths actually wired up so far.
 
-- **Base URL:** `https://linking-dreams-backend.onrender.com` (dev: `http://localhost:3000`)
+- **Base URL:** `https://api.coursefisher.com` (dev: `http://localhost:3000`)
 - **Content type:** `application/json` unless a `multipart/form-data` upload is noted.
 - **Auth:** Better Auth — bearer token in an `Authorization` header (see below).
 

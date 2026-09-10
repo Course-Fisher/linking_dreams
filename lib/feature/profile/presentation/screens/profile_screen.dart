@@ -350,10 +350,12 @@ class _ProfileView extends StatelessWidget {
               ProfileMenuTile(
                 icon: Icons.info_outline_rounded,
                 title: 'About',
+                subtitle: 'Version ${locator<AppInfo>().versionWithBuild}',
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: AppConstants.appName,
-                  applicationVersion: AppConstants.appVersion,
+                  applicationVersion:
+                      'Version ${locator<AppInfo>().versionWithBuild}',
                 ),
               ),
             ],
@@ -371,15 +373,8 @@ class _ProfileView extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppConstants.spacingLg),
-          Center(
-            child: Text(
-              'v${AppConstants.appVersion}',
-              style: context.textTheme.labelSmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          const AppVersionFooter(),
         ],
       ),
     );

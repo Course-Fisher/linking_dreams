@@ -4,7 +4,7 @@ Flutter student app for the Course Fisher platform — course discovery, enrolme
 eSewa checkout, lecture playback, and push notifications.
 
 - **Bundle id / applicationId:** `com.coursefisher.app`
-- **Backend:** `https://linking-dreams-backend.onrender.com` (`AppConfig.baseUrl`)
+- **Backend:** `https://api.coursefisher.com` (`AppConfig.baseUrl`)
 - **Firebase project:** `course-fisher-2f8f2` (FCM + Crashlytics)
 
 ## Getting started
