@@ -57,6 +57,10 @@ class _FakeHomeService implements HomeService {
   Future<Result<CourseModel>> fetchCourseDetail(int id) async {
     final json = _courseJson(id, 'Flutter From Scratch');
     json['sectionsCount'] = 8;
+    // The cohort's calendar span. Written without a `Z` on purpose: parsed as
+    // local time, the rendered day can't drift with the test machine's zone.
+    json['startTime'] = '2026-01-12T06:00:00';
+    json['endTime'] = '2026-03-09T08:00:00';
     json['description'] = '<p>A great course.</p>';
     json['whatYouWillLearn'] =
         '<ul><li>Build widgets</li><li>Ship apps</li></ul>';
@@ -1799,6 +1803,25 @@ void main() {
         find.textContaining('Your payment is still under review'),
         findsWidgets,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Course detail: the meta list states delivery mode, class window and '
+    'cohort dates',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // The cards have carried the timetable for a while; the detail page —
+      // where the decision to buy is actually made — used to show none of it.
+      expect(find.text('Online course'), findsOneWidget);
+      expect(find.text('Classes 6:00 AM - 8:00 AM'), findsOneWidget);
+      expect(find.text('12 Jan - 9 Mar 2026 · 8 weeks'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -3945,6 +3968,60 @@ void main() {
       expect(labelFor(null, null), isNull);
       expect(labelFor('', '   '), isNull);
       expect(labelFor('soon', '25:00'), isNull);
+    });
+  });
+
+  // ── Delivery mode & cohort dates ────────────────────────────────────────
+  // `type` and the start/end dates reach the detail page's meta list. Both
+  // hide themselves when the backend leaves them out, which it often does.
+  group('CourseModel.typeLabel', () {
+    String? labelFor(Object? type) => CourseModel.fromJson({
+      ..._courseJson(1, 'Course'),
+      'type': type,
+    }).typeLabel;
+
+    test('names each delivery mode', () {
+      expect(labelFor('online'), 'Online course');
+      expect(labelFor('offline'), 'In-person course');
+      expect(labelFor('private'), 'Private course');
+    });
+
+    test('hides itself rather than printing "Unknown"', () {
+      expect(labelFor(null), isNull);
+      expect(labelFor('hybrid'), isNull);
+    });
+  });
+
+  group('CourseModel.dateRangeLabel', () {
+    // No `Z`: parsed as local time, so the rendered day is the same in every
+    // timezone a test machine might sit in.
+    String? labelFor({String? start, String? end}) => CourseModel.fromJson({
+      ..._courseJson(1, 'Course'),
+      'startTime': start,
+      'endTime': end,
+    }).dateRangeLabel;
+
+    test('drops the repeated year within a single year', () {
+      expect(
+        labelFor(start: '2026-01-12T06:00:00', end: '2026-03-09T08:00:00'),
+        '12 Jan - 9 Mar 2026',
+      );
+    });
+
+    test('spells both years when the cohort crosses one', () {
+      expect(
+        labelFor(start: '2026-11-02T06:00:00', end: '2027-01-18T08:00:00'),
+        '2 Nov 2026 - 18 Jan 2027',
+      );
+    });
+
+    test('degrades to one end when only one was sent', () {
+      expect(labelFor(start: '2026-01-12T06:00:00'), 'Starts 12 Jan 2026');
+      expect(labelFor(end: '2026-03-09T08:00:00'), 'Ends 9 Mar 2026');
+    });
+
+    test('hides itself when neither end is known', () {
+      expect(labelFor(), isNull);
     });
   });
 

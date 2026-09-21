@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 import '../../../core/utils/html_text.dart';
 import 'category_model.dart';
 import 'course_section_summary.dart';
@@ -239,6 +241,40 @@ class CourseModel {
     if (start == null) return _formatHour(endHour);
     final end = _formatHour(endHour);
     return end == null ? start : '$start - $end';
+  }
+
+  /// How the course is delivered, as the detail page words it. Null for
+  /// [CourseType.unknown] so the row hides instead of printing "Unknown" —
+  /// the backend leaves `type` off plenty of courses.
+  String? get typeLabel => switch (type) {
+    CourseType.online => 'Online course',
+    CourseType.offline => 'In-person course',
+    CourseType.private => 'Private course',
+    CourseType.unknown => null,
+  };
+
+  /// The cohort's calendar span — "12 Jan - 9 Mar 2026". Drops the repeated
+  /// year when both ends share one, and degrades to "Starts …" / "Ends …"
+  /// when the backend only sent one end. Null when it sent neither.
+  ///
+  /// Distinct from [durationLabel], which says *how long* rather than *when*;
+  /// the detail page shows them together.
+  String? get dateRangeLabel {
+    // Local, matching how the class hour is read out of an ISO timestamp — a
+    // UTC `startTime` late in the day is the *next* day for a student in
+    // Kathmandu, and the two rows must not disagree about which day that is.
+    final start = startDate?.toLocal();
+    final end = endDate?.toLocal();
+    final full = DateFormat('d MMM yyyy');
+    if (start != null && end != null) {
+      final from = start.year == end.year
+          ? DateFormat('d MMM').format(start)
+          : full.format(start);
+      return '$from - ${full.format(end)}';
+    }
+    if (start != null) return 'Starts ${full.format(start)}';
+    if (end != null) return 'Ends ${full.format(end)}';
+    return null;
   }
 
   /// How long the course runs, in the words a student would use — "10 days",

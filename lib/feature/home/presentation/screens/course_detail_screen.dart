@@ -445,9 +445,36 @@ class _MetaList extends StatelessWidget {
     return '${captions.take(3).join(', ')}, and ${captions.length - 3} more';
   }
 
+  /// Matches the delivery mode rather than decorating it — a student scanning
+  /// this list should be able to tell "online" from "in person" by the icon.
+  IconData _typeIcon(CourseType type) => switch (type) {
+    CourseType.online => Icons.videocam_outlined,
+    CourseType.offline => Icons.location_on_outlined,
+    CourseType.private => Icons.lock_outline_rounded,
+    CourseType.unknown => Icons.school_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
     final rows = <Widget>[];
+    // Delivery mode, timetable and dates come first: they're what decides
+    // whether a student *can* take the course, ahead of language or captions.
+    final typeLabel = course.typeLabel;
+    if (typeLabel != null) {
+      rows.add(_MetaRow(icon: _typeIcon(course.type), text: typeLabel));
+    }
+    final classTime = course.classTimeLabel;
+    if (classTime != null) {
+      rows.add(
+        _MetaRow(icon: Icons.schedule_rounded, text: 'Classes $classTime'),
+      );
+    }
+    // One row, because "when it runs" and "how long it runs" are one thought —
+    // and either half can be missing.
+    final when = [?course.dateRangeLabel, ?course.durationLabel];
+    if (when.isNotEmpty) {
+      rows.add(_MetaRow(icon: Icons.event_rounded, text: when.join(' · ')));
+    }
     final updated = course.updatedAt;
     if (updated != null) {
       rows.add(
@@ -958,10 +985,14 @@ class _StudentFeedback extends StatelessWidget {
     final course = state.course!;
     final dist = course.ratingDistribution;
     final rating = course.avgRating;
-    if ((dist == null || dist.isEmpty) && rating == null) {
+    final hasFeedback = rating != null || (dist != null && dist.isNotEmpty);
+    // An unrated course still shows the section to enrolled students — it's
+    // the only place they can leave the first rating.
+    if (!hasFeedback && !state.hasPurchased) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;
+    final detailCubit = context.read<CourseDetailCubit>();
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -993,21 +1024,44 @@ class _StudentFeedback extends StatelessWidget {
             for (final star in const [5, 4, 3, 2, 1])
               _RatingBar(star: star, percent: dist[star] ?? 0),
           ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 36),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (!hasFeedback)
+            Text(
+              'No ratings yet — be the first to rate this course.',
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
-              onPressed: () => context.pushNamed(
-                AppRoutes.courseReviews,
-                pathParameters: {'courseId': '${course.id}'},
-              ),
-              child: const Text('See all reviews'),
             ),
-          ),
+          if (hasFeedback)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () => context.pushNamed(
+                  AppRoutes.courseReviews,
+                  pathParameters: {'courseId': '${course.id}'},
+                ),
+                child: const Text('See all reviews'),
+              ),
+            ),
+          // Writing a review needs an enrollment (`403` otherwise), so the CTA
+          // only appears once the student has one.
+          if (state.hasPurchased) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: RateCourseButton(
+                courseId: course.id,
+                courseTitle: course.title,
+                // Captured up front: the callback fires after the sheet
+                // closes, when this element's context may be gone.
+                onChanged: detailCubit.retry,
+              ),
+            ),
+          ],
         ],
       ),
     );

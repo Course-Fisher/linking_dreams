@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:course_fisher/feature/course/index.dart';
 import 'package:course_fisher/feature/home/index.dart';
 
 import '../../../../config/index.dart';
@@ -8,10 +9,20 @@ import '../../models/index.dart';
 /// A rich course row for the My Learning list: thumbnail, title, teacher, a
 /// completion progress bar and a percentage / "Completed" badge.
 class EnrollmentCard extends StatelessWidget {
-  const EnrollmentCard({super.key, required this.enrollment, this.onTap});
+  const EnrollmentCard({
+    super.key,
+    required this.enrollment,
+    this.onTap,
+    this.onReviewChanged,
+  });
 
   final EnrollmentModel enrollment;
   final VoidCallback? onTap;
+
+  /// Run after the student rates the course from this card, so the list can
+  /// refresh. Without it the Rate affordance still works, it just doesn't
+  /// trigger a reload.
+  final Future<void> Function()? onReviewChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -19,6 +30,8 @@ class EnrollmentCard extends StatelessWidget {
     final course = enrollment.course;
     final progress = enrollment.progressFraction;
     final percent = (progress * 100).round();
+    // Present even when the embedded course summary isn't.
+    final courseId = enrollment.courseId ?? course?.id;
 
     return InkWell(
       onTap: onTap,
@@ -94,6 +107,20 @@ class EnrollmentCard extends StatelessWidget {
                   ),
                   const SizedBox(height: AppConstants.spacingXs),
                   _AccessBadge(accessType: enrollment.accessType),
+                  // Finishing a course is when people actually rate it, so the
+                  // prompt lives here rather than on every row. It gets its own
+                  // line: sharing the badge's row leaves 11px too little for
+                  // the widest label ("Full access"), which then ellipsises.
+                  if (enrollment.isCompleted && courseId != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: RateCourseButton(
+                        dense: true,
+                        courseId: courseId,
+                        courseTitle: course?.title,
+                        onChanged: onReviewChanged,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -129,11 +156,15 @@ class _AccessBadge extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: colors.onSurfaceVariant),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

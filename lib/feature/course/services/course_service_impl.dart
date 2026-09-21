@@ -66,6 +66,65 @@ class CourseServiceImpl implements CourseService {
   }
 
   @override
+  Future<Result<ReviewModel>> submitReview(
+    int courseId, {
+    required int rating,
+    String? comment,
+  }) {
+    return _apiClient.post<ReviewModel>(
+      ApiEndpoints.courseReviews(courseId),
+      data: _reviewBody(rating: rating, comment: comment),
+      parser: _parseReview,
+    );
+  }
+
+  @override
+  Future<Result<ReviewModel>> updateReview(
+    int courseId,
+    int reviewId, {
+    required int rating,
+    String? comment,
+  }) {
+    return _apiClient.patch<ReviewModel>(
+      ApiEndpoints.courseReview(courseId, reviewId),
+      data: _reviewBody(rating: rating, comment: comment, keepEmpty: true),
+      parser: _parseReview,
+    );
+  }
+
+  @override
+  Future<Result<void>> deleteReview(int courseId, int reviewId) {
+    return _apiClient.delete<void>(
+      ApiEndpoints.courseReview(courseId, reviewId),
+      parser: (_) {},
+    );
+  }
+
+  /// `comment` is optional on the API, so a `POST` with an empty box omits the
+  /// key entirely rather than storing `""`. A `PATCH` ([keepEmpty]) does send
+  /// it — there, an emptied box means "remove my comment", and omitting the
+  /// key would leave the old text in place.
+  Map<String, dynamic> _reviewBody({
+    required int rating,
+    String? comment,
+    bool keepEmpty = false,
+  }) {
+    final trimmed = comment?.trim() ?? '';
+    return {
+      'rating': rating,
+      if (keepEmpty || trimmed.isNotEmpty) 'comment': trimmed,
+    };
+  }
+
+  /// Write responses come back either bare or wrapped in `{ data: … }`
+  /// depending on the route, so unwrap before parsing.
+  ReviewModel _parseReview(dynamic json) {
+    final map = json is Map ? Map<String, dynamic>.from(json) : null;
+    final body = map?['data'] ?? map?['review'] ?? map;
+    return ReviewModel.fromJson(Map<String, dynamic>.from(body as Map));
+  }
+
+  @override
   Future<Result<List<AnnouncementModel>>> fetchAnnouncements(int courseId) {
     return _apiClient.get<List<AnnouncementModel>>(
       ApiEndpoints.courseAnnouncements(courseId),

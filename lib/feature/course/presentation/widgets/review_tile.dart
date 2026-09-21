@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
@@ -26,7 +27,7 @@ class ReviewTile extends StatelessWidget {
                         ? Icons.star_rounded
                         : Icons.star_border_rounded,
                     size: 16,
-                    color: Colors.amber.shade700,
+                    color: AppColors.ratingStar,
                   ),
                 ),
               ),

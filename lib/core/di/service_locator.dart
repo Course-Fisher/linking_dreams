@@ -153,6 +153,9 @@ Future<void> setupLocator() async {
     ..registerFactory<ReviewsCubit>(
       () => ReviewsCubit(locator<CourseService>()),
     )
+    ..registerFactory<WriteReviewCubit>(
+      () => WriteReviewCubit(locator<CourseService>(), locator<AuthCubit>()),
+    )
     ..registerFactory<AnnouncementsCubit>(
       () => AnnouncementsCubit(locator<CourseService>()),
     )

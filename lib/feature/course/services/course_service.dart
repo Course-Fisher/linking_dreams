@@ -32,6 +32,25 @@ abstract interface class CourseService {
     int limit = 10,
   });
 
+  /// `POST /courses/:courseId/reviews` — enrolled students only, one review
+  /// per course (a duplicate comes back as `400`/`409`).
+  Future<Result<ReviewModel>> submitReview(
+    int courseId, {
+    required int rating,
+    String? comment,
+  });
+
+  /// `PATCH /courses/:courseId/reviews/:id` — edit your own review.
+  Future<Result<ReviewModel>> updateReview(
+    int courseId,
+    int reviewId, {
+    required int rating,
+    String? comment,
+  });
+
+  /// `DELETE /courses/:courseId/reviews/:id` — delete your own review.
+  Future<Result<void>> deleteReview(int courseId, int reviewId);
+
   /// `GET /courses/:id/announcements`.
   Future<Result<List<AnnouncementModel>>> fetchAnnouncements(int courseId);
 

@@ -194,6 +194,7 @@ class _MyLearningView extends StatelessWidget {
               child: EnrollmentCard(
                 enrollment: enrollment,
                 onTap: () => _openCourse(context, enrollment.course?.id),
+                onReviewChanged: cubit.load,
               ),
             ),
       ],
