@@ -126,6 +126,18 @@ class _FakeHomeService implements HomeService {
   Future<Result<List<CourseModuleModel>>> fetchCourseModules(int id) async =>
       Result.success([
         CourseModuleModel.fromJson({
+          'id': 28,
+          'title': 'Our Teacher will be absent today',
+          'description':
+              'Hey students, due to a personal reason the teacher '
+              "won't be able to attend the class today",
+          'type': 'notification',
+          'status': 'completed',
+          // Arrives locked even for an enrolled student, which is half of why
+          // it has no business on the public course page.
+          'isUnlocked': false,
+        }),
+        CourseModuleModel.fromJson({
           'id': 27,
           'title': 'You will get first 2 live classes for free',
           'description': '<p><em>Enjoy </em>first 2 live classes for free</p>',
@@ -617,6 +629,29 @@ class _FakeLearnService implements LearnService {
     // Course 22: enrolled, but the instructor hasn't published a single class
     // yet. Nothing to select, so nothing to fetch content for.
     if (courseId == 22) return const Result.success([]);
+    // Course 24: a notice riding in the feed alongside one class. The notice
+    // is pinned above the class card, never given a chip in the day strip.
+    if (courseId == 24) {
+      return Result.success([
+        CourseModuleModel.fromJson({
+          'id': 28,
+          'title': 'Our Teacher will be absent today',
+          'description':
+              'Hey students, due to a personal reason the teacher '
+              "won't be able to attend the class today",
+          'type': 'notification',
+          'status': 'completed',
+          'isUnlocked': true,
+        }),
+        CourseModuleModel.fromJson({
+          'id': 29,
+          'courseId': courseId,
+          'title': 'Class Test - Present & Past Tense',
+          'status': 'scheduled',
+          'isUnlocked': true,
+        }),
+      ]);
+    }
     if (courseId == 21) {
       return Result.success(
         datedModules.map(CourseModuleModel.fromJson).toList(),
@@ -2048,28 +2083,62 @@ void main() {
     expect(offer.hasResponded, isFalse);
   });
 
-  test('CourseDetailState splits offer cards out of the day-tab list', () {
+  test('CourseDetailState splits slot cards out of the day-tab list', () {
     CourseModuleModel day(int id, String title) => CourseModuleModel.fromJson({
       'id': id,
       'title': title,
       'status': 'completed',
       'isUnlocked': true,
     });
-    CourseModuleModel offer(int id) => CourseModuleModel.fromJson({
+    CourseModuleModel slot(int id, String type) => CourseModuleModel.fromJson({
       'id': id,
       'title': 'Free live classes',
-      'type': 'offer',
+      'type': type,
       'isUnlocked': true,
     });
     // Deliberately interleaved, mirroring the real API order.
     final state = CourseDetailState(
       status: CourseDetailStatus.success,
-      modules: [offer(27), day(16, 'JS'), day(15, 'CSS'), day(14, 'HTML')],
+      modules: [
+        slot(27, 'offer'),
+        slot(28, 'notification'),
+        day(16, 'JS'),
+        day(15, 'CSS'),
+        day(14, 'HTML'),
+      ],
     );
 
-    expect(state.offerModules.map((m) => m.id), [27]);
-    // Day order follows API order, not id/order — no client-side sorting.
+    // The notice is *not* a course-page banner — it belongs to the daily
+    // section inside the course, not to someone deciding whether to buy.
+    expect(state.promoModules.map((m) => m.id), [27]);
+    // ...and it isn't a day either.
     expect(state.dayModules.map((m) => m.title), ['JS', 'CSS', 'HTML']);
+  });
+
+  test('LearnState pins notices above the day strip instead of in it', () {
+    CourseModuleModel module(int id, {String? type}) =>
+        CourseModuleModel.fromJson({
+          'id': id,
+          'title': 'M$id',
+          'type': ?type,
+          'status': 'completed',
+          'isUnlocked': true,
+        });
+    final state = LearnState(
+      status: LearnStatus.success,
+      modules: [
+        module(28, type: 'notification'),
+        module(27, type: 'offer'),
+        module(16),
+        module(15),
+      ],
+    );
+
+    expect(state.noticeModules.map((m) => m.id), [28]);
+    expect(state.dayStripModules.map((m) => m.id), [27, 16, 15]);
+    // Dropping the notice must not renumber the days — labels count only
+    // non-slot modules, so D1/D2 stay put.
+    expect(moduleTabLabels(state.dayStripModules), ['Offer', 'D1', 'D2']);
   });
 
   test('CourseDetailState gates content on login and Explore on purchase', () {
@@ -2501,6 +2570,38 @@ void main() {
   // A course with no published classes has nothing to select, so nothing ever
   // calls `ModuleContentCubit.load` — the sub-tabs used to shimmer forever on
   // the cubit's untouched `idle` state.
+  // The reviewer's report: a notice was showing on the public course page and
+  // nowhere useful inside the course. It belongs in the daily section.
+  testWidgets('a notice is pinned inside the course, not on the course page', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+
+    // Course page: the offer banner still shows, the notice does not.
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text('You will get first 2 live classes for free'),
+      findsOneWidget,
+    );
+    expect(find.text('Our Teacher will be absent today'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Inside the course: pinned above the class card, and not masquerading as
+    // a day chip in the strip.
+    await tester.pumpWidget(
+      _host(const LearnScreen(courseId: 24, courseTitle: 'PTE Academic')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Our Teacher will be absent today'), findsOneWidget);
+    expect(find.text('NOTICE'), findsOneWidget);
+    expect(find.text('Notice'), findsNothing, reason: 'no day-strip chip');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Learn screen says a class-less course is empty, not loading', (
     tester,
   ) async {

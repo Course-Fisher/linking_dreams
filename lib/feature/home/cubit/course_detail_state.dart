@@ -54,9 +54,18 @@ class CourseDetailState {
   List<CourseModuleModel> get dayModules =>
       modules.where((m) => !m.isSlot).toList();
 
-  /// Promo/info cards (`type: "offer"`) — shown as banners, not day tabs.
-  List<CourseModuleModel> get offerModules =>
-      modules.where((m) => m.isSlot).toList();
+  /// Slot cards shown as banners on the course page, rather than as day tabs.
+  ///
+  /// Notices are deliberately excluded. They're day-to-day messages for people
+  /// already in the class ("our teacher will be absent today"), so on the
+  /// public course page they're at best noise and at worst a warning to
+  /// someone deciding whether to buy — and they arrive `isUnlocked: false`,
+  /// which stamped "Unlocks with your enrollment" on the card even for a
+  /// student who *is* enrolled. They keep their own chip in the day strip
+  /// inside the course, which is where they belong.
+  List<CourseModuleModel> get promoModules => modules
+      .where((m) => m.isSlot && m.type != ModuleType.notification)
+      .toList();
 
   /// Course content (sections/lessons) is accessible once signed in.
   bool get contentUnlocked => isLoggedIn;

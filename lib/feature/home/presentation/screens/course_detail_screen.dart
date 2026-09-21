@@ -290,7 +290,7 @@ class _Sheet extends StatelessWidget {
           // a block of their own. No `onPay` — buying happens at the CTA bar
           // pinned to the bottom of this very screen, and a second way in
           // would just be two buttons for one purchase.
-          for (final slot in state.offerModules) ...[
+          for (final slot in state.promoModules) ...[
             const SizedBox(height: AppConstants.spacingLg),
             ModuleSlotCard(
               module: slot,

@@ -46,7 +46,7 @@ class ModuleSlotCard extends StatefulWidget {
   const ModuleSlotCard({
     super.key,
     required this.module,
-    required this.onRespond,
+    this.onRespond,
     this.onPay,
   });
 
@@ -54,7 +54,12 @@ class ModuleSlotCard extends StatefulWidget {
 
   /// Posts the student's response, optionally naming the picked choice.
   /// Returns the failure, or null on success.
-  final Future<Failure?> Function(String? choiceId) onRespond;
+  ///
+  /// Optional: only an `offer` has anything to respond to
+  /// ([ModuleType.acceptsResponse]), so a read-only card — a notice pinned in
+  /// the course player — omits it rather than passing a callback that can
+  /// never fire.
+  final Future<Failure?> Function(String? choiceId)? onRespond;
 
   /// Opens the app's own checkout. Given wherever a purchase can actually
   /// happen in place (the course player); without it a `payment` card falls
@@ -78,8 +83,12 @@ class _ModuleSlotCardState extends State<ModuleSlotCard> {
   bool get _responded => _picked != null || (_module.hasResponded ?? false);
 
   Future<void> _respond({String? choiceId}) async {
+    final respond = widget.onRespond;
+    // Every path here is already behind `acceptsResponse`; this is the
+    // belt-and-braces for a card given no responder.
+    if (respond == null) return;
     setState(() => _sending = true);
-    final failure = await widget.onRespond(choiceId);
+    final failure = await respond(choiceId);
     if (!mounted) return;
     setState(() {
       _sending = false;

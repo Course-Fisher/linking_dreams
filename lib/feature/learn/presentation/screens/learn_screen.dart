@@ -453,9 +453,10 @@ class _LearnContent extends StatelessWidget {
           ),
         // Offer / D1 / D2 … — slot cards keep their position in the feed and
         // get their own tab rather than a day slot.
-        if (state.mode == LearnMode.liveClasses && state.modules.length > 1)
+        if (state.mode == LearnMode.liveClasses &&
+            state.dayStripModules.length > 1)
           _DayTabs(
-            modules: state.modules,
+            modules: state.dayStripModules,
             selectedModuleId: state.selectedModuleId,
           ),
         if (state.isSlotSelected)
@@ -1454,6 +1455,20 @@ class _LiveClassHeader extends StatelessWidget {
           LearnPlayer(
             videoUrl: state.selectedVideoUrl,
             placeholder: const SizedBox.shrink(),
+          ),
+        // Notices sit above the class, inside the daily section and ahead of
+        // everything else on it — "the teacher is absent today" is worthless
+        // if the student has to find it. They scroll away with the header
+        // rather than pinning, so they never cost the notes list a row.
+        for (final notice in state.noticeModules)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppConstants.spacingMd,
+              AppConstants.spacingMd,
+              AppConstants.spacingMd,
+              0,
+            ),
+            child: FadeSlideIn(child: ModuleSlotCard(module: notice)),
           ),
         FadeSlideIn(
           delay: const Duration(milliseconds: 70),
