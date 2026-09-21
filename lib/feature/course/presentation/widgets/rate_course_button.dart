@@ -14,6 +14,7 @@ class RateCourseButton extends StatelessWidget {
     this.courseTitle,
     this.onChanged,
     this.dense = false,
+    this.fullWidth = false,
   });
 
   final int courseId;
@@ -24,6 +25,10 @@ class RateCourseButton extends StatelessWidget {
 
   /// Compact text-button styling for tight rows (the My Learning card).
   final bool dense;
+
+  /// Stretch to the available width. On course detail this is the section's
+  /// primary action, so it takes the full column; ignored when [dense].
+  final bool fullWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +64,7 @@ class RateCourseButton extends StatelessWidget {
     }
     return CustomButton.outlined(
       text: 'Rate this course',
-      isFullWidth: false,
+      isFullWidth: fullWidth,
       icon: const Icon(Icons.star_border_rounded, size: 20),
       onPressed: () => _open(context),
     );

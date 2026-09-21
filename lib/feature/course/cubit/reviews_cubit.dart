@@ -12,9 +12,11 @@ class ReviewsCubit extends AppCubit<ReviewsState> {
   final CourseService _service;
   int? _courseId;
 
-  Future<void> load(int courseId) async {
+  /// [rating] opens the screen already filtered — the course-detail histogram
+  /// deep-links "show me the 3-star reviews" straight into this screen.
+  Future<void> load(int courseId, {int? rating}) async {
     _courseId = courseId;
-    await _fetch(rating: null);
+    await _fetch(rating: rating);
   }
 
   Future<void> filterByRating(int? rating) => _fetch(rating: rating);

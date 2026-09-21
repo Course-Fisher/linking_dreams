@@ -195,7 +195,18 @@ abstract final class AppRouter {
         builder: (context, state) {
           final courseId = int.tryParse(state.pathParameters['courseId'] ?? '');
           if (courseId == null) return const _RouteErrorScreen();
-          return ReviewsScreen(courseId: courseId);
+          // `?rating=4` opens on that star's reviews — the course-detail
+          // histogram links straight into a filtered list. Junk is ignored
+          // rather than erroring: the filter is a convenience, not the route.
+          final rating = int.tryParse(
+            state.uri.queryParameters['rating'] ?? '',
+          );
+          return ReviewsScreen(
+            courseId: courseId,
+            initialRating: rating != null && rating >= 1 && rating <= 5
+                ? rating
+                : null,
+          );
         },
       ),
       GoRoute(

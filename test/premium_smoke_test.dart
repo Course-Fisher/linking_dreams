@@ -61,13 +61,25 @@ class _FakeHomeService implements HomeService {
     // local time, the rendered day can't drift with the test machine's zone.
     json['startTime'] = '2026-01-12T06:00:00';
     json['endTime'] = '2026-03-09T08:00:00';
+    // A single 3-star review: the histogram's widest possible label ("100%")
+    // on one row and "0%" on the other four. This is the shape that used to
+    // wrap the percent sign onto a second line.
+    json['avgRating'] = 3.0;
+    json['ratingsCount'] = 1;
+    json['ratingBreakdown'] = {'5': 0, '4': 0, '3': 100, '2': 0, '1': 0};
     json['description'] = '<p>A great course.</p>';
     json['whatYouWillLearn'] =
         '<ul><li>Build widgets</li><li>Ship apps</li></ul>';
     json['requirements'] = '<ul><li>A laptop</li></ul>';
     // Course 2 is reserved for exercising the "payment under review" CTA
     // (a manual/QR proof awaiting admin verification).
-    json['myEnrollmentStatus'] = id == 2 ? 'pending_verification' : null;
+    // Course 23 is the enrolled student's view — the only state where the
+    // Rate CTA and the reviews link sit next to each other.
+    json['myEnrollmentStatus'] = switch (id) {
+      2 => 'pending_verification',
+      23 => 'active',
+      _ => null,
+    };
     json['sections'] = [
       {
         'id': 3,
@@ -1825,6 +1837,72 @@ void main() {
       expect(find.text('Online course'), findsOneWidget);
       expect(find.text('Classes 6:00 AM - 8:00 AM'), findsOneWidget);
       expect(find.text('12 Jan - 9 Mar 2026 · 8 weeks'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Course detail: the rating histogram keeps "100%" on one line and links '
+    'each populated row to its filtered reviews',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.ensureVisible(find.text('Student feedback'));
+      await tester.pump();
+
+      // Twice on purpose: the rating line under the title and the big average
+      // in this section. The count beside it is new — and singular.
+      expect(find.text('3.0'), findsNWidgets(2));
+      expect(find.text('1 rating'), findsOneWidget);
+      expect(find.text('(1 rating)'), findsOneWidget);
+
+      // One line. A wrapped "100" + "%" was two, which is what pushed the row
+      // out of shape; bodySmall is ~16-17dp tall at this viewport.
+      expect(find.text('100%'), findsOneWidget);
+      expect(tester.getSize(find.text('100%')).height, lessThan(24));
+
+      // A row with reviews behind it is tappable (it deep-links into the
+      // filtered list); the four empty rows are inert, because there'd be
+      // nothing on the other side of the tap.
+      expect(find.widgetWithText(InkWell, '100%'), findsOneWidget);
+      expect(find.widgetWithText(InkWell, '0%'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // Both controls are pink and bold by default, sitting one above the other
+  // under a pinned pink "Go to course" bar — three matching pills. The link
+  // has to read as a link, not as a second button.
+  testWidgets(
+    'Course detail: the reviews link is not a twin of the Rate button',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 23)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // An enrolled student sees both, plus the pinned primary CTA.
+      expect(find.text('Rate this course'), findsOneWidget);
+      expect(find.text('See all reviews'), findsOneWidget);
+      expect(find.text('Go to course'), findsOneWidget);
+
+      final scheme = Theme.of(
+        tester.element(find.text('See all reviews')),
+      ).colorScheme;
+      final link = tester.widget<TextButton>(
+        find.ancestor(
+          of: find.text('See all reviews'),
+          matching: find.byType(TextButton),
+        ),
+      );
+      final linkColor = link.style?.foregroundColor?.resolve(<WidgetState>{});
+      expect(linkColor, scheme.onSurface);
+      expect(linkColor, isNot(scheme.primary));
       expect(tester.takeException(), isNull);
     },
   );

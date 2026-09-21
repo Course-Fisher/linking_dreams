@@ -5,14 +5,19 @@ import 'package:course_fisher/feature/course/index.dart';
 import '../../../../core/index.dart';
 
 class ReviewsScreen extends StatelessWidget {
-  const ReviewsScreen({super.key, required this.courseId});
+  const ReviewsScreen({super.key, required this.courseId, this.initialRating});
 
   final int courseId;
+
+  /// Star filter to open on, from the `?rating=` query parameter. Null shows
+  /// every review; the chips above the list can change it either way.
+  final int? initialRating;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<ReviewsCubit>(
-      create: (_) => locator<ReviewsCubit>()..load(courseId),
+      create: (_) =>
+          locator<ReviewsCubit>()..load(courseId, rating: initialRating),
       child: const _ReviewsView(),
     );
   }

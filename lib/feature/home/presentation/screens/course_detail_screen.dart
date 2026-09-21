@@ -387,7 +387,11 @@ class _RatingLine extends StatelessWidget {
         children: [
           if (rating != null) CourseRatingChip(avgRating: rating),
           if (ratings != null)
-            Text('(${_compactCount(ratings)} ratings)', style: metaStyle),
+            Text(
+              '(${_compactCount(ratings)} '
+              '${ratings == 1 ? 'rating' : 'ratings'})',
+              style: metaStyle,
+            ),
           if (students != null)
             Text('${_compactCount(students)} students', style: metaStyle),
         ],
@@ -985,6 +989,7 @@ class _StudentFeedback extends StatelessWidget {
     final course = state.course!;
     final dist = course.ratingDistribution;
     final rating = course.avgRating;
+    final ratingsCount = course.ratingsCount ?? course.reviewsCount;
     final hasFeedback = rating != null || (dist != null && dist.isNotEmpty);
     // An unrated course still shows the section to enrolled students — it's
     // the only place they can leave the first rating.
@@ -1002,27 +1007,47 @@ class _StudentFeedback extends StatelessWidget {
           const SizedBox(height: AppConstants.spacingSm),
           if (rating != null)
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
                   rating.toStringAsFixed(1),
                   style: context.textTheme.displaySmall?.copyWith(
                     color: AppColors.ratingText,
                     fontWeight: FontWeight.w700,
+                    height: 1,
                   ),
                 ),
-                const SizedBox(width: AppConstants.spacingSm),
-                Text(
-                  'course rating',
-                  style: context.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                const SizedBox(width: AppConstants.spacingMd),
+                // Stars beside the number, not just the words "course rating"
+                // — the figure alone makes the reader convert 3.0 into a shape
+                // in their head, and the histogram below is already all stars.
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _Stars(filled: rating, size: 18),
+                    const SizedBox(height: 2),
+                    Text(
+                      ratingsCount != null
+                          ? '${_compactCount(ratingsCount)} '
+                                '${ratingsCount == 1 ? 'rating' : 'ratings'}'
+                          : 'course rating',
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           if (dist != null && dist.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingMd),
             for (final star in const [5, 4, 3, 2, 1])
-              _RatingBar(star: star, percent: dist[star] ?? 0),
+              _RatingBar(
+                star: star,
+                percent: dist[star] ?? 0,
+                courseId: course.id,
+              ),
           ],
           if (!hasFeedback)
             Text(
@@ -1031,35 +1056,57 @@ class _StudentFeedback extends StatelessWidget {
                 color: colors.onSurfaceVariant,
               ),
             ),
+          // "See all reviews" continues the histogram above it, so it sits
+          // directly under it as a quiet link — deliberately *not* brand pink
+          // and not bold. Next to the outlined Rate button (and the pinned
+          // "Go to course" bar) a third pink control just read as a twin.
           if (hasFeedback)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(0, 36),
+                  foregroundColor: colors.onSurface,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spacingSm,
+                  ),
+                  minimumSize: const Size(0, 40),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: () => context.pushNamed(
                   AppRoutes.courseReviews,
                   pathParameters: {'courseId': '${course.id}'},
                 ),
-                child: const Text('See all reviews'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'See all reviews',
+                      style: context.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
           // Writing a review needs an enrollment (`403` otherwise), so the CTA
-          // only appears once the student has one.
+          // only appears once the student has one. It closes the section as
+          // its one action — bordered and brand-coloured against the quiet
+          // link above, so the two never read as a matching pair.
           if (state.hasPurchased) ...[
             const SizedBox(height: AppConstants.spacingSm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: RateCourseButton(
-                courseId: course.id,
-                courseTitle: course.title,
-                // Captured up front: the callback fires after the sheet
-                // closes, when this element's context may be gone.
-                onChanged: detailCubit.retry,
-              ),
+            RateCourseButton(
+              courseId: course.id,
+              courseTitle: course.title,
+              fullWidth: true,
+              // Captured up front: the callback fires after the sheet closes,
+              // when this element's context may be gone.
+              onChanged: detailCubit.retry,
             ),
           ],
         ],
@@ -1068,56 +1115,114 @@ class _StudentFeedback extends StatelessWidget {
   }
 }
 
+/// A five-star row. [filled] may be fractional (3.4 → three solid, one half)
+/// so the same widget draws an average and a whole-star histogram label.
+class _Stars extends StatelessWidget {
+  const _Stars({required this.filled, this.size = 12});
+
+  final double filled;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 5; i++)
+          Icon(
+            filled >= i + 1
+                ? Icons.star_rounded
+                : (filled >= i + 0.5
+                      ? Icons.star_half_rounded
+                      : Icons.star_border_rounded),
+            size: size,
+            color: AppColors.ratingStar,
+          ),
+      ],
+    );
+  }
+}
+
+/// One row of the star histogram: proportion bar, the star count it belongs
+/// to, and the percentage.
+///
+/// A row with reviews behind it is tappable and opens the reviews list already
+/// filtered to that star. A 0% row is inert — there'd be nothing on the other
+/// side of the tap, and the missing ink says so.
 class _RatingBar extends StatelessWidget {
-  const _RatingBar({required this.star, required this.percent});
+  const _RatingBar({
+    required this.star,
+    required this.percent,
+    required this.courseId,
+  });
 
   final int star;
   final double percent;
+  final int courseId;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+    final hasReviews = percent > 0;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Expanded(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(3),
               child: LinearProgressIndicator(
                 value: (percent / 100).clamp(0.0, 1.0),
                 minHeight: 8,
                 backgroundColor: colors.surfaceContainerHigh,
-                valueColor: AlwaysStoppedAnimation(colors.onSurfaceVariant),
+                // Orange, not grey: the bar and the stars beside it are one
+                // fact, and a lone dark slab among empty tracks reads as an
+                // error state rather than a result.
+                valueColor: const AlwaysStoppedAnimation(AppColors.ratingStar),
               ),
             ),
           ),
           const SizedBox(width: AppConstants.spacingMd),
-          SizedBox(
-            width: 70,
-            child: Row(
-              children: [
-                for (var s = 0; s < 5; s++)
-                  Icon(
-                    s < star ? Icons.star_rounded : Icons.star_border_rounded,
-                    size: 12,
-                    color: AppColors.ratingStar,
-                  ),
-              ],
-            ),
-          ),
+          _Stars(filled: star.toDouble()),
           const SizedBox(width: AppConstants.spacingSm),
+          // Wide enough for "100%" on one line at any text scale — at 34 it
+          // wrapped the percent sign onto a second line and pushed the row
+          // out of its slot.
           SizedBox(
-            width: 34,
+            width: 46,
             child: Text(
               '${percent.round()}%',
               textAlign: TextAlign.end,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
               style: context.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
+                fontWeight: hasReviews ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
           ),
         ],
+      ),
+    );
+
+    if (!hasReviews) return row;
+    return Semantics(
+      // Its own node, and the bar/stars/percent inside it excluded: read out
+      // piecemeal the row is three unrelated fragments, so the label says the
+      // whole thing once.
+      container: true,
+      excludeSemantics: true,
+      button: true,
+      label: '$star star reviews, ${percent.round()} percent',
+      child: InkWell(
+        onTap: () => context.pushNamed(
+          AppRoutes.courseReviews,
+          pathParameters: {'courseId': '$courseId'},
+          queryParameters: {'rating': '$star'},
+        ),
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+        child: row,
       ),
     );
   }
