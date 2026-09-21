@@ -1,7 +1,7 @@
 name: course_fisher
 description: "Course Fisher — student app for course discovery, enrolment, eSewa checkout and lecture playback."
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
-version: 1.0.1+4
+version: 1.0.2+5
 
 environment:
   sdk: ^3.12.2
@@ -39,6 +39,7 @@ dependencies:
     path: ./esewa_flutter_sdk
   image_picker: ^1.2.3
   firebase_crashlytics: ^5.3.0
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:
@@ -71,6 +72,9 @@ flutter:
   assets:
     - assets/brands/
     - assets/onboarding/
+    # Just the flat launcher icon (the Profile footer's brand mark) — not the
+    # whole folder, which also holds the source SVGs and a README.
+    - assets/icons/app_icon.png
   fonts:
     # Global UI/body typeface — the free, offline-bundled match for Udemy Sans.
     - family: Inter

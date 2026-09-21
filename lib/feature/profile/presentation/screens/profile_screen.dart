@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:course_fisher/feature/auth/index.dart';
-import 'package:course_fisher/feature/webview/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -295,13 +294,7 @@ class _ProfileView extends StatelessWidget {
                 icon: Icons.cast_for_education_outlined,
                 title: 'Become an instructor',
                 subtitle: 'Create courses and start earning',
-                onTap: () => context.pushNamed(
-                  AppRoutes.webView,
-                  extra: const WebViewArgs(
-                    url: AppConstants.instructorSignupUrl,
-                    title: 'Become an Instructor',
-                  ),
-                ),
+                onTap: () => openInstructorSignup(context),
               ),
             ],
           ),
@@ -350,10 +343,12 @@ class _ProfileView extends StatelessWidget {
               ProfileMenuTile(
                 icon: Icons.info_outline_rounded,
                 title: 'About',
+                subtitle: 'Version ${locator<AppInfo>().versionWithBuild}',
                 onTap: () => showAboutDialog(
                   context: context,
                   applicationName: AppConstants.appName,
-                  applicationVersion: AppConstants.appVersion,
+                  applicationVersion:
+                      'Version ${locator<AppInfo>().versionWithBuild}',
                 ),
               ),
             ],
@@ -371,15 +366,8 @@ class _ProfileView extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppConstants.spacingLg),
-          Center(
-            child: Text(
-              'v${AppConstants.appVersion}',
-              style: context.textTheme.labelSmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          const AppVersionFooter(),
         ],
       ),
     );

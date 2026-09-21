@@ -12,3 +12,5 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# Tracked on purpose — see the root .gitignore and app/build.gradle.kts.
+!dev-debug.keystore

@@ -25,6 +25,10 @@ void main() {
 
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
+    // Read once, up front: the debug deck wants it for its banner and the
+    // locator hands it to every screen that shows a version.
+    final appInfo = await AppInfo.load();
+
     if (kDebugMode) {
       DebugTools.init(
         enabled:
@@ -32,7 +36,7 @@ void main() {
             (defaultTargetPlatform == TargetPlatform.android ||
                 defaultTargetPlatform == TargetPlatform.iOS),
         appInfo: DebugAppInfo(
-          version: AppConstants.appVersion,
+          version: appInfo.pubspecVersion,
           environmentName: 'debug',
           baseUrl: AppConfig.instance.baseUrl,
           isNativeCall: false,
@@ -40,7 +44,7 @@ void main() {
       );
     }
 
-    await setupLocator();
+    await setupLocator(appInfo: appInfo);
 
     return const App();
   });

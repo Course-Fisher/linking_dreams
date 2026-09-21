@@ -7,7 +7,6 @@ import 'package:course_fisher/config/router/app_routes.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/cubit/index.dart';
 import 'package:course_fisher/feature/auth/models/index.dart';
-import 'package:course_fisher/feature/webview/index.dart';
 
 import '../widgets/index.dart';
 
@@ -217,13 +216,7 @@ class _LoginViewState extends State<_LoginView> {
             SizedBox(height: 12.h),
             // Secondary path sits directly under Log in: learn vs. teach.
             _BecomeInstructorButton(
-              onTap: () => context.pushNamed(
-                AppRoutes.webView,
-                extra: const WebViewArgs(
-                  url: AppConstants.instructorSignupUrl,
-                  title: 'Become an Instructor',
-                ),
-              ),
+              onTap: () => openInstructorSignup(context),
             ),
             SizedBox(height: 20.h),
             const AuthDivider(label: 'or continue with'),

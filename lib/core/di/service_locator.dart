@@ -8,9 +8,9 @@ import '../../feature/auth/services/index.dart';
 import '../../feature/chat/cubit/index.dart';
 import '../../feature/chat/services/index.dart';
 import '../../feature/course/cubit/index.dart';
+import '../../feature/course/services/index.dart';
 import '../../feature/forum/cubit/index.dart';
 import '../../feature/forum/services/index.dart';
-import '../../feature/course/services/index.dart';
 import '../../feature/home/cubit/index.dart';
 import '../../feature/home/services/index.dart';
 import '../../feature/learn/cubit/index.dart';
@@ -28,10 +28,13 @@ import '../../feature/wishlist/cubit/index.dart';
 import '../../feature/wishlist/services/index.dart';
 import '../error/index.dart';
 import '../network/index.dart';
+import '../utils/index.dart';
 
 final GetIt locator = GetIt.instance;
 
-Future<void> setupLocator() async {
+Future<void> setupLocator({AppInfo? appInfo}) async {
+  locator.registerSingleton<AppInfo>(appInfo ?? await AppInfo.load());
+
   locator.registerLazySingleton<ErrorReporter>(
     () => const CrashlyticsErrorReporter(),
   );
