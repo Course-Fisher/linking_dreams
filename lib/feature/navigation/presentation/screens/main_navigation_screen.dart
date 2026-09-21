@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../advertisement/index.dart';
 import '../../../home/index.dart';
 import '../../../notification/index.dart';
 import '../../../wishlist/index.dart';
@@ -39,6 +40,10 @@ class MainNavigationScreen extends StatelessWidget {
     // Opens the notification session: first page + unread count, the SSE feed
     // and the device's FCM registration. Also a no-op for guests.
     final notificationCubit = locator<NotificationCubit>()..ensureLoaded();
+    // The promo inventory warms here so the ads are ready before Home asks
+    // for them. `AdvertisementStrip` binds to the same singleton directly, so
+    // it needs no provider — see its `bloc:` argument.
+    locator<AdvertisementCubit>().ensureLoaded();
     return MultiBlocProvider(
       providers: [
         BlocProvider<HomeCubit>.value(value: homeCubit),

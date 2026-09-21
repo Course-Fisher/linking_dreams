@@ -1,3 +1,4 @@
+export 'advertisement/index.dart';
 export 'auth/index.dart';
 export 'chat/index.dart';
 export 'course/index.dart';

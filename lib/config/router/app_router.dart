@@ -88,6 +88,24 @@ abstract final class AppRouter {
         },
       ),
       GoRoute(
+        path: AppRoutes.advertisementDetailPath,
+        name: AppRoutes.advertisementDetail,
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          if (id == null) {
+            return const _RouteErrorScreen();
+          }
+          // The tapped list item rides along as a seed so the page paints
+          // immediately — the detail endpoint returns the identical object,
+          // so there is nothing to wait for before drawing.
+          final seed = state.extra;
+          return AdvertisementDetailScreen(
+            id: id,
+            seed: seed is AdvertisementModel ? seed : null,
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.courseDetailPath,
         name: AppRoutes.courseDetail,
         builder: (context, state) {

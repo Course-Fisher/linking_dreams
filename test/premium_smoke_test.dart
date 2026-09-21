@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
+import 'package:course_fisher/feature/advertisement/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
 import 'package:course_fisher/feature/chat/index.dart';
 import 'package:course_fisher/feature/forum/index.dart';
@@ -353,6 +354,86 @@ class _FakeLearningService implements LearningService {
       },
     }),
   ]);
+}
+
+/// Mirrors `GET /advertisements`. Ad 1 is the real live one (banner/top/home);
+/// the rest exercise the placements and the course targeting the single live
+/// ad can't.
+class _FakeAdvertisementService implements AdvertisementService {
+  int fetchCount = 0;
+
+  static Map<String, dynamic> _json(
+    int id,
+    String title, {
+    String screen = 'home',
+    String placement = 'top',
+    int? courseId,
+    String? linkUrl = 'https://www.knowlary.com/',
+  }) => {
+    'id': id,
+    'title': title,
+    'type': 'banner',
+    'placement': placement,
+    'screen': screen,
+    'courseId': courseId,
+    'imageUrl': 'https://cdn.coursefisher.com/ads/$id.png',
+    'linkUrl': linkUrl,
+    'metadata': null,
+  };
+
+  @override
+  Future<Result<AdvertisementPage>> fetchAdvertisements({
+    int page = 1,
+    int limit = 100,
+  }) async {
+    fetchCount++;
+    if (page > 1) return const Result.success(AdvertisementPage.empty);
+    return Result.success(
+      AdvertisementPage.fromJson({
+        'data': [
+          _json(1, 'Graphic Design with ai'),
+          _json(2, 'Bottom of home', placement: 'bottom'),
+          // Global: shows on every course page.
+          _json(3, 'Every course promo', screen: 'course_detail'),
+          // Pinned to course 1 only.
+          _json(4, 'Course one only', screen: 'course_detail', courseId: 1),
+          // Pinned elsewhere — must never appear on course 1.
+          _json(5, 'Course nine only', screen: 'course_detail', courseId: 9),
+          // One per placement, all pinned to course 5 so they own their slots
+          // outright — ads 3 and 4 above are both `top` on course 1, and with
+          // a slot capped at one they would win it.
+          _json(
+            6,
+            'Course top ad',
+            screen: 'course_detail',
+            placement: 'top',
+            courseId: 5,
+          ),
+          _json(
+            7,
+            'Course inline ad',
+            screen: 'course_detail',
+            placement: 'inline',
+            courseId: 5,
+          ),
+          _json(
+            8,
+            'Course bottom ad',
+            screen: 'course_detail',
+            placement: 'bottom',
+            courseId: 5,
+          ),
+        ],
+        'page': 1,
+        'limit': 100,
+        'hasMore': false,
+      }),
+    );
+  }
+
+  @override
+  Future<Result<AdvertisementModel>> fetchAdvertisement(int id) async =>
+      Result.success(AdvertisementModel.fromJson(_json(id, 'Ad $id')));
 }
 
 class _FakeWishlistService implements WishlistService {
@@ -1297,6 +1378,14 @@ void main() {
       ..registerLazySingleton<LearningService>(_FakeLearningService.new)
       ..unregister<WishlistService>()
       ..registerLazySingleton<WishlistService>(_FakeWishlistService.new)
+      ..unregister<AdvertisementService>()
+      ..registerLazySingleton<AdvertisementService>(
+        _FakeAdvertisementService.new,
+      )
+      ..unregister<AdvertisementCubit>()
+      ..registerLazySingleton<AdvertisementCubit>(
+        () => AdvertisementCubit(locator<AdvertisementService>()),
+      )
       ..unregister<ProfileService>()
       ..registerLazySingleton<ProfileService>(_FakeProfileService.new)
       ..unregister<HomeService>()
@@ -2235,6 +2324,144 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // ── Advertisements ──────────────────────────────────────────────────────
+  // `GET /advertisements` feeds Home and course detail from one shared
+  // inventory, and the screen/course matching happens client-side because the
+  // server's own filters can't express it (its `courseId` filter is an exact
+  // match, so it drops global ads).
+  testWidgets('Home shows its sponsored placements, labelled as such', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..ensureLoaded(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The top placement, with its paid-placement disclosure.
+    expect(find.text('Graphic Design with ai'), findsOneWidget);
+    expect(find.text('Sponsored'), findsWidgets);
+
+    // Course-detail ads must not leak onto Home.
+    expect(find.text('Every course promo'), findsNothing);
+    expect(find.text('Course one only'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Every documented `placement` needs a slot to land in. This started as a
+  // comment claiming the bottom ad was merely "below the fold" — it wasn't,
+  // Home had no bottom strip at all and the ad was drawn nowhere.
+  testWidgets('every home placement has a slot that actually renders', (
+    tester,
+  ) async {
+    // Tall viewport so the whole lazily-built list is laid out at once and
+    // "below the fold" can't be mistaken for "absent".
+    tester.view.physicalSize = const Size(375, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    _signIn();
+
+    await tester.pumpWidget(
+      _host(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..ensureLoaded(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Graphic Design with ai'), findsOneWidget, reason: 'top');
+    expect(find.text('Bottom of home'), findsOneWidget, reason: 'bottom');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Course detail shows global and own-course ads, never another '
+      "course's", (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // This course already carries its own promo slot card, so each slot is
+    // capped at one — and in the `top` slot the ad pinned to *this* course
+    // wins over the one that runs on every course.
+    expect(find.text('Course one only'), findsOneWidget);
+    expect(find.text('Every course promo'), findsNothing);
+    // Ad 5 belongs to course 9. This is precisely the case the server filter
+    // gets wrong, so it is the one worth pinning down.
+    expect(find.text('Course nine only'), findsNothing);
+    // Home's ads stay on Home.
+    expect(find.text('Graphic Design with ai'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every course-detail placement has a slot that renders', (
+    tester,
+  ) async {
+    // Tall viewport: _Sheet is a Column so everything builds, but this keeps
+    // "off screen" from being confused with "no slot".
+    tester.view.physicalSize = const Size(375, 4000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    _signIn();
+
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 5)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // One ad per placement, each in its own slot — before this, course detail
+    // had a single strip and every placement piled into it.
+    expect(find.text('Course top ad'), findsOneWidget, reason: 'top');
+    expect(find.text('Course inline ad'), findsOneWidget, reason: 'inline');
+    expect(find.text('Course bottom ad'), findsOneWidget, reason: 'bottom');
+    // Still never another course's.
+    expect(find.text('Course nine only'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an ad page names its destination before sending you there', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(const AdvertisementDetailScreen(id: 1, seed: null)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Ad 1'), findsOneWidget);
+    expect(find.text('Sponsored'), findsWidgets);
+    expect(find.text('Visit site'), findsOneWidget);
+    // The host is spelled out, so the outbound tap is an informed one.
+    expect(find.text('Opens www.knowlary.com in your browser'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home renders welcome header, serif hero and sections', (
     tester,
   ) async {
@@ -2243,8 +2470,15 @@ void main() {
     // HomeCubit is now shared above the nav shell, so host it explicitly.
     await tester.pumpWidget(
       _host(
-        BlocProvider<HomeCubit>.value(
-          value: locator<HomeCubit>()..ensureLoaded(),
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..ensureLoaded(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
           child: const HomeScreen(),
         ),
       ),

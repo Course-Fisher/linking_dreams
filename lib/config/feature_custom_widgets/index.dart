@@ -16,6 +16,7 @@ export 'gradient_progress_bar.dart';
 export 'keyboard_aware_footer.dart';
 export 'login_required.dart';
 export 'premium_empty_view.dart';
+export 'promo_carousel.dart';
 export 'scrollable_state_body.dart';
 export 'section_error_view.dart';
 export 'section_header.dart';

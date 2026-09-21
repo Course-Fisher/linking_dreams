@@ -44,6 +44,13 @@ abstract final class ApiEndpoints {
   static const String me = '/students/me';
   static const String preferences = '/students/me/preferences';
 
+  // ── Advertisements ──────────────────────────────────────────────────────────
+  // Distinct from `/banners` above: a separate, actually-populated promo
+  // inventory that carries its own placement/screen targeting and a detail
+  // page. Public — no auth required on either endpoint.
+  static const String advertisements = '/advertisements';
+  static String advertisement(Object id) => '/advertisements/$id';
+
   // ── Home ────────────────────────────────────────────────────────────────────
   static const String banners = '/banners';
   static String banner(Object id) => '/banners/$id';

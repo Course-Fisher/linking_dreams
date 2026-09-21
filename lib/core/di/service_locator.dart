@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:get_it/get_it.dart';
 
+import '../../feature/advertisement/cubit/index.dart';
+import '../../feature/advertisement/services/index.dart';
 import '../../feature/auth/cubit/index.dart';
 import '../../feature/auth/models/index.dart';
 import '../../feature/auth/services/index.dart';
@@ -118,6 +120,22 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
       () => OnboardingGate(locator<OnboardingStore>()),
     );
   unawaited(locator<OnboardingGate>().load());
+
+  // ── Advertisements ──────────────────────────────────────────────────────
+  // The inventory cubit is a singleton on purpose: Home and every
+  // course-detail page read the same ads, and the client has to do the
+  // screen/course matching itself (the server's `courseId` filter is an exact
+  // match, so it drops global ads). One fetch, shared by everyone.
+  locator
+    ..registerLazySingleton<AdvertisementService>(
+      () => AdvertisementServiceImpl(locator<ApiClient>()),
+    )
+    ..registerLazySingleton<AdvertisementCubit>(
+      () => AdvertisementCubit(locator<AdvertisementService>()),
+    )
+    ..registerFactory<AdvertisementDetailCubit>(
+      () => AdvertisementDetailCubit(locator<AdvertisementService>()),
+    );
 
   // ── Home ────────────────────────────────────────────────────────────────
   locator

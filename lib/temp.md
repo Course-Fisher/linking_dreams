@@ -640,3 +640,6 @@ Returns the same course-card shape as the course list/detail endpoints.
 | Day-wise labels (4 types) | *New* — ⁠ type ⁠ widened to 5 values, full contract in §5 |
 | Day-wise circles/colours | Client-side render rule, §5a |
 | Remove "Course Content", move Chat, restyle it | App layout only — no API involved |
+
+
+instrcutor photo is not displayed in instructor detail screen

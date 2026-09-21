@@ -232,6 +232,15 @@ class _Sheet extends StatelessWidget {
 
   final CourseDetailState state;
 
+  /// How many ads one slot on this page may show.
+  ///
+  /// The page already renders the course's own promo slot cards, and there
+  /// are three ad slots on it. Letting each show a carousel on top of those
+  /// turns a product page into a billboard, so the allowance halves as soon
+  /// as the course is promoting something itself.
+  static int _adSlotSize(CourseDetailState state) =>
+      state.promoModules.isEmpty ? 2 : 1;
+
   @override
   Widget build(BuildContext context) {
     final course = state.course!;
@@ -281,6 +290,15 @@ class _Sheet extends StatelessWidget {
           _CreatedBy(course: course),
           _MetaList(course: course),
           _SaleBanner(course: course),
+          // Paid placement, first slot. Deliberately *below* the title, price,
+          // rating and meta rows: those are what a buyer came for, and an ad
+          // above them would sit between the student and the decision.
+          AdvertisementStrip(
+            screen: AdScreen.courseDetail,
+            courseId: course.id,
+            placement: AdPlacement.top,
+            maxAds: _adSlotSize(state),
+          ),
           // Bills and payment proof live on the payment screen (the receipt
           // action in the app bar), not inline here.
           _WhatYouWillLearn(course: course),
@@ -299,6 +317,16 @@ class _Sheet extends StatelessWidget {
                   .respondToOffer(slot.id, choiceId: choiceId),
             ),
           ],
+          // Mid-page slot, sitting with the course's own promo cards and above
+          // the curriculum. Unplaced ads land here too — `AdPlacement.unknown`
+          // ranks with `inline`, so a token nobody anticipated still draws
+          // somewhere sensible instead of vanishing.
+          AdvertisementStrip(
+            screen: AdScreen.courseDetail,
+            courseId: course.id,
+            placement: AdPlacement.inline,
+            maxAds: _adSlotSize(state),
+          ),
           const SizedBox(height: AppConstants.spacingLg),
           _CurriculumPreview(sections: course.sections ?? const []),
           _CourseIncludes(course: course),
@@ -314,6 +342,15 @@ class _Sheet extends StatelessWidget {
           _AlsoBought(courses: state.relatedCourses),
           _InstructorsSection(course: course),
           _StudentFeedback(state: state),
+          // Closing slot. Every documented placement needs somewhere to land:
+          // `adsFor` matches placement exactly, so a `bottom` ad with no slot
+          // is fetched, kept, and then drawn nowhere.
+          AdvertisementStrip(
+            screen: AdScreen.courseDetail,
+            courseId: course.id,
+            placement: AdPlacement.bottom,
+            maxAds: _adSlotSize(state),
+          ),
           const SizedBox(height: AppConstants.spacingLg),
           // _SectionLabel('Explore'),
           // const SizedBox(height: AppConstants.spacingSm),

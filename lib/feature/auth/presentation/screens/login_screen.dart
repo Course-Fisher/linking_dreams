@@ -215,9 +215,7 @@ class _LoginViewState extends State<_LoginView> {
             ),
             SizedBox(height: 12.h),
             // Secondary path sits directly under Log in: learn vs. teach.
-            _BecomeInstructorButton(
-              onTap: () => openInstructorSignup(context),
-            ),
+            _BecomeInstructorButton(onTap: () => openInstructorSignup(context)),
             SizedBox(height: 20.h),
             const AuthDivider(label: 'or continue with'),
             // The Google flow hands off to a native sheet, so the row is inert

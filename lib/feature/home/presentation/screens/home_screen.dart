@@ -22,7 +22,13 @@ class _HomeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BaseScaffoldWrapper(
-      onPullToRefresh: () => context.read<HomeCubit>().loadDashboard(),
+      // A pull refreshes the promo inventory alongside the dashboard. Without
+      // it the ads would be whatever was fetched at launch for the rest of
+      // the session, since the cubit only ever loads once.
+      onPullToRefresh: () => Future.wait([
+        context.read<HomeCubit>().loadDashboard(),
+        locator<AdvertisementCubit>().load(),
+      ]),
       isScreenScrollable: true,
       extendBehindNavBar: true,
       body: BlocBuilder<HomeCubit, HomeState>(

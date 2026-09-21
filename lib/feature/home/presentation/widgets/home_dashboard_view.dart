@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:course_fisher/feature/advertisement/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
 import 'package:course_fisher/feature/notification/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
@@ -74,6 +75,21 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             onRetry: cubit.retryBanners,
           ),
         },
+        // Paid placement shares the editorial banner's slot: both are
+        // full-width promo strips on the same shell, and the Sponsored tag is
+        // what tells them apart. `/banners` is empty in practice, so in the
+        // normal case only one of the two ever draws.
+        AdvertisementStrip(
+          screen: AdScreen.home,
+          placement: AdPlacement.top,
+          // `/banners` is empty in practice, so the ad normally inherits the
+          // gap already sitting above the (collapsed) banner slot. On the rare
+          // day both have content they get a gap between them instead of
+          // touching.
+          padding: EdgeInsets.only(
+            top: _hasBanners(data) ? AppConstants.spacingLg : 0,
+          ),
+        ),
         const SizedBox(height: AppConstants.spacingLg),
         // Fixed marketing copy for the serif hero (Udemy's "Boost your value"
         // block) — edit these two strings to change the headline/subtitle.
@@ -113,6 +129,13 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             onRetry: cubit.retryCategories,
           ),
         },
+        // Mid-page slot: after the user has picked a category and before the
+        // rails, where a promo reads as part of the browse flow rather than
+        // an interruption to it.
+        const AdvertisementStrip(
+          screen: AdScreen.home,
+          placement: AdPlacement.inline,
+        ),
         // Recommended rail — hides itself entirely (header included) when
         // there's nothing to recommend.
         switch (data.recommended) {
@@ -239,9 +262,25 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             ],
           ),
         },
+        // Closing slot. `placement` has three documented values and each needs
+        // a home of its own: `adsFor` filters on exact placement, so a
+        // `bottom`/`footer` ad with no strip to land in is fetched, kept, and
+        // then drawn nowhere — a paid impression that never happens.
+        const AdvertisementStrip(
+          screen: AdScreen.home,
+          placement: AdPlacement.bottom,
+        ),
       ],
     );
   }
+
+  /// Whether the editorial banner slot actually drew anything — a failed or
+  /// empty `/banners` collapses to nothing, and the ad below it should then
+  /// inherit that slot's gap rather than adding a second one.
+  static bool _hasBanners(HomeData data) => switch (data.banners) {
+    Success(:final data) => data.isNotEmpty,
+    ResultFailure() => false,
+  };
 }
 
 /// Udemy-style welcome header: an initials/photo avatar, a `Welcome, {name}`

@@ -46,6 +46,11 @@ abstract final class AppRoutes {
   static const String search = 'search';
   static const String searchPath = '/search';
 
+  /// An advertisement's own page. Public — reachable by guests, like the ads
+  /// themselves.
+  static const String advertisementDetail = 'advertisement-detail';
+  static const String advertisementDetailPath = '/advertisements/:id';
+
   static const String courseDetail = 'course-detail';
   static const String courseDetailPath = '/courses/:id';
 
