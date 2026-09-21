@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../../core/index.dart';
 import '../../auth/cubit/auth_cubit.dart';
 import '../../home/models/index.dart';
@@ -9,11 +11,26 @@ part 'wishlist_state.dart';
 /// App-wide wishlist state. Registered as a singleton so the Home course cards
 /// and the Wishlist tab share one source of truth — toggling a heart anywhere
 /// updates everywhere. Toggles are optimistic and roll back on failure.
+///
+/// Loading is driven by the **auth session**, not by the widget tree. It used
+/// to depend solely on someone calling [ensureLoaded] from a `build`, which
+/// meant the fetch only happened if the navigation shell happened to rebuild
+/// after sign-in — so on the runs where it didn't, every heart in the app read
+/// "not saved" and the Wishlist tab sat empty until a manual pull-to-refresh.
+/// Mirrors how [NotificationCubit] manages its own session.
 class WishlistCubit extends AppCubit<WishlistState> {
-  WishlistCubit(this._service, this._auth) : super(const WishlistState());
+  WishlistCubit(this._service, this._auth) : super(const WishlistState()) {
+    _authSubscription = _auth.stream.listen(_onAuthChanged);
+    // The stream only reports *changes*. This is a lazy singleton, so by the
+    // time anything resolves it the session is usually already live and there
+    // is no change left to wait for — fetch straight away.
+    if (_isAuthenticated) unawaited(ensureLoaded());
+  }
 
   final WishlistService _service;
   final AuthCubit _auth;
+
+  StreamSubscription<AuthState>? _authSubscription;
 
   /// The wishlist is per-account, so it only exists for a signed-in user.
   /// Guests have none — calling the endpoint would just 401.
@@ -22,9 +39,28 @@ class WishlistCubit extends AppCubit<WishlistState> {
   bool isWishlisted(int courseId) =>
       state.items.any((item) => item.course.id == courseId);
 
-  /// Loads the wishlist once (no-op if already loaded/loading).
+  void _onAuthChanged(AuthState auth) {
+    if (auth.isAuthenticated) {
+      unawaited(ensureLoaded());
+      return;
+    }
+    // Signed out, or the session died on a 401 elsewhere. Drop the previous
+    // account's saved courses so the next user doesn't inherit them, and so a
+    // fresh sign-in refetches instead of finding a non-`initial` status.
+    if (state.status != WishlistStatus.initial) reset();
+  }
+
+  /// Loads the wishlist once. Safe to call from `build` — a load already in
+  /// flight or already finished is a no-op.
   Future<void> ensureLoaded() async {
-    if (state.status == WishlistStatus.initial) await load();
+    if (state.status == WishlistStatus.loading ||
+        state.status == WishlistStatus.success) {
+      return;
+    }
+    // A previous failure is worth retrying: a network blip at launch would
+    // otherwise leave every heart in the app wrong until the user happened to
+    // open the Wishlist tab and pull to refresh.
+    await load();
   }
 
   /// Drops the cached wishlist back to the initial state — called on sign-out so
@@ -109,5 +145,11 @@ class WishlistCubit extends AppCubit<WishlistState> {
         state.copyWith(items: previous).withFeedback("Couldn't remove course"),
       ),
     );
+  }
+
+  @override
+  Future<void> close() async {
+    await _authSubscription?.cancel();
+    return super.close();
   }
 }

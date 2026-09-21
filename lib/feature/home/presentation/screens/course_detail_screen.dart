@@ -1,5 +1,4 @@
 import 'package:course_fisher/feature/index.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -1948,7 +1947,7 @@ class _BottomCta extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(width: AppConstants.spacingMd),
-                // if (kDebugMode)
+                // if (kDebugMode)  // needs: import 'package:flutter/foundation.dart';
                 //   IconButton(
                 //     tooltip: 'Debug: open eSewa sheet directly',
                 //     icon: const Icon(Icons.bug_report_outlined),
