@@ -25,7 +25,19 @@ AdvertisementModel _ad(
 });
 
 class _FakeService implements AdvertisementService {
-  _FakeService(this.pages, {this.detail, this.holdDetail = false});
+  _FakeService(
+    this.pages, {
+    this.detail,
+    this.holdDetail = false,
+    this.screenPages = const {},
+  });
+
+  /// What `?screen=<key>` resolves to, page by page. Absent means the
+  /// server's literal match found nothing under that token.
+  final Map<String, List<Result<AdvertisementPage>>> screenPages;
+
+  /// Every `screen` token the cubit actually put on the wire, in order.
+  final List<String> screenRequests = [];
 
   /// What `fetchAdvertisement` resolves to, and whether it resolves at all —
   /// [holdDetail] leaves the request in flight so the seed's behaviour before
@@ -43,7 +55,16 @@ class _FakeService implements AdvertisementService {
   Future<Result<AdvertisementPage>> fetchAdvertisements({
     int page = 1,
     int limit = 100,
+    String? screen,
   }) async {
+    if (screen != null) {
+      screenRequests.add(screen);
+      final forScreen = screenPages[screen] ?? const [];
+      if (page - 1 >= forScreen.length) {
+        return const Result.success(AdvertisementPage.empty);
+      }
+      return forScreen[page - 1];
+    }
     requested.add(page);
     if (page - 1 >= pages.length) {
       return const Result.success(AdvertisementPage.empty);
@@ -166,6 +187,244 @@ void main() {
       expect(service.requested.length, 2);
       await cubit.close();
     });
+  });
+
+  // Course detail asks the server for its own screen. The token is a guess —
+  // the server matches it literally while the admin panel writes it free-form
+  // — so these pin down that the guess is additive: it can find rows the
+  // inventory hasn't got, and it can never cost one.
+  group('AdvertisementCubit per-screen fetch', () {
+    test('a course page sends screen=course-detail', () async {
+      final service = _FakeService(
+        [
+          _page([_ad(1, screen: 'course_detail')]),
+        ],
+        screenPages: {
+          'course-detail': [
+            _page([_ad(70, screen: 'course-detail')]),
+          ],
+        },
+      );
+      final cubit = AdvertisementCubit(service);
+
+      await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+      expect(service.screenRequests, ['course-detail']);
+      expect(cubit.state.screenAds[AdScreen.courseDetail]?.map((a) => a.id), [
+        70,
+      ]);
+      await cubit.close();
+    });
+
+    test('the targeted slice is merged with the inventory, not swapped in', () {
+      // The server's literal match answered with ad 70 only; ad 1 is spelled
+      // `course_detail` and comes from the unfiltered inventory through the
+      // tolerant normaliser. A client that rendered the filtered response
+      // alone would silently drop every row an admin spelled differently.
+      final state = AdvertisementState(
+        status: AdvertisementStatus.success,
+        ads: [
+          _ad(1, screen: 'course_detail'),
+          _ad(9, screen: 'course_detail', courseId: 9),
+        ],
+        screenAds: {
+          AdScreen.courseDetail: [_ad(70, screen: 'course-detail')],
+        },
+      );
+
+      final shown = state.adsFor(AdScreen.courseDetail, courseId: 7);
+
+      // Course 9's pinned ad is still nowhere near course 7 — that match is
+      // client-side and unaffected by which query fetched the rows.
+      expect(shown.map((a) => a.id), [70, 1]);
+    });
+
+    test('an ad in both responses is drawn once', () async {
+      // Every targeted row is in the unfiltered inventory too, so the two
+      // sources overlap by design.
+      final both = _ad(70, screen: 'course-detail');
+      final service = _FakeService(
+        [
+          _page([_ad(1, screen: 'course_detail'), both]),
+        ],
+        screenPages: {
+          'course-detail': [
+            _page([both]),
+          ],
+        },
+      );
+      final cubit = AdvertisementCubit(service);
+
+      await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+      expect(
+        cubit.state.adsFor(AdScreen.courseDetail, courseId: 7).map((a) => a.id),
+        [70, 1],
+      );
+      await cubit.close();
+    });
+
+    test('three slots on one page make one request each', () async {
+      final service = _FakeService(
+        [
+          _page([_ad(1)]),
+        ],
+        screenPages: {
+          'course-detail': [
+            _page([_ad(70, screen: 'course-detail')]),
+          ],
+        },
+      );
+      final cubit = AdvertisementCubit(service);
+
+      // `top`, `inline` and `bottom` all call this in the same frame.
+      await Future.wait([
+        cubit.ensureLoadedForScreen(AdScreen.courseDetail),
+        cubit.ensureLoadedForScreen(AdScreen.courseDetail),
+        cubit.ensureLoadedForScreen(AdScreen.courseDetail),
+      ]);
+
+      expect(service.screenRequests, ['course-detail'], reason: 'one targeted');
+      expect(service.requested, [1], reason: 'one inventory request');
+      await cubit.close();
+    });
+
+    test(
+      'more course pages inside the window cost nothing, after it re-asks',
+      () async {
+        var now = DateTime(2026, 9, 21, 12);
+        final service = _FakeService(
+          [
+            _page([_ad(1)]),
+          ],
+          screenPages: {
+            'course-detail': [
+              _page([_ad(70, screen: 'course-detail')]),
+            ],
+          },
+        );
+        final cubit = AdvertisementCubit(service, clock: () => now);
+
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+        now = now.add(const Duration(minutes: 9));
+        // Every course page asks the same question and gets the same answer.
+        for (var i = 0; i < 5; i++) {
+          await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+        }
+        expect(service.screenRequests, ['course-detail']);
+
+        now = now.add(AdvertisementCubit.freshFor);
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+        expect(service.screenRequests, ['course-detail', 'course-detail']);
+        await cubit.close();
+      },
+    );
+
+    test('a screen with no token is never queried', () async {
+      final service = _FakeService([
+        _page([_ad(1)]),
+      ]);
+      final cubit = AdvertisementCubit(service);
+
+      await cubit.ensureLoadedForScreen(AdScreen.unknown);
+
+      expect(service.screenRequests, isEmpty);
+      // The inventory still loads — the screen just has no server-side name.
+      expect(cubit.state.ads.map((a) => a.id), [1]);
+      await cubit.close();
+    });
+
+    test(
+      'a token the server knows nothing about is remembered, not retried',
+      () async {
+        final service = _FakeService([
+          _page([_ad(1, screen: 'course_detail')]),
+        ]);
+        final cubit = AdvertisementCubit(service);
+
+        // No `screenPages` entry: the admin spelled it some other way, so the
+        // literal match finds nothing. The page is not left blank — it still has
+        // the inventory — and it does not ask again on the next rebuild.
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+        expect(service.screenRequests, ['course-detail']);
+        expect(cubit.state.screenAds[AdScreen.courseDetail], isEmpty);
+        expect(
+          cubit.state
+              .adsFor(AdScreen.courseDetail, courseId: 7)
+              .map((a) => a.id),
+          [1],
+          reason: 'the inventory carries the page on its own',
+        );
+        await cubit.close();
+      },
+    );
+
+    test(
+      'a failed targeted fetch keeps the inventory and the last slice',
+      () async {
+        var now = DateTime(2026, 9, 21, 12);
+        final service = _FakeService(
+          [
+            _page([_ad(1, screen: 'course_detail')]),
+          ],
+          screenPages: {
+            'course-detail': [
+              _page([_ad(70, screen: 'course-detail')]),
+            ],
+          },
+        );
+        final cubit = AdvertisementCubit(service, clock: () => now);
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+        service.screenPages['course-detail']![0] = const Result.failure(
+          Failure.network(),
+        );
+        now = now.add(AdvertisementCubit.freshFor);
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+        // Neither half is thrown away over a dropped request.
+        expect(cubit.state.screenAds[AdScreen.courseDetail]?.map((a) => a.id), [
+          70,
+        ]);
+        expect(
+          cubit.state
+              .adsFor(AdScreen.courseDetail, courseId: 7)
+              .map((a) => a.id),
+          [70, 1],
+        );
+        expect(cubit.state.status, AdvertisementStatus.success);
+        await cubit.close();
+      },
+    );
+
+    test(
+      'an inventory refresh does not discard the per-screen slices',
+      () async {
+        var now = DateTime(2026, 9, 21, 12);
+        final service = _FakeService(
+          [
+            _page([_ad(1)]),
+          ],
+          screenPages: {
+            'course-detail': [
+              _page([_ad(70, screen: 'course-detail')]),
+            ],
+          },
+        );
+        final cubit = AdvertisementCubit(service, clock: () => now);
+        await cubit.ensureLoadedForScreen(AdScreen.courseDetail);
+
+        now = now.add(AdvertisementCubit.freshFor);
+        await cubit.load();
+
+        expect(cubit.state.screenAds[AdScreen.courseDetail]?.map((a) => a.id), [
+          70,
+        ]);
+        await cubit.close();
+      },
+    );
   });
 
   group('AdvertisementCubit hardening', () {

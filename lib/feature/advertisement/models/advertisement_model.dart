@@ -6,6 +6,21 @@
 /// breaking the parse or being shown in the wrong place.
 enum AdScreen { home, courseDetail, unknown }
 
+extension AdScreenQuery on AdScreen {
+  /// The token sent as `?screen=` when asking the server for one screen's ads.
+  ///
+  /// The inverse of [_screenFrom], and necessarily a *guess* at the spelling:
+  /// the server matches this literally, while the admin panel writes the value
+  /// free-form. A miss costs nothing — the filtered response just comes back
+  /// short and the unfiltered inventory, matched through the tolerant
+  /// normaliser, still carries the ad.
+  String? get queryToken => switch (this) {
+    AdScreen.home => 'home',
+    AdScreen.courseDetail => 'course-detail',
+    AdScreen.unknown => null,
+  };
+}
+
 /// Where on that screen it sits. Also free-form server-side; only `"top"` has
 /// been seen.
 enum AdPlacement { top, inline, bottom, unknown }
@@ -199,14 +214,27 @@ int? _intOrNull(Object? value) => switch (value) {
   _ => null,
 };
 
+/// A bare hostname, optionally with a path: `google.com`, `a.example/promo`.
+///
+/// Requires a dot and an alphabetic last label, so `/uploads/x` (no host) and
+/// `1.5` don't qualify.
+final RegExp _bareHost = RegExp(r'^[A-Za-z0-9][\w.-]*\.[A-Za-z]{2,}$');
+
 /// A URL this app is willing to act on, or null.
 ///
 /// Ads are third-party content, so the scheme is not taken on trust: only
-/// absolute `http`/`https` (plus `data:` for a creative) survive. Everything
-/// else — a relative `/uploads/x` that `openExternalUrl` would turn into the
-/// nonsense `https:///uploads/x`, a `javascript:` or `intent://` payload, a
-/// blank string — becomes null, which the `hasImage` / `hasDestination` guards
-/// already handle.
+/// absolute `http`/`https` (plus `data:` for a creative) survive. A
+/// `javascript:` or `intent://` payload, a relative `/uploads/x` that
+/// `openExternalUrl` would turn into the nonsense `https:///uploads/x`, a
+/// blank string — all become null, which the `hasImage` / `hasDestination`
+/// guards already handle.
+///
+/// The one thing that is *repaired* rather than rejected is a scheme-less
+/// hostname. The admin panel's link box takes free text and a live ad is
+/// published with `"google.com"`; rejecting that left a real promo on screen
+/// saying "This promotion has no link." A bare host is unambiguous and is
+/// promoted to `https://` — which is strictly safer than the `http` an
+/// unqualified domain would otherwise imply.
 String? _safeUrl(Object? value, {bool allowData = false}) {
   if (value is! String) return null;
   final trimmed = value.trim();
@@ -216,6 +244,11 @@ String? _safeUrl(Object? value, {bool allowData = false}) {
   if (uri == null) return null;
   final scheme = uri.scheme.toLowerCase();
   if (allowData && scheme == 'data') return trimmed;
+  if (scheme.isEmpty) {
+    // Split on the first `/` so `google.com/promo` is judged on its host.
+    final host = trimmed.split('/').first;
+    return _bareHost.hasMatch(host) ? 'https://$trimmed' : null;
+  }
   if (scheme != 'http' && scheme != 'https') return null;
   // `https://` with nothing after it parses fine and goes nowhere.
   return uri.host.isEmpty ? null : trimmed;

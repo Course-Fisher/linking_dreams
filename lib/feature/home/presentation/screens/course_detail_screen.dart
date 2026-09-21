@@ -132,7 +132,13 @@ class _CourseDetailContent extends StatelessWidget {
       // by hand here. Refresh matters most on this screen: price, enrollment
       // status and reviews all change server-side while it's open.
       body: RefreshIndicator(
-        onRefresh: context.read<CourseDetailCubit>().retry,
+        // Ads refresh alongside the course: they are throttled on their own
+        // schedule, so a pull is the only way to force a re-check inside the
+        // window.
+        onRefresh: () => Future.wait([
+          context.read<CourseDetailCubit>().retry(),
+          locator<AdvertisementCubit>().loadForScreen(AdScreen.courseDetail),
+        ]),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [

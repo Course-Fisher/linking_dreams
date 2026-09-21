@@ -15,12 +15,17 @@ class AdvertisementServiceImpl implements AdvertisementService {
   Future<Result<AdvertisementPage>> fetchAdvertisements({
     int page = 1,
     int limit = 100,
+    String? screen,
   }) {
+    final token = screen?.trim();
     return _apiClient.get<AdvertisementPage>(
       ApiEndpoints.advertisements,
       queryParameters: {
         'page': page < 1 ? 1 : page,
         'limit': limit.clamp(1, _maxLimit),
+        // Omitted when absent: `?screen=` with no value is a filter for the
+        // empty string, which matches nothing.
+        if (token != null && token.isNotEmpty) 'screen': token,
       },
       parser: AdvertisementPage.fromJson,
     );

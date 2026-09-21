@@ -175,9 +175,29 @@ void main() {
       expect(ad.hasDestination, isFalse);
     });
 
+    test('repairs the scheme-less host an admin actually types', () {
+      // A live ad is published with exactly this. It used to be rejected, so
+      // the ad page told the user "This promotion has no link."
+      expect(_ad({'linkUrl': 'google.com'}).linkUrl, 'https://google.com');
+      expect(
+        _ad({'linkUrl': 'a.example/promo?x=1'}).linkUrl,
+        'https://a.example/promo?x=1',
+      );
+      expect(_ad({'linkUrl': 'google.com'}).hasDestination, isTrue);
+      // Not everything without a scheme is a host.
+      expect(_ad({'linkUrl': 'nonsense'}).linkUrl, isNull);
+      expect(_ad({'linkUrl': '1.5'}).linkUrl, isNull);
+      // A creative is repaired the same way.
+      expect(
+        _ad({'imageUrl': 'cdn.example.com/a.png'}).imageUrl,
+        'https://cdn.example.com/a.png',
+      );
+    });
+
     test('rejects a URL this app should not act on', () {
       // Ads are third-party content. A relative path would become the
       // nonsense `https:///uploads/x` once openExternalUrl prepends a scheme.
+      // Still rejected: no host at all, so repairing it is guesswork.
       expect(_ad({'linkUrl': '/uploads/x'}).linkUrl, isNull);
       expect(_ad({'linkUrl': 'javascript:alert(1)'}).linkUrl, isNull);
       expect(_ad({'linkUrl': 'intent://evil'}).linkUrl, isNull);

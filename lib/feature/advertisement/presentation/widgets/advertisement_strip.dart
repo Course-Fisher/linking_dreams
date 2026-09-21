@@ -56,14 +56,24 @@ class AdvertisementStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bound to the singleton directly rather than looked up through the tree.
+    // Ads are dropped into screens that live on both sides of the tab shell,
+    // and a forgotten provider would be a ProviderNotFoundException in front
+    // of a user rather than a missing ad. (Same precedent as `_WelcomeHeader`
+    // binding AuthCubit via the locator.)
+    final cubit = locator<AdvertisementCubit>();
+    // A course page asks the server for `?screen=course-detail` as well as
+    // reading the shared inventory, so an ad published after the inventory was
+    // cached still shows up. Both halves are throttled, so the three slots on
+    // one page share one pair of requests and the next course page costs none.
+    if (screen == AdScreen.courseDetail) {
+      cubit.ensureLoadedForScreen(screen);
+    } else {
+      cubit.ensureLoaded();
+    }
+
     return BlocBuilder<AdvertisementCubit, AdvertisementState>(
-      // Bound to the singleton directly rather than looked up through the
-      // tree. Ads are dropped into screens that live on both sides of the tab
-      // shell, and a forgotten provider would be a ProviderNotFoundException
-      // in front of a user rather than a missing ad. `ensureLoaded` is a no-op
-      // once the one app-wide fetch has landed. (Same precedent as
-      // `_WelcomeHeader` binding AuthCubit via the locator.)
-      bloc: locator<AdvertisementCubit>()..ensureLoaded(),
+      bloc: cubit,
       // Only rebuild when the ads for *this* screen actually change — every
       // course-detail page in the stack listens to the same singleton.
       buildWhen: (previous, current) =>

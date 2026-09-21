@@ -6,6 +6,7 @@ class AdvertisementState {
   const AdvertisementState({
     this.status = AdvertisementStatus.initial,
     this.ads = const [],
+    this.screenAds = const {},
     this.failure,
   });
 
@@ -13,6 +14,18 @@ class AdvertisementState {
 
   /// The whole renderable inventory, in the order the server returned it.
   final List<AdvertisementModel> ads;
+
+  /// What the server returned for `?screen=<token>`, keyed by the screen that
+  /// asked. Filled by [AdvertisementCubit.ensureLoadedForScreen] when a course
+  /// page opens.
+  ///
+  /// This is *additive* to [ads], never a replacement. The server matches the
+  /// token literally while the admin panel writes it free-form, so a filtered
+  /// response can legitimately come back short — reading it alone would be
+  /// trusting a guessed spelling. An entry present but empty means "asked,
+  /// nothing under that token", which is still worth remembering so the page
+  /// doesn't ask again.
+  final Map<AdScreen, List<AdvertisementModel>> screenAds;
 
   final Failure? failure;
 
@@ -29,8 +42,9 @@ class AdvertisementState {
   /// one. Ties keep the server's order.
   ///
   /// [courseId] is required for [AdScreen.courseDetail]: a global ad (null
-  /// `courseId`) shows on every course, a pinned one only on its own. See
-  /// [AdvertisementModel.targets] for why this can't be a server filter.
+  /// `courseId`) shows on every course, a pinned one only on its own. That is
+  /// decided here rather than by the API's `courseId` filter, which is an
+  /// exact match and drops the globals — see [AdvertisementModel.targets].
   ///
   /// [placement] narrows to a single slot, so a screen can hand its top,
   /// inline and bottom ads to three different points in its layout. Omit it
@@ -50,7 +64,7 @@ class AdvertisementState {
     // cut.
     final pinned = <int, List<AdvertisementModel>>{0: [], 1: [], 2: []};
     final global = <int, List<AdvertisementModel>>{0: [], 1: [], 2: []};
-    for (final ad in ads) {
+    for (final ad in _candidates(screen)) {
       if (!ad.targets(screen, courseId: courseId)) continue;
       final rank = _placementRank(ad.placement);
       if (wanted != null && rank != wanted) continue;
@@ -68,6 +82,23 @@ class AdvertisementState {
     ];
   }
 
+  /// Everything that could belong on [screen], from both sources: that
+  /// screen's own `?screen=` response followed by the shared inventory,
+  /// de-duplicated by id.
+  ///
+  /// The two overlap by design — every targeted row is in the unfiltered
+  /// inventory too — and the same promo twice in one carousel is a visible
+  /// bug. The targeted rows come first so the freshest answer sets the order.
+  Iterable<AdvertisementModel> _candidates(AdScreen screen) {
+    final targeted = screenAds[screen];
+    if (targeted == null || targeted.isEmpty) return ads;
+    final seen = <int>{};
+    return [
+      for (final ad in [...targeted, ...ads])
+        if (seen.add(ad.id)) ad,
+    ];
+  }
+
   /// Unknown placements sort with `inline` — the middle of the page is the
   /// least surprising home for something we can't place.
   static int _placementRank(AdPlacement placement) => switch (placement) {
@@ -80,11 +111,13 @@ class AdvertisementState {
   AdvertisementState copyWith({
     AdvertisementStatus? status,
     List<AdvertisementModel>? ads,
+    Map<AdScreen, List<AdvertisementModel>>? screenAds,
     Failure? failure,
   }) {
     return AdvertisementState(
       status: status ?? this.status,
       ads: ads ?? this.ads,
+      screenAds: screenAds ?? this.screenAds,
       failure: failure ?? this.failure,
     );
   }

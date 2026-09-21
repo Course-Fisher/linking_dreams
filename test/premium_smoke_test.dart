@@ -247,11 +247,13 @@ class _FakeHomeService implements HomeService {
       const Result.success([]);
 
   @override
+  /// The **verbatim shape** of the live `GET /instructors/:id`: headline, bio,
+  /// stats and courses, and no `id`, `name` or `image` whatsoever. The photo
+  /// and the name exist only on the course payload that linked here, which is
+  /// why this response has to be merged onto the seed rather than replace it.
   Future<Result<InstructorModel>> fetchInstructor(String id) async =>
       Result.success(
         InstructorModel.fromJson({
-          'id': id,
-          'name': 'Piyush Garg',
           'headline': 'I build devs, not just apps.',
           'bio': 'Full-stack developer, educator and content creator.',
           'studentsCount': 77166,
@@ -381,55 +383,89 @@ class _FakeAdvertisementService implements AdvertisementService {
     'metadata': null,
   };
 
+  /// `screen` tokens requested, in order — so a test can prove course detail
+  /// really puts the filter on the wire rather than re-reading Home's cache.
+  final List<String> screenRequests = [];
+
   @override
   Future<Result<AdvertisementPage>> fetchAdvertisements({
     int page = 1,
     int limit = 100,
+    String? screen,
   }) async {
+    if (screen != null) screenRequests.add(screen);
     fetchCount++;
     if (page > 1) return const Result.success(AdvertisementPage.empty);
+    final rows = [..._inventory, if (screen != null) ..._lateAds];
     return Result.success(
       AdvertisementPage.fromJson({
-        'data': [
-          _json(1, 'Graphic Design with ai'),
-          _json(2, 'Bottom of home', placement: 'bottom'),
-          // Global: shows on every course page.
-          _json(3, 'Every course promo', screen: 'course_detail'),
-          // Pinned to course 1 only.
-          _json(4, 'Course one only', screen: 'course_detail', courseId: 1),
-          // Pinned elsewhere — must never appear on course 1.
-          _json(5, 'Course nine only', screen: 'course_detail', courseId: 9),
-          // One per placement, all pinned to course 5 so they own their slots
-          // outright — ads 3 and 4 above are both `top` on course 1, and with
-          // a slot capped at one they would win it.
-          _json(
-            6,
-            'Course top ad',
-            screen: 'course_detail',
-            placement: 'top',
-            courseId: 5,
-          ),
-          _json(
-            7,
-            'Course inline ad',
-            screen: 'course_detail',
-            placement: 'inline',
-            courseId: 5,
-          ),
-          _json(
-            8,
-            'Course bottom ad',
-            screen: 'course_detail',
-            placement: 'bottom',
-            courseId: 5,
-          ),
-        ],
+        // Exactly what the server does with `?screen=`: a **literal** match.
+        // Emulated rather than ignored, because the point of that query is
+        // that its token is a guess — most of this inventory is spelled
+        // `course_detail`, so `?screen=course-detail` returns almost none of
+        // it. A client that trusted the filtered response would render a
+        // nearly empty course page.
+        'data': screen == null
+            ? rows
+            : [
+                for (final row in rows)
+                  if (row['screen'] == screen) row,
+              ],
         'page': 1,
         'limit': 100,
         'hasMore': false,
       }),
     );
   }
+
+  /// A row only the targeted query returns — an ad published after the shared
+  /// inventory was cached, and the one spelled the way the query asks.
+  static final List<Map<String, dynamic>> _lateAds = [
+    // Course 11 is used by nothing else, so this ad owns its slot outright
+    // whatever the page's own promo cards do to the slot cap.
+    _json(
+      9,
+      'Fresh course eleven promo',
+      screen: 'course-detail',
+      placement: 'inline',
+      courseId: 11,
+    ),
+  ];
+
+  static final List<Map<String, dynamic>> _inventory = [
+    _json(1, 'Graphic Design with ai'),
+    _json(2, 'Bottom of home', placement: 'bottom'),
+    // Global: shows on every course page.
+    _json(3, 'Every course promo', screen: 'course_detail'),
+    // Pinned to course 1 only.
+    _json(4, 'Course one only', screen: 'course_detail', courseId: 1),
+    // Pinned elsewhere — must never appear on course 1.
+    _json(5, 'Course nine only', screen: 'course_detail', courseId: 9),
+    // One per placement, all pinned to course 5 so they own their slots
+    // outright — ads 3 and 4 above are both `top` on course 1, and with
+    // a slot capped at one they would win it.
+    _json(
+      6,
+      'Course top ad',
+      screen: 'course_detail',
+      placement: 'top',
+      courseId: 5,
+    ),
+    _json(
+      7,
+      'Course inline ad',
+      screen: 'course_detail',
+      placement: 'inline',
+      courseId: 5,
+    ),
+    _json(
+      8,
+      'Course bottom ad',
+      screen: 'course_detail',
+      placement: 'bottom',
+      courseId: 5,
+    ),
+  ];
 
   @override
   Future<Result<AdvertisementModel>> fetchAdvertisement(int id) async =>
@@ -2443,6 +2479,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('course detail asks the server for that course, and still shows '
+      'the rows the filter misses', (tester) async {
+    tester.view.physicalSize = const Size(375, 4000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    _signIn();
+
+    // Fresh cubit and service: the shared ones are warm from the tests above,
+    // and "did this page hit the wire" is exactly the question a warm cache
+    // would answer wrongly.
+    final ads = _FakeAdvertisementService();
+    locator
+      ..unregister<AdvertisementService>()
+      ..registerLazySingleton<AdvertisementService>(() => ads)
+      ..unregister<AdvertisementCubit>()
+      ..registerLazySingleton<AdvertisementCubit>(
+        () => AdvertisementCubit(locator<AdvertisementService>()),
+      );
+    addTearDown(() {
+      locator
+        ..unregister<AdvertisementService>()
+        ..registerLazySingleton<AdvertisementService>(
+          _FakeAdvertisementService.new,
+        )
+        ..unregister<AdvertisementCubit>()
+        ..registerLazySingleton<AdvertisementCubit>(
+          () => AdvertisementCubit(locator<AdvertisementService>()),
+        );
+    });
+
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 11)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The request the page is supposed to make — once, not once per slot.
+    expect(ads.screenRequests, ['course-detail']);
+    // Ad 9 is the only row spelled the way the query asks, so seeing it is
+    // proof the page used that response rather than the cached inventory.
+    expect(find.text('Fresh course eleven promo'), findsOneWidget);
+    // ...and ad 3 is spelled `course_detail`, so the literal match missed it
+    // entirely. It renders because the inventory is still merged in — which
+    // is the whole reason a guessed token is safe to send.
+    expect(find.text('Every course promo'), findsOneWidget);
+    expect(find.text('Course nine only'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('an ad page names its destination before sending you there', (
     tester,
   ) async {
@@ -2574,12 +2657,48 @@ void main() {
     await tester.pump(); // kick off load()
     await tester.pump(const Duration(milliseconds: 300));
 
-    // Data comes from _FakeHomeService.fetchInstructor.
-    expect(find.text('Piyush Garg'), findsOneWidget);
+    // Data comes from _FakeHomeService.fetchInstructor. The response names
+    // nobody, so a deep link falls back to the teacher on the first embedded
+    // course rather than showing a nameless profile.
+    // Once in the header, once on each of the two course cards.
+    expect(find.text('Ram Karki'), findsWidgets);
     expect(find.text('I build devs, not just apps.'), findsOneWidget);
     expect(find.text('About me'), findsOneWidget);
     expect(find.text('My courses (2)'), findsOneWidget);
     expect(find.text('Docker Deep Dive'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Instructor profile keeps the photo the profile endpoint omits', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    // What "View profile" on course detail hands over.
+    final seed = InstructorModel.fromJson({
+      'id': 'ins_1',
+      'name': 'Piyush Garg',
+      'image': 'https://cdn.coursefisher.com/instructors/ins_1.jpg',
+    });
+
+    await tester.pumpWidget(
+      _host(InstructorProfileScreen(instructorId: 'ins_1', seed: seed)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // A seed means no cold loader: the page had something to draw from the
+    // first frame.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    // The response's bio and stats are there...
+    expect(find.text('I build devs, not just apps.'), findsOneWidget);
+    expect(find.text('My courses (2)'), findsOneWidget);
+    // ...and the name and photo the response omits are still the seed's. This
+    // is the regression: replacing the model wholesale blanked both.
+    expect(find.text('Piyush Garg'), findsOneWidget);
+    final avatar = tester.widget<AdaptiveImage>(
+      find.byType(AdaptiveImage).first,
+    );
+    expect(avatar.imageUrl, seed.avatarUrl);
     expect(tester.takeException(), isNull);
   });
 

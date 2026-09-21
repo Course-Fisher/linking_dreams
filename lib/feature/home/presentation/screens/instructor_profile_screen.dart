@@ -12,10 +12,12 @@ import '../widgets/index.dart';
 /// "About me" bio and the instructor's own courses. Reached via "View profile"
 /// on the course-detail Instructors section.
 ///
-/// Loads `GET /instructors/:id` via [InstructorCubit], showing a loader while it
-/// loads. A partial [InstructorModel] may be passed as [seed] (used as a
-/// fallback if the fetch fails). Every block hides itself when its data is
-/// missing, so the screen stays clean no matter how much the API sends.
+/// Loads `GET /instructors/:id` via [InstructorCubit]. A partial
+/// [InstructorModel] may be passed as [seed] — the course page has the photo
+/// and name, which that endpoint does not return, so the seed paints the page
+/// immediately and the response is merged onto it. Without a seed the screen
+/// shows a loader. Every block hides itself when its data is missing, so the
+/// screen stays clean no matter how much the API sends.
 class InstructorProfileScreen extends StatelessWidget {
   const InstructorProfileScreen({
     super.key,
