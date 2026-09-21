@@ -1948,14 +1948,14 @@ class _BottomCta extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(width: AppConstants.spacingMd),
-                if (kDebugMode)
-                  IconButton(
-                    tooltip: 'Debug: open eSewa sheet directly',
-                    icon: const Icon(Icons.bug_report_outlined),
-                    onPressed: () => context
-                        .read<CheckoutCubit>()
-                        .debugOpenEsewaBypassIntent(),
-                  ),
+                // if (kDebugMode)
+                //   IconButton(
+                //     tooltip: 'Debug: open eSewa sheet directly',
+                //     icon: const Icon(Icons.bug_report_outlined),
+                //     onPressed: () => context
+                //         .read<CheckoutCubit>()
+                //         .debugOpenEsewaBypassIntent(),
+                //   ),
                 Expanded(
                   child: Builder(
                     builder: (context) {
