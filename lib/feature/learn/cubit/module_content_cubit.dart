@@ -55,6 +55,17 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
     ),
   );
 
+  /// Drops to an empty slot with no module at all — for a course whose Live
+  /// Classes feed is empty, where there is nothing to select and so nothing to
+  /// fetch.
+  ///
+  /// Without this the cubit sits on [ModuleContentStatus.idle] forever and the
+  /// sub-tabs shimmer for a load that is never coming. A null [state.moduleId]
+  /// on a `success` is what tells the UI to say "no classes" rather than
+  /// "no notes for this class".
+  void clear() =>
+      safeEmit(const ModuleContentState(status: ModuleContentStatus.success));
+
   /// Fetches everything attached to [moduleId] and *returns* it without
   /// touching this cubit's state.
   ///

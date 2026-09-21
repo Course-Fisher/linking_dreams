@@ -165,8 +165,15 @@ class _LearnView extends StatelessWidget {
                   p.status != c.status),
           listener: (context, state) {
             final module = state.selectedModule;
-            if (module == null) return;
             final content = context.read<ModuleContentCubit>();
+            // No classes in this course (or none selected): there is nothing
+            // to fetch, so hand the tabs an empty slot. Returning here instead
+            // left the content cubit on `idle` and the sub-tabs shimmering for
+            // a load that never starts.
+            if (module == null) {
+              content.clear();
+              return;
+            }
             // A locked class has no notes/resources/assignments/announcements
             // to give this student, and a slot card renders its own layout
             // instead of the sub-tabs — neither is worth five requests.
@@ -1175,11 +1182,15 @@ class _LiveClassTabs extends StatelessWidget {
   Widget _tabBody(BuildContext context) {
     return BlocBuilder<ModuleContentCubit, ModuleContentState>(
       builder: (context, content) {
-        // A locked class was never fetched, so say why its tabs are
-        // bare rather than claiming the class has nothing in it.
+        // A locked class was never fetched, and a course with no classes has
+        // no "this class" to talk about — say which it is rather than claiming
+        // the class has nothing in it.
+        final hasClass = content.moduleId != null;
         String emptyText(String note) => content.locked
             ? 'This class unlocks when your enrollment is active.'
-            : note;
+            : hasClass
+            ? note
+            : 'This course has no classes yet.';
         return AnimatedContentSwitcher(
           expand: true,
           child:

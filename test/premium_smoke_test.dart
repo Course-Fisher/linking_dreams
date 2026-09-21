@@ -600,6 +600,9 @@ class _FakeLearnService implements LearnService {
 
   @override
   Future<Result<List<CourseModuleModel>>> fetchModules(int courseId) async {
+    // Course 22: enrolled, but the instructor hasn't published a single class
+    // yet. Nothing to select, so nothing to fetch content for.
+    if (courseId == 22) return const Result.success([]);
     if (courseId == 21) {
       return Result.success(
         datedModules.map(CourseModuleModel.fromJson).toList(),
@@ -2413,6 +2416,27 @@ void main() {
   // app's "today" signal — it has to be findable in a strip of identical day
   // chips, and spelled out in words where a bare date would make the student
   // do the arithmetic.
+  // A course with no published classes has nothing to select, so nothing ever
+  // calls `ModuleContentCubit.load` — the sub-tabs used to shimmer forever on
+  // the cubit's untouched `idle` state.
+  testWidgets('Learn screen says a class-less course is empty, not loading', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(
+      _host(const LearnScreen(courseId: 22, courseTitle: 'PTE Academic')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Notes'), findsOneWidget);
+    expect(find.text('This course has no classes yet.'), findsOneWidget);
+    // The skeleton is what used to sit here indefinitely.
+    expect(find.byType(ShimmerBox), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets("Learn screen marks today's class as Today", (tester) async {
     _usePhoneViewport(tester);
     _signIn();
