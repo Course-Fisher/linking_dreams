@@ -643,3 +643,4 @@ Returns the same course-card shape as the course list/detail endpoints.
 
 
 instrcutor photo is not displayed in instructor detail screen
+in home screen there are many huge vertical unnecessary gaps, remove that 

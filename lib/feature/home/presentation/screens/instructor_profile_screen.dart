@@ -86,8 +86,13 @@ class _ProfileContent extends StatelessWidget {
     final courses = i.courses ?? const <CourseModel>[];
 
     final stats = <({String value, String label})>[
-      if (i.studentsCount != null)
-        (value: _compact(i.studentsCount!), label: 'Total students'),
+      // "Total students" is commented out, not deleted — it comes back once
+      // the numbers are worth showing. Early on the real figure is single
+      // digits, and a stat that reads "4" sells the instructor worse than no
+      // stat at all. The model still parses `studentsCount`; only this row is
+      // withheld.
+      // if (i.studentsCount != null)
+      //   (value: _compact(i.studentsCount!), label: 'Total students'),
       if (i.reviewsCount != null)
         (value: _compact(i.reviewsCount!), label: 'Reviews'),
       if (i.rating != null)

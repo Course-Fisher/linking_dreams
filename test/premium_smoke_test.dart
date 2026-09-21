@@ -2666,6 +2666,10 @@ void main() {
     expect(find.text('About me'), findsOneWidget);
     expect(find.text('My courses (2)'), findsOneWidget);
     expect(find.text('Docker Deep Dive'), findsWidgets);
+    // Withheld while the real figure is small enough to undersell the
+    // instructor — the fake sends 77,166 precisely so a re-enabled row would
+    // be impossible to miss here.
+    expect(find.text('Total students'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
