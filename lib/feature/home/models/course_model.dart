@@ -346,10 +346,14 @@ class CourseModel {
       sections: (json['sections'] as List<dynamic>?)
           ?.map((e) => CourseSectionSummary.fromJson(e as Map<String, dynamic>))
           .toList(),
-      subtitle:
-          json['subtitle'] as String? ??
-          json['shortDescription'] as String? ??
-          json['headline'] as String?,
+      subtitle: _firstNonEmpty(json, const [
+        'subtitle',
+        'sub_title',
+        'shortDescription',
+        'short_description',
+        'headline',
+        'tagline',
+      ]),
       ratingsCount:
           json['ratingsCount'] as int? ??
           json['reviewsCount'] as int? ??
@@ -432,6 +436,19 @@ class CourseModel {
 }
 
 /// Parses a nullable ISO date string; returns null on missing/invalid input.
+/// First of [keys] present as a non-blank string, trimmed; null if none is.
+///
+/// `??` chaining is wrong here: a backend that sends `"subtitle": ""` next to a
+/// populated `shortDescription` would have the empty string win, because `""`
+/// is not null. Every alias is checked for actual content instead.
+String? _firstNonEmpty(Map<String, dynamic> json, List<String> keys) {
+  for (final key in keys) {
+    final value = json[key];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+  }
+  return null;
+}
+
 DateTime? _dateFromJson(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
 

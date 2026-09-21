@@ -68,6 +68,8 @@ class _FakeHomeService implements HomeService {
     json['ratingsCount'] = 1;
     json['ratingBreakdown'] = {'5': 0, '4': 0, '3': 100, '2': 0, '1': 0};
     json['description'] = '<p>A great course.</p>';
+    // Sent under the snake_case alias on purpose — the app has to read it.
+    json['short_description'] = 'Ship real apps, not toy demos.';
     json['whatYouWillLearn'] =
         '<ul><li>Build widgets</li><li>Ship apps</li></ul>';
     json['requirements'] = '<ul><li>A laptop</li></ul>';
@@ -1834,6 +1836,8 @@ void main() {
 
       // The cards have carried the timetable for a while; the detail page —
       // where the decision to buy is actually made — used to show none of it.
+      // The short line under the title, from `short_description`.
+      expect(find.text('Ship real apps, not toy demos.'), findsOneWidget);
       expect(find.text('Online course'), findsOneWidget);
       expect(find.text('Classes 6:00 AM - 8:00 AM'), findsOneWidget);
       expect(find.text('12 Jan - 9 Mar 2026 · 8 weeks'), findsOneWidget);
@@ -4071,6 +4075,43 @@ void main() {
       expect(labelFor(null, null), isNull);
       expect(labelFor('', '   '), isNull);
       expect(labelFor('soon', '25:00'), isNull);
+    });
+  });
+
+  // ── Short description ───────────────────────────────────────────────────
+  // The line under the course title. The backend has no agreed key for it yet
+  // (`GET /courses/:id/preview` documents only `description`), so the parser
+  // takes whichever alias turns up — and ignores blank ones.
+  group('CourseModel.subtitle', () {
+    String? subtitleFor(Map<String, Object?> extra) =>
+        CourseModel.fromJson({..._courseJson(1, 'Course'), ...extra}).subtitle;
+
+    test('accepts every alias, camelCase or snake_case', () {
+      expect(subtitleFor({'subtitle': 'Ship real apps'}), 'Ship real apps');
+      expect(subtitleFor({'sub_title': 'Ship real apps'}), 'Ship real apps');
+      expect(
+        subtitleFor({'shortDescription': 'Ship real apps'}),
+        'Ship real apps',
+      );
+      expect(
+        subtitleFor({'short_description': 'Ship real apps'}),
+        'Ship real apps',
+      );
+      expect(subtitleFor({'headline': 'Ship real apps'}), 'Ship real apps');
+      expect(subtitleFor({'tagline': 'Ship real apps'}), 'Ship real apps');
+    });
+
+    test('a blank alias does not shadow a populated one', () {
+      // `??` chaining got this wrong: `""` is not null, so it won.
+      expect(
+        subtitleFor({'subtitle': '   ', 'short_description': 'The real one'}),
+        'The real one',
+      );
+    });
+
+    test('hides itself when the backend sends none of them', () {
+      expect(subtitleFor({}), isNull);
+      expect(subtitleFor({'subtitle': '', 'headline': '  '}), isNull);
     });
   });
 

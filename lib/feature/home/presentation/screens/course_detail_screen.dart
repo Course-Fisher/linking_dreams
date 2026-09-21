@@ -304,10 +304,14 @@ class _Sheet extends StatelessWidget {
           _CurriculumPreview(sections: course.sections ?? const []),
           _CourseIncludes(course: course),
           _Requirements(course: course),
-          const SizedBox(height: AppConstants.spacingLg),
-          _SectionLabel('Description'),
-          const SizedBox(height: AppConstants.spacingSm),
-          _ExpandableText(text: course.descriptionText),
+          // Guarded like every other block here: an empty description used to
+          // leave a bare "Description" heading with nothing under it.
+          if (course.descriptionText.trim().isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingLg),
+            _SectionLabel('Description'),
+            const SizedBox(height: AppConstants.spacingSm),
+            _ExpandableText(text: course.descriptionText),
+          ],
           _AlsoBought(courses: state.relatedCourses),
           _InstructorsSection(course: course),
           _StudentFeedback(state: state),
