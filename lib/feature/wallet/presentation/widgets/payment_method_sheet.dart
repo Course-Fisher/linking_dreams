@@ -22,7 +22,13 @@ const Duration _sectionSwapDuration = Duration(milliseconds: 240);
 
 /// Bottom sheet opened by "Enroll now" for a paid course — lets the student
 /// pick a purchase option (full course or individual installment bundles) and
-/// payment method (eSewa or manual/QR), plus an optional coupon code.
+/// payment method, plus an optional coupon code.
+///
+/// **eSewa is switched off for now** — the gateway row is commented out in
+/// [_PaymentMethodList] and manual/QR is the only method offered. Everything
+/// behind it (`CheckoutCubit`, `EsewaService`, the SDK, the `_PaymentMethod
+/// .esewa` branch in `_continue`) is untouched, so turning it back on is
+/// uncommenting that row and restoring the default below.
 ///
 /// The two choices are deliberately drawn as *different* UI patterns so they
 /// never read as one long list of look-alike radios: plans are standalone
@@ -104,7 +110,9 @@ class PaymentMethodSheet extends StatefulWidget {
 class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   late _PurchaseOption _purchaseOption;
   CourseBundleModel? _selectedBundle;
-  _PaymentMethod _method = _PaymentMethod.esewa;
+  // Manual/QR while eSewa is switched off — the default has to be a method
+  // the student can actually see selected. Was `_PaymentMethod.esewa`.
+  _PaymentMethod _method = _PaymentMethod.manual;
   late final TextEditingController _couponController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
@@ -218,6 +226,9 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
         : null;
 
     switch (_method) {
+      // Unreachable while the eSewa row is commented out of
+      // [_PaymentMethodList], but kept so switching it back on is a one-line
+      // change — and so the switch stays exhaustive over the enum.
       case _PaymentMethod.esewa:
         checkoutCubit.startCheckout(
           widget.courseId,
@@ -732,14 +743,16 @@ class _PaymentMethodList extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _MethodRow(
-            selected: selected == _PaymentMethod.esewa,
-            icon: Icons.account_balance_wallet_rounded,
-            title: 'Pay with eSewa',
-            subtitle: 'Instant — verified automatically',
-            onTap: () => onChanged(_PaymentMethod.esewa),
-          ),
-          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+          // eSewa is switched off for now — uncomment this row (and the
+          // divider) to bring the gateway back; nothing else has to change.
+          // _MethodRow(
+          //   selected: selected == _PaymentMethod.esewa,
+          //   icon: Icons.account_balance_wallet_rounded,
+          //   title: 'Pay with eSewa',
+          //   subtitle: 'Instant — verified automatically',
+          //   onTap: () => onChanged(_PaymentMethod.esewa),
+          // ),
+          // Divider(height: 1, thickness: 1, color: colors.outlineVariant),
           _MethodRow(
             selected: selected == _PaymentMethod.manual,
             icon: Icons.qr_code_scanner_rounded,

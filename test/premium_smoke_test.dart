@@ -1828,7 +1828,7 @@ void main() {
 
   testWidgets(
     'Course detail: "Enroll now" on a paid course opens the payment method '
-    'picker (eSewa + manual/QR)',
+    'picker (manual/QR only — eSewa is switched off)',
     (tester) async {
       _usePhoneViewport(tester);
       _signIn();
@@ -1842,8 +1842,9 @@ void main() {
 
       expect(find.text('Checkout'), findsOneWidget);
       expect(find.text('Coupon code (optional)'), findsOneWidget);
-      expect(find.text('Pay with eSewa'), findsOneWidget);
       expect(find.text('Manual transaction (pay via QR)'), findsOneWidget);
+      // The gateway row is commented out of PaymentMethodSheet for now.
+      expect(find.text('Pay with eSewa'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1898,7 +1899,7 @@ void main() {
       expect(find.text('No payment needed'), findsOneWidget);
       expect(find.textContaining("You'll be enrolled in FREE"), findsOneWidget);
       expect(find.text('Start a free trial'), findsOneWidget);
-      expect(find.text('Pay with eSewa'), findsNothing);
+      expect(find.text('Manual transaction (pay via QR)'), findsNothing);
       expect(find.text('Coupon code (optional)'), findsNothing);
 
       // Selecting a paid bundle brings the payment step back and the header
@@ -1908,7 +1909,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Rs. 200'), findsWidgets);
-      expect(find.text('Pay with eSewa'), findsOneWidget);
+      expect(find.text('Manual transaction (pay via QR)'), findsOneWidget);
       expect(find.text('Coupon code (optional)'), findsOneWidget);
       expect(find.text('Continue'), findsOneWidget);
       expect(find.text('Start a free trial'), findsNothing);

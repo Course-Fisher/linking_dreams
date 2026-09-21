@@ -119,8 +119,10 @@ class PaymentSlotSection extends StatelessWidget {
           ),
           const SizedBox(height: AppConstants.spacingSm),
           Text(
-            'Pay with eSewa or by QR. Your classes unlock as soon as the '
-            'payment clears.',
+            // eSewa is switched off for now; restore
+            // 'Pay with eSewa or by QR. …' when the gateway row comes back in
+            // PaymentMethodSheet.
+            'Pay by QR. Your classes unlock as soon as the payment clears.',
             textAlign: TextAlign.center,
             style: context.textTheme.labelSmall?.copyWith(
               color: colors.onSurfaceVariant,
