@@ -29,6 +29,12 @@ class FeaturedCourseCard extends StatelessWidget {
       child: SizedBox(
         width: 300,
         child: Column(
+          // States the card's own sizing rather than inheriting it. A rail
+          // gives its cards unbounded height, under which `max` already
+          // collapses to this — but a card that is put anywhere bounded
+          // (a grid cell, a SizedBox) should still be its content's height
+          // and not stretch to fill.
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AspectRatio(

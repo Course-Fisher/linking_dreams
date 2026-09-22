@@ -52,6 +52,11 @@ Map<String, dynamic> _courseJson(int id, String title) => {
 };
 
 class _FakeHomeService implements HomeService {
+  /// Flips Home's three course sections to empty, so a test can assert that a
+  /// section with nothing in it hides its header too. Set it inside a test and
+  /// reset it with `addTearDown`.
+  static bool emptyCourseSections = false;
+
   /// Mirrors `GET /courses/:id/preview`: HTML rich-text fields, sections with
   /// their lessons embedded, and `myEnrollmentStatus`.
   @override
@@ -243,8 +248,21 @@ class _FakeHomeService implements HomeService {
       ]);
 
   @override
-  Future<Result<List<CourseModel>>> fetchFeatured() async =>
-      const Result.success([]);
+  /// Home's three course sections were all empty here, so nothing in the
+  /// suite ever laid out a rail — which is how a rail that ended 108 logical
+  /// pixels below its own cards shipped unnoticed. Each section now returns
+  /// courses shaped like the live catalogue: no `avgRating`, so the rating row
+  /// collapses and the cards are well short of the worst case a fixed rail
+  /// height has to assume.
+  Future<Result<List<CourseModel>>> fetchFeatured() async => Result.success(
+    emptyCourseSections
+        ? const []
+        : [
+            CourseModel.fromJson(
+              _courseJson(7, 'Featured: Data Science')..['isFeatured'] = true,
+            ),
+          ],
+  );
 
   @override
   /// The **verbatim shape** of the live `GET /instructors/:id`: headline, bio,
@@ -267,12 +285,37 @@ class _FakeHomeService implements HomeService {
       );
 
   @override
-  Future<Result<List<CourseModel>>> fetchRecommended() async =>
-      const Result.success([]);
+  Future<Result<List<CourseModel>>> fetchRecommended() async => Result.success(
+    emptyCourseSections
+        ? const []
+        : [
+            // A two-line title and a one-line title, so a rail has cards of
+            // differing heights to align.
+            CourseModel.fromJson(
+              _courseJson(
+                11,
+                'Entrance Preparation Class For Finland  - English',
+              )..['avgRating'] = null,
+            ),
+            CourseModel.fromJson(
+              _courseJson(12, 'Node Basics')..['avgRating'] = null,
+            ),
+          ],
+  );
 
   @override
-  Future<Result<List<CourseModel>>> fetchPopular() async =>
-      const Result.success([]);
+  Future<Result<List<CourseModel>>> fetchPopular() async => Result.success(
+    emptyCourseSections
+        ? const []
+        : [
+            CourseModel.fromJson(
+              _courseJson(13, 'Popular: Flutter Widgets')..['avgRating'] = null,
+            ),
+            CourseModel.fromJson(
+              _courseJson(14, 'Popular: Dart Streams')..['avgRating'] = null,
+            ),
+          ],
+  );
 
   @override
   Future<Result<List<CourseModel>>> searchCourses({
@@ -362,6 +405,13 @@ class _FakeLearningService implements LearningService {
 /// the rest exercise the placements and the course targeting the single live
 /// ad can't.
 class _FakeAdvertisementService implements AdvertisementService {
+  _FakeAdvertisementService({this.noAds = false});
+
+  /// Serves an empty inventory — the case where every self-hiding promo slot
+  /// on a screen collapses at once, which is what exposes a gap left behind by
+  /// one of them.
+  final bool noAds;
+
   int fetchCount = 0;
 
   static Map<String, dynamic> _json(
@@ -395,7 +445,7 @@ class _FakeAdvertisementService implements AdvertisementService {
   }) async {
     if (screen != null) screenRequests.add(screen);
     fetchCount++;
-    if (page > 1) return const Result.success(AdvertisementPage.empty);
+    if (noAds || page > 1) return const Result.success(AdvertisementPage.empty);
     final rows = [..._inventory, if (screen != null) ..._lateAds];
     return Result.success(
       AdvertisementPage.fromJson({
@@ -1332,7 +1382,20 @@ void _usePhoneViewport(WidgetTester tester) {
 /// BaseScaffoldWrapper's ScreenUtil and go_router lookups resolve.
 Widget _host(Widget child) {
   final router = GoRouter(
-    routes: [GoRoute(path: '/', builder: (context, state) => child)],
+    routes: [
+      GoRoute(
+        path: '/',
+        // The app's nav shell provides this above every screen, and any course
+        // card renders a WishlistHeartButton that reads it. Without it here,
+        // a test that shows a course card dies on ProviderNotFoundException
+        // rather than on whatever it was actually asserting. `.value`, because
+        // the cubit is an app-wide singleton and must survive the route.
+        builder: (context, state) => BlocProvider<WishlistCubit>.value(
+          value: locator<WishlistCubit>(),
+          child: child,
+        ),
+      ),
+    ],
   );
   return ScreenUtilInit(
     designSize: const Size(375, 812),
@@ -2574,10 +2637,48 @@ void main() {
     expect(find.text('Edit occupation and interests'), findsOneWidget);
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
-    // The fake service returns an empty recommended list — the section
-    // (including its header) should hide itself entirely rather than show
-    // a header with nothing underneath.
+    // The sections render, and as rails. ("Popular courses" is below the fold
+    // on a phone and the list is lazy — the tall-viewport test covers it.)
+    expect(find.text('Recommended for you'), findsOneWidget);
+    expect(find.byType(CourseRail), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a course section with nothing in it hides its header too', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    _FakeHomeService.emptyCourseSections = true;
+    addTearDown(() => _FakeHomeService.emptyCourseSections = false);
+
+    await tester.pumpWidget(
+      _host(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..loadDashboard(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Past the state switcher's cross-fade, or the outgoing child is still in
+    // the tree and every finder sees the previous dashboard.
+    await tester.pump(const Duration(milliseconds: 800));
+
+    // A header with nothing underneath is worse than no section.
     expect(find.text('Recommended for you'), findsNothing);
+    expect(find.text('Featured courses'), findsNothing);
+    // Popular keeps its header and says so in words, because the category
+    // chips filter it — an empty result there is an answer, not an absence.
+    expect(find.text('No courses to show yet.'), findsOneWidget);
+    expect(find.text('Boost your value'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2703,6 +2804,185 @@ void main() {
       find.byType(AdaptiveImage).first,
     );
     expect(avatar.imageUrl, seed.avatarUrl);
+    expect(tester.takeException(), isNull);
+  });
+
+  // ── Home layout ───────────────────────────────────────────────────────────
+  // Two complaints, both about vertical space the user never asked for: a
+  // rail sized for a worst case its cards never reach, and a gap left behind
+  // by a section that hid itself.
+
+  testWidgets('a rail is exactly as tall as its tallest card', (tester) async {
+    tester.view.physicalSize = const Size(375, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // One card with everything (rating row + Bestseller badge) and one with
+    // neither — the live catalogue is all of the second kind.
+    final tall = CourseModel.fromJson(
+      _courseJson(1, 'Entrance Preparation Class For Finland  - English')
+        ..addAll({'avgRating': 4.5, 'isFeatured': true}),
+    );
+    final short = CourseModel.fromJson(
+      _courseJson(2, 'Graphic Design with AI')
+        ..addAll({'avgRating': null, 'isFeatured': false}),
+    );
+
+    await tester.pumpWidget(
+      _host(
+        Scaffold(
+          body: ListView(
+            children: [
+              CourseRail(
+                itemCount: 2,
+                itemBuilder: (context, i) =>
+                    CourseCard(course: i == 0 ? tall : short),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final railHeight = tester.getSize(find.byType(CourseRail)).height;
+    final tallHeight = tester.getSize(find.byType(CourseCard).at(0)).height;
+    final shortHeight = tester.getSize(find.byType(CourseCard).at(1)).height;
+
+    // The regression: the rail used to be a `SizedBox(height: 316)` chosen for
+    // the worst case, so on live data it ended 108 logical pixels below the
+    // last thing a card drew.
+    expect(railHeight, tallHeight, reason: 'rail = its tallest card');
+    expect(
+      shortHeight,
+      lessThan(tallHeight),
+      reason: 'a card sizes to its own content, it does not stretch',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a promo slot that hides itself leaves no gap behind', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    _signIn();
+
+    // `/banners` is empty in practice and the ad inventory can be too. With
+    // both collapsed, every separator written as their *sibling* is drawn over
+    // nothing — which is what this measures.
+    locator
+      ..unregister<AdvertisementService>()
+      ..registerLazySingleton<AdvertisementService>(
+        () => _FakeAdvertisementService(noAds: true),
+      )
+      ..unregister<AdvertisementCubit>()
+      ..registerLazySingleton<AdvertisementCubit>(
+        () => AdvertisementCubit(locator<AdvertisementService>()),
+      );
+    addTearDown(() {
+      locator
+        ..unregister<AdvertisementService>()
+        ..registerLazySingleton<AdvertisementService>(
+          _FakeAdvertisementService.new,
+        )
+        ..unregister<AdvertisementCubit>()
+        ..registerLazySingleton<AdvertisementCubit>(
+          () => AdvertisementCubit(locator<AdvertisementService>()),
+        );
+    });
+
+    await tester.pumpWidget(
+      _host(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..ensureLoaded(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Sponsored'), findsNothing, reason: 'both slots empty');
+
+    // The header above the two collapsed slots, and the hero below them.
+    final headerBottom = tester
+        .getBottomLeft(find.text('Edit occupation and interests'))
+        .dy;
+    final heroTop = tester.getTopLeft(find.text('Boost your value')).dy;
+    final gap = heroTop - headerBottom;
+
+    // One gap, not three. Before this, the banner slot's separator and the
+    // one after the ad strip both survived their sections collapsing, so the
+    // hero sat two extra `spacingLg`s down the page.
+    expect(
+      gap,
+      lessThan(AppConstants.spacingLg * 2),
+      reason: 'collapsed sections left $gap logical pixels of nothing behind',
+    );
+    expect(gap, greaterThan(0), reason: 'still separated from the header');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every course section on Home scrolls sideways', (tester) async {
+    tester.view.physicalSize = const Size(375, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    _signIn();
+
+    await tester.pumpWidget(
+      _host(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<HomeCubit>.value(
+              value: locator<HomeCubit>()..ensureLoaded(),
+            ),
+            BlocProvider<AdvertisementCubit>.value(
+              value: locator<AdvertisementCubit>()..ensureLoaded(),
+            ),
+          ],
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Recommended, Featured and Popular. Popular was a vertical Column of
+    // CourseListTile and grew the page with the catalogue.
+    expect(find.byType(CourseRail), findsNWidgets(3));
+    expect(
+      find.byType(CourseListTile),
+      findsNothing,
+      reason: 'no list of courses on Home stacks vertically',
+    );
+    expect(find.text('Popular courses'), findsOneWidget);
+
+    // Every section puts the same gap between its heading and its content.
+    // Popular's was 12 where the others were 16 — a `spacingXs` plus a
+    // per-branch padding, which also gave its error card 4 and its empty line
+    // 28. Comparing sections rather than asserting a number keeps this honest
+    // if the house measurement ever changes.
+    //
+    // The rails are in layout order: Recommended, Featured, Popular.
+    double gapAbove(int railIndex, String heading) =>
+        tester.getTopLeft(find.byType(CourseRail).at(railIndex)).dy -
+        tester.getBottomLeft(find.text(heading)).dy;
+
+    expect(
+      gapAbove(2, 'Popular courses'),
+      gapAbove(0, 'Recommended for you'),
+      reason: 'one header-to-content gap across sections',
+    );
     expect(tester.takeException(), isNull);
   });
 

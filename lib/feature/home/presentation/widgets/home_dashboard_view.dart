@@ -13,7 +13,7 @@ import '../../models/index.dart';
 import 'banner_carousel.dart';
 import 'category_chip_list.dart';
 import 'course_card.dart';
-import 'course_list_tile.dart';
+import 'course_rail.dart';
 import 'featured_course_card.dart';
 
 /// Premium Udemy-style Home dashboard: a gradient hero with greeting + search,
@@ -66,30 +66,36 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             onEditInterests: () => context.pushNamed(AppRoutes.preferences),
           ),
         ),
-        const SizedBox(height: AppConstants.spacingLg),
+        // Every gap on this screen is a *leading* gap owned by the thing
+        // below it, and a section that can vanish owns its own. A gap written
+        // as a sibling of a collapsible section outlives it: `/banners` is
+        // empty in practice, so the spacing that used to sit here was drawn
+        // above a `SizedBox.shrink()` every single time.
         switch (data.banners) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
-          Success(:final data) => BannerCarousel(banners: data),
-          ResultFailure(:final failure) => SectionErrorView(
-            failure: failure,
-            onRetry: cubit.retryBanners,
+          Success(:final data) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: BannerCarousel(banners: data),
+          ),
+          ResultFailure(:final failure) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: SectionErrorView(
+              failure: failure,
+              onRetry: cubit.retryBanners,
+            ),
           ),
         },
         // Paid placement shares the editorial banner's slot: both are
         // full-width promo strips on the same shell, and the Sponsored tag is
         // what tells them apart. `/banners` is empty in practice, so in the
-        // normal case only one of the two ever draws.
-        AdvertisementStrip(
+        // normal case only one of the two ever draws — and because each now
+        // carries its own leading gap, whichever draws is spaced correctly and
+        // neither leaves one behind.
+        const AdvertisementStrip(
           screen: AdScreen.home,
           placement: AdPlacement.top,
-          // `/banners` is empty in practice, so the ad normally inherits the
-          // gap already sitting above the (collapsed) banner slot. On the rare
-          // day both have content they get a gap between them instead of
-          // touching.
-          padding: EdgeInsets.only(
-            top: _hasBanners(data) ? AppConstants.spacingLg : 0,
-          ),
         ),
+        // Safe as a sibling: the hero below always draws.
         const SizedBox(height: AppConstants.spacingLg),
         // Fixed marketing copy for the serif hero (Udemy's "Boost your value"
         // block) — edit these two strings to change the headline/subtitle.
@@ -105,12 +111,12 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           delay: const Duration(milliseconds: 140),
           child: _SearchField(onTap: () => context.pushNamed(AppRoutes.search)),
         ),
-        const SizedBox(height: AppConstants.spacingLg),
         switch (data.categories) {
           Success(:final data) when data.isEmpty => const SizedBox.shrink(),
           Success(:final data) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SizedBox(height: AppConstants.spacingLg),
               const SectionHeader(title: 'Categories'),
               const SizedBox(height: AppConstants.spacingMd),
               CategoryChipList(
@@ -124,9 +130,12 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               ),
             ],
           ),
-          ResultFailure(:final failure) => SectionErrorView(
-            failure: failure,
-            onRetry: cubit.retryCategories,
+          ResultFailure(:final failure) => Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+            child: SectionErrorView(
+              failure: failure,
+              onRetry: cubit.retryCategories,
+            ),
           ),
         },
         // Mid-page slot: after the user has picked a category and before the
@@ -150,24 +159,16 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                 onAction: () => context.pushNamed(AppRoutes.search),
               ),
               const SizedBox(height: AppConstants.spacingMd),
-              SizedBox(
-                // Tall enough for the worst case: two-line title, teacher,
-                // schedule pill, rating, price and the Bestseller badge.
-                height: 316,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: data.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: AppConstants.spacingMd),
-                  itemBuilder: (context, index) {
-                    final course = data[index];
-                    return CourseCard(
-                      course: course,
-                      onTap: () => _openCourseDetail(course.id),
-                      overlay: WishlistHeartButton(course: course, size: 18),
-                    );
-                  },
-                ),
+              CourseRail(
+                itemCount: data.length,
+                itemBuilder: (context, index) {
+                  final course = data[index];
+                  return CourseCard(
+                    course: course,
+                    onTap: () => _openCourseDetail(course.id),
+                    overlay: WishlistHeartButton(course: course, size: 18),
+                  );
+                },
               ),
             ],
           ),
@@ -193,24 +194,16 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                 onAction: () => context.pushNamed(AppRoutes.search),
               ),
               const SizedBox(height: AppConstants.spacingMd),
-              SizedBox(
-                // Same anatomy as the rail above at a larger type scale, plus
-                // the schedule pill.
-                height: 348,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: data.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: AppConstants.spacingMd),
-                  itemBuilder: (context, index) {
-                    final course = data[index];
-                    return FeaturedCourseCard(
-                      course: course,
-                      onTap: () => _openCourseDetail(course.id),
-                      overlay: WishlistHeartButton(course: course, size: 18),
-                    );
-                  },
-                ),
+              CourseRail(
+                itemCount: data.length,
+                itemBuilder: (context, index) {
+                  final course = data[index];
+                  return FeaturedCourseCard(
+                    course: course,
+                    onTap: () => _openCourseDetail(course.id),
+                    overlay: WishlistHeartButton(course: course, size: 18),
+                  );
+                },
               ),
             ],
           ),
@@ -230,16 +223,22 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           actionLabel: 'See all',
           onAction: () => context.pushNamed(AppRoutes.search),
         ),
-        const SizedBox(height: AppConstants.spacingXs),
+        // One header-to-content gap, the same `spacingMd` every other section
+        // uses. It was `spacingXs` plus a per-branch padding, which handed the
+        // rail 12, the error card 4 and the empty line 28 — three different
+        // answers to one question, and none of them the house measurement.
+        const SizedBox(height: AppConstants.spacingMd),
         switch (data.popular) {
           ResultFailure(:final failure) => SectionErrorView(
             failure: failure,
             onRetry: cubit.retryPopular,
           ),
           Success() when filteredPopular.isEmpty => Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: AppConstants.spacingLg,
-            ),
+            // Trailing only — the gap above is the header's, like everywhere
+            // else. The section deliberately keeps its header here rather than
+            // hiding: the category chips filter it, so "nothing matched" is an
+            // answer and needs the heading to say which question it answers.
+            padding: const EdgeInsets.only(bottom: AppConstants.spacingLg),
             child: Text(
               'No courses to show yet.',
               style: context.textTheme.bodyMedium?.copyWith(
@@ -247,19 +246,21 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               ),
             ),
           ),
-          Success() => Column(
-            children: [
-              for (final course in filteredPopular)
-                CourseListTile(
-                  course: course,
-                  onTap: () => _openCourseDetail(course.id),
-                  trailing: WishlistHeartButton(
-                    course: course,
-                    size: 20,
-                    filledBackground: false,
-                  ),
-                ),
-            ],
+          // A rail, not a vertical list. As a Column this section grew with
+          // the catalogue and pushed everything below it — the ad slot
+          // included — past the end of the page. Every course section on Home
+          // now scrolls sideways, so the page's own scroll stays short enough
+          // to take in.
+          Success() => CourseRail(
+            itemCount: filteredPopular.length,
+            itemBuilder: (context, index) {
+              final course = filteredPopular[index];
+              return CourseCard(
+                course: course,
+                onTap: () => _openCourseDetail(course.id),
+                overlay: WishlistHeartButton(course: course, size: 18),
+              );
+            },
           ),
         },
         // Closing slot. `placement` has three documented values and each needs
@@ -273,14 +274,6 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
       ],
     );
   }
-
-  /// Whether the editorial banner slot actually drew anything — a failed or
-  /// empty `/banners` collapses to nothing, and the ad below it should then
-  /// inherit that slot's gap rather than adding a second one.
-  static bool _hasBanners(HomeData data) => switch (data.banners) {
-    Success(:final data) => data.isNotEmpty,
-    ResultFailure() => false,
-  };
 }
 
 /// Udemy-style welcome header: an initials/photo avatar, a `Welcome, {name}`

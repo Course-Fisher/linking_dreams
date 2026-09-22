@@ -7,6 +7,14 @@ import '../../../../core/index.dart';
 class HomeSkeleton extends StatelessWidget {
   const HomeSkeleton({super.key});
 
+  /// Measured from the real cards, not guessed: a [CourseCard] rail renders
+  /// 208 logical pixels on the live catalogue and 252 at its tallest, a
+  /// [FeaturedCourseCard] rail 290 and 334. The live figure is the one to
+  /// match — a skeleton sized for the worst case leaves the layout jumping
+  /// *up* when content arrives, which is the same dead space this replaced.
+  static const double _railHeight = 208;
+  static const double _featuredRailHeight = 290;
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -74,35 +82,46 @@ class HomeSkeleton extends StatelessWidget {
         const ShimmerBox(width: 180, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
-          height: 268,
+          height: _railHeight,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 3,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
-            itemBuilder: (_, _) => const ShimmerBox(width: 172, height: 268),
+            itemBuilder: (_, _) =>
+                const ShimmerBox(width: 172, height: _railHeight),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         const ShimmerBox(width: 160, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
         SizedBox(
-          height: 326,
+          height: _featuredRailHeight,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: 2,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppConstants.spacingMd),
-            itemBuilder: (_, _) => const ShimmerBox(width: 300, height: 326),
+            itemBuilder: (_, _) =>
+                const ShimmerBox(width: 300, height: _featuredRailHeight),
           ),
         ),
         const SizedBox(height: AppConstants.spacingLg),
         const ShimmerBox(width: 140, height: 22),
         const SizedBox(height: AppConstants.spacingMd),
-        for (var i = 0; i < 3; i++) ...[
-          const ShimmerBox(height: 80),
-          const SizedBox(height: AppConstants.spacingMd),
-        ],
+        // Popular is a rail too now; three stacked 80px rows here would have
+        // the page collapse to a third of its height the moment data landed.
+        SizedBox(
+          height: _railHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: 3,
+            separatorBuilder: (_, _) =>
+                const SizedBox(width: AppConstants.spacingMd),
+            itemBuilder: (_, _) =>
+                const ShimmerBox(width: 172, height: _railHeight),
+          ),
+        ),
       ],
     );
   }
