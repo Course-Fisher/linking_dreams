@@ -77,12 +77,30 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
-	<!-- The app's own URL scheme, `linking_dreams://`. Claimed here so iOS
+	<!-- The app's own URL scheme, `linkingdreams://`. Claimed here so iOS
 	     hands the app back the payment gateway's return URL, and so the
 	     notification deep links the API mints
-	     (`linking_dreams://module/88?courseId=12`) open this app when they're
+	     (`linkingdreams://module/88?courseId=12`) open this app when they're
 	     followed from outside it. Push *taps* don't go through the scheme —
-	     FCM hands `data.deepLink` straight to Dart. -->
+	     FCM hands `data.deepLink` straight to Dart.
+
+	     No underscore, deliberately. App Store Connect rejects an upload whose
+	     scheme isn't RFC1738-shaped (a letter, then alphanumerics / `.` / `-` /
+	     `+` only), so `linking_dreams` fails TestFlight processing even though
+	     iOS itself registers it happily at runtime. Android claims both
+	     spellings and Dart's parser accepts both, so links already minted with
+	     the underscore keep working everywhere except an externally-followed
+	     iOS link. -->
+	<!-- Export compliance, answered once here instead of per-upload in App Store
+	     Connect. `false` = this app uses no non-exempt encryption: traffic is
+	     HTTPS (ATS/URLSession under Dio) and the only key material touched is
+	     `flutter_secure_storage`, i.e. the system Keychain. Both are Apple-
+	     provided and exempt. Without this key a build finishes processing and
+	     then parks at "Missing Compliance", where testers see "No Builds
+	     Available" exactly as if nothing had been uploaded. Revisit if the app
+	     ever ships its own crypto. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -92,7 +110,7 @@
 			<string>com.linkingdreams.deeplink</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>linking_dreams</string>
+				<string>linkingdreams</string>
 			</array>
 		</dict>
 	</array>

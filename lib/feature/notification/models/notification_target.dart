@@ -1,7 +1,7 @@
 /// Where a notification points, as computed **by the server**.
 ///
 /// The API returns two derived fields on every notification — `target`
-/// (`{ type, id, courseId }`) and `deepLink` (`linking_dreams://module/88?courseId=12`)
+/// (`{ type, id, courseId }`) and `deepLink` (`linkingdreams://module/88?courseId=12`)
 /// — and the app must use those rather than deriving a destination from
 /// `type` + `relatedId` itself. The mapping is deliberately not guessable:
 ///
@@ -39,7 +39,7 @@ enum NotificationTargetType {
   const NotificationTargetType(this.wire);
 
   /// The value the API sends in `target.type` / the FCM `data.targetType`, and
-  /// the host segment of a `linking_dreams://` deep link.
+  /// the host segment of a `linkingdreams://` deep link.
   final String wire;
 
   static NotificationTargetType fromWire(String? value) {
@@ -88,13 +88,17 @@ class NotificationTarget {
 
   /// The app's URL scheme (payment-return flow uses the same one). The docs
   /// have spelled it both ways over revisions, so [schemes] accepts either.
-  static const String scheme = 'linking_dreams';
+  ///
+  /// **No underscore.** App Store Connect rejects an upload whose scheme isn't
+  /// RFC1738-shaped, so iOS registers `linkingdreams` only; Android claims both.
+  static const String scheme = 'linkingdreams';
 
   /// Accepted spellings of [scheme] — the screen-mapping doc writes
-  /// `linkingdreams://` while the payment-return flow registered
+  /// `linkingdreams://` while the payment-return flow originally registered
   /// `linking_dreams://`. The parser tolerates both rather than betting on
-  /// which one the backend actually mints.
-  static const List<String> schemes = ['linking_dreams', 'linkingdreams'];
+  /// which one the backend actually mints, and the underscored form stays
+  /// accepted for links minted before the rename.
+  static const List<String> schemes = ['linkingdreams', 'linking_dreams'];
 
   /// Whether this target names a screen this build can actually open. False for
   /// [NotificationTargetType.unknown] and for a target with no id (other than
@@ -116,20 +120,22 @@ class NotificationTarget {
     );
   }
 
-  /// Rebuilds a target from a `linking_dreams://{type}/{id}?courseId={n}` URL.
+  /// Rebuilds a target from a `linkingdreams://{type}/{id}?courseId={n}` URL.
   ///
   /// **FCM-only.** Per the screen-mapping doc, `deepLink` exists for the push
   /// consumer; in-app rows are routed from their `target` object and never
   /// touch this. It backs [fromPushData] when a push lacks the explicit
   /// `targetType`/`targetId` fields, and externally-opened URLs.
   ///
-  /// **`Uri.parse` cannot be handed one of these URLs whole.** RFC 3986 allows
-  /// only letters, digits, `+`, `-` and `.` in a scheme, so the underscore in
-  /// `linking_dreams` makes the string an invalid URI and `Uri.tryParse`
-  /// returns null for *every* link the API mints. (Android and iOS are both
-  /// lenient enough to register the scheme anyway, which is why it works as an
-  /// app link.) So the prefix is stripped by hand and the remainder — a plain
-  /// relative reference — is what gets parsed.
+  /// **`Uri.parse` cannot be handed a legacy URL whole.** RFC 3986 allows only
+  /// letters, digits, `+`, `-` and `.` in a scheme, so the underscore in the
+  /// old `linking_dreams` spelling makes the string an invalid URI and
+  /// `Uri.tryParse` returns null for every link minted that way — which is
+  /// also why App Store Connect refuses to register it. (Android and iOS are
+  /// both lenient enough at *runtime*, which is why it worked as an app link
+  /// until upload.) So the prefix is stripped by hand and the remainder — a
+  /// plain relative reference — is what gets parsed; that keeps both spellings
+  /// working here regardless.
   static NotificationTarget? tryParseDeepLink(String? url) {
     if (url == null) return null;
     var raw = url.trim();

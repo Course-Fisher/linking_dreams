@@ -30,7 +30,7 @@ class LearnScreen extends StatelessWidget {
   final String? courseTitle;
 
   /// The live class to open on, when arriving from a notification deep link
-  /// (`linking_dreams://module/88?courseId=12`). Ignored if the course doesn't
+  /// (`linkingdreams://module/88?courseId=12`). Ignored if the course doesn't
   /// contain it; otherwise the screen picks the first playable module.
   final int? initialModuleId;
 

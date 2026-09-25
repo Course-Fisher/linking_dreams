@@ -6,10 +6,12 @@
 // client-side (`quiz_passed` → a course, `transaction_completed` → a course
 // while `transaction_initiated` → a transaction), plus the shapes each of the
 // three transports uses: REST/SSE JSON (real numbers), the FCM `data` block
-// (every value a string), and the raw `linking_dreams://` URL.
+// (every value a string), and the raw `linkingdreams://` URL.
 //
 // Navigation itself isn't exercised here — that needs a router — but every
 // decision it makes comes from the `NotificationTarget` these tests pin down.
+import 'dart:io';
+
 import 'package:course_fisher/feature/notification/index.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -502,6 +504,75 @@ void main() {
             reason: '${key.wire} gates $type, which students never receive',
           );
         }
+      }
+    });
+  });
+
+  // The scheme the app *registers* is not just a string — App Store Connect
+  // validates its shape and fails the upload during TestFlight processing:
+  // "URL schemes need to begin with an alphabetic character, and be comprised
+  // of alphanumeric characters, the period, the hyphen or the plus sign only"
+  // (RFC1738). `linking_dreams` shipped with an underscore and was rejected
+  // there, having worked fine on both devices at runtime — so the rule is
+  // pinned here, where it fails in seconds instead of after an archive upload.
+  group('registered URL schemes', () {
+    // RFC1738 as Apple's validator applies it.
+    final valid = RegExp(r'^[A-Za-z][A-Za-z0-9.+-]*$');
+
+    test('the iOS scheme passes App Store Connect validation', () {
+      final plist = File('ios/Runner/Info.plist').readAsStringSync();
+      final schemes =
+          RegExp(
+                r'<key>CFBundleURLSchemes</key>\s*<array>(.*?)</array>',
+                dotAll: true,
+              )
+              .allMatches(plist)
+              .expand(
+                (m) => RegExp(
+                  r'<string>(.*?)</string>',
+                ).allMatches(m.group(1)!).map((s) => s.group(1)!),
+              )
+              .toList();
+
+      expect(schemes, isNotEmpty, reason: 'Info.plist claims no URL scheme');
+      for (final scheme in schemes) {
+        expect(
+          valid.hasMatch(scheme),
+          isTrue,
+          reason:
+              '`$scheme` is not RFC1738-shaped; App Store Connect rejects the '
+              'upload. Underscores are the usual culprit.',
+        );
+      }
+      // iOS registers the canonical spelling; the underscored one cannot be
+      // claimed here at all, so Dart must agree on which one links now use.
+      expect(schemes, contains(NotificationTarget.scheme));
+    });
+
+    test('the canonical scheme is one Android claims too', () {
+      final manifest = File(
+        'android/app/src/main/AndroidManifest.xml',
+      ).readAsStringSync();
+      expect(
+        manifest,
+        contains('android:scheme="${NotificationTarget.scheme}"'),
+        reason: 'Android must claim the scheme iOS registers',
+      );
+      // Android is lenient about underscores, so the legacy spelling stays
+      // claimed there for links the backend already minted.
+      expect(manifest, contains('android:scheme="linking_dreams"'));
+    });
+
+    test('both spellings still parse, whichever the backend mints', () {
+      expect(NotificationTarget.schemes, contains('linkingdreams'));
+      expect(NotificationTarget.schemes, contains('linking_dreams'));
+      for (final scheme in NotificationTarget.schemes) {
+        final target = NotificationTarget.tryParseDeepLink(
+          '$scheme://module/88?courseId=12',
+        );
+        expect(target?.type, NotificationTargetType.module);
+        expect(target?.id, 88);
+        expect(target?.courseId, 12);
       }
     });
   });

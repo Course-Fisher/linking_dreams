@@ -126,7 +126,7 @@ abstract final class AppRouter {
           // before any data loads.
           final title = state.extra is String ? state.extra as String : null;
           // `?moduleId=` comes from a notification deep link
-          // (`linking_dreams://module/88?courseId=12`) and opens that live class
+          // (`linkingdreams://module/88?courseId=12`) and opens that live class
           // instead of the first playable one.
           return LearnScreen(
             courseId: courseId,

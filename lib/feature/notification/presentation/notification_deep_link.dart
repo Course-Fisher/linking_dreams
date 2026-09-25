@@ -150,7 +150,7 @@ abstract final class NotificationDeepLink {
     );
   }
 
-  /// Opens a `linking_dreams://…` URL. Returns false for a URL this build has
+  /// Opens a `linkingdreams://…` URL. Returns false for a URL this build has
   /// no screen for, or one belonging to another scheme.
   static bool openUrl(String? url) {
     AppLogger.i('TAP url $url', name: _tag);

@@ -19,7 +19,7 @@ import 'notification_payload_log.dart';
 /// ```json
 /// { "notificationId": "1042", "type": "class_reminder",
 ///   "targetType": "module", "targetId": "88", "courseId": "12",
-///   "deepLink": "linking_dreams://module/88?courseId=12" }
+///   "deepLink": "linkingdreams://module/88?courseId=12" }
 /// ```
 ///
 /// Every value is a **string** — FCM allows nothing else in a data block — so
@@ -40,7 +40,7 @@ class PushMessage {
     return int.tryParse('$raw');
   }
 
-  /// The raw `linking_dreams://…` URL, for logging. Route with [target].
+  /// The raw `linkingdreams://…` URL, for logging. Route with [target].
   String? get deepLink {
     final value = data['deepLink']?.toString().trim();
     return value == null || value.isEmpty ? null : value;

@@ -84,7 +84,7 @@ allows nothing else:
   "targetType": "module",
   "targetId": "88",
   "courseId": "12",                                    // only when there's course context
-  "deepLink": "linking_dreams://module/88?courseId=12"
+  "deepLink": "linkingdreams://module/88?courseId=12"
 }
 ```
 
@@ -148,7 +148,7 @@ encodes a `List` as `type=a&type=b` — see `NotificationQuery.toQueryParameters
       "targetCourseId": null,    // RAW column — ditto
       "createdAt": "2026-08-16T09:00:00.000Z",
       "target": { "type": "module", "id": 88, "courseId": 12 },   // COMPUTED
-      "deepLink": "linking_dreams://module/88?courseId=12"        // COMPUTED
+      "deepLink": "linkingdreams://module/88?courseId=12"        // COMPUTED
     }
   ],
   "page": 1,
@@ -360,10 +360,12 @@ Push payloads carry `targetType`/`targetId`/`courseId` plus a
 `deepLink` URL; `NotificationTarget.fromPushData` prefers the explicit fields
 and falls back to parsing the URL.
 
-> **`Uri.parse` cannot read these URLs whole.** RFC 3986 forbids `_` in a
+> **`Uri.parse` cannot read a legacy URL whole.** RFC 3986 forbids `_` in a
 > scheme, so `Uri.tryParse` returns null for `linking_dreams://…`.
 > `tryParseDeepLink` strips the prefix by hand — and accepts **both** spellings
-> the docs have used (`linking_dreams://` and `linkingdreams://`).
+> the docs have used (`linkingdreams://`, now canonical, and the legacy
+> `linking_dreams://`). The same rule is why the underscored scheme can't be
+> registered on iOS any more; see [Native setup](#native-setup).
 
 ---
 
@@ -391,21 +393,32 @@ Firebase (`course-fisher-2f8f2`) is wired for both platforms:
 - **Android** — `google-services.json`, the FlutterFire Gradle plugin, the
   `POST_NOTIFICATIONS` runtime permission (API 33+), the
   `FLUTTER_NOTIFICATION_CLICK` intent filter that routes taps back into Dart,
-  and a `VIEW` intent filter claiming `android:scheme="linking_dreams"`.
+  and a `VIEW` intent filter claiming `android:scheme="linkingdreams"` **and**
+  the legacy `android:scheme="linking_dreams"`.
 - **iOS** — `GoogleService-Info.plist`, the `remote-notification` background
-  mode, and `CFBundleURLTypes` claiming the `linking_dreams` scheme. The visible
+  mode, and `CFBundleURLTypes` claiming the `linkingdreams` scheme. The visible
   alert additionally needs the **Push Notifications** capability on the Runner
   target and an APNs key uploaded to the Firebase console; both are
   Xcode/console steps, not repo changes.
 
-The scheme registration is what lets the OS hand this app a `linking_dreams://`
+> **The iOS scheme must not contain an underscore.** `linking_dreams` registers
+> fine at runtime, but App Store Connect fails the upload during TestFlight
+> processing: *"The following URL schemes found in your app are not in the
+> correct format … schemes need to begin with an alphabetic character, and be
+> comprised of alphanumeric characters, the period, the hyphen or the plus sign
+> only (RFC1738)."* So iOS claims `linkingdreams` only. Android is lenient and
+> keeps both claimed, and `NotificationTarget.schemes` parses both, so links
+> already minted with the underscore still route — except when followed from
+> outside the app on iOS, which the OS will no longer hand over.
+
+The scheme registration is what lets the OS hand this app a `linkingdreams://`
 URL opened from *outside* it (the payment gateway's return URL, a link in an
 email). Push **taps don't use it** — FCM hands `data.deepLink` straight to Dart,
 which is why in-app deep linking works without any URL-scheme plugin.
 
-> Receiving an externally-opened `linking_dreams://` URL *inside Dart* would
+> Receiving an externally-opened `linkingdreams://` URL *inside Dart* would
 > additionally need a plugin such as `app_links`: Flutter's built-in deep-link
 > handling forwards only the path and query, and for a custom scheme the target
-> type sits in the authority (`linking_dreams://module/88` → host `module`), so
+> type sits in the authority (`linkingdreams://module/88` → host `module`), so
 > it would be dropped. `NotificationDeepLink.openUrl` is ready for that URL the
 > moment such a plugin is added.

@@ -125,16 +125,19 @@ it does not cast):
   "targetType": "module",     // = target.type   — omit entirely when target is null
   "targetId": "55",           // = target.id     — omit when absent
   "courseId": "12",           // = target.courseId — omit when absent
-  "deepLink": "linking_dreams://module/55?courseId=12"  // optional; fallback only
+  "deepLink": "linkingdreams://module/55?courseId=12"   // optional; fallback only
 }
 ```
 
 - The app prefers `targetType`/`targetId`/`courseId` and only parses
   `deepLink` when they're absent — so if the explicit fields are correct,
   `deepLink` can be anything or missing.
-- If you rely on `deepLink` alone: mobile accepts both scheme spellings the
-  docs have used (`linking_dreams://` and `linkingdreams://`), format
-  `scheme://{targetType}/{targetId}?courseId={n}`.
+- If you rely on `deepLink` alone: **mint `linkingdreams://`** (no underscore),
+  format `scheme://{targetType}/{targetId}?courseId={n}`. Mobile's parser still
+  accepts the legacy `linking_dreams://`, but iOS can no longer *register* that
+  spelling — App Store Connect rejects an upload whose URL scheme carries an
+  underscore (RFC1738) — so an underscored link followed from outside the app
+  (Safari, an email) will not open it on iOS.
 - A push with **no** destination must omit all three target fields (and
   `deepLink`) — mobile then opens the notification list. Don't send empty
   strings.
