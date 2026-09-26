@@ -64,11 +64,15 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     // Singleton: the Google SDK allows exactly one `initialize`, so the wrapper
     // that caches it must be shared rather than rebuilt per screen.
     ..registerLazySingleton<GoogleSignInService>(GoogleSignInServiceImpl.new)
+    // Stateless (Apple's sheet keeps no session to reuse or clear), so this is
+    // a singleton only to match its Google neighbour.
+    ..registerLazySingleton<AppleSignInService>(AppleSignInServiceImpl.new)
     ..registerLazySingleton<AuthService>(
       () => AuthServiceImpl(
         locator<ApiClient>(),
         locator<TokenStorage>(),
         locator<GoogleSignInService>(),
+        locator<AppleSignInService>(),
       ),
     )
     // Encrypted cache of the last resolved profile, so a launch without a

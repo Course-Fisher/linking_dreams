@@ -14,6 +14,7 @@ import 'package:course_fisher/config/index.dart';
 import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/auth/cubit/index.dart';
 import 'package:course_fisher/feature/auth/models/index.dart';
+import 'package:course_fisher/feature/auth/services/apple_sign_in_service.dart';
 import 'package:course_fisher/feature/auth/services/auth_service_impl.dart';
 import 'package:course_fisher/feature/auth/services/google_sign_in_service.dart';
 
@@ -66,6 +67,11 @@ class _NoopGoogle implements GoogleSignInService {
   Future<void> signOut() async {}
 }
 
+class _NoopApple implements AppleSignInService {
+  @override
+  Future<String?> signIn() async => null;
+}
+
 const _user = {'id': 'u_1', 'email': 'a@b.com', 'name': 'Alisha'};
 
 void main() {
@@ -83,7 +89,7 @@ void main() {
       ..httpClientAdapter = adapter
       ..interceptors.add(ApiInterceptor(tokens));
     return (
-      AuthServiceImpl(ApiClient(dio: dio), tokens, _NoopGoogle()),
+      AuthServiceImpl(ApiClient(dio: dio), tokens, _NoopGoogle(), _NoopApple()),
       adapter,
     );
   }

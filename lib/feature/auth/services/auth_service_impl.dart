@@ -1,14 +1,16 @@
 import '../../../core/index.dart';
 import '../models/index.dart';
+import 'apple_sign_in_service.dart';
 import 'auth_service.dart';
 import 'google_sign_in_service.dart';
 
 class AuthServiceImpl implements AuthService {
-  const AuthServiceImpl(this._api, this._tokens, this._google);
+  const AuthServiceImpl(this._api, this._tokens, this._google, this._apple);
 
   final ApiClient _api;
   final TokenStorage _tokens;
   final GoogleSignInService _google;
+  final AppleSignInService _apple;
 
   @override
   Future<Result<AuthSession>> signUp(SignUpRequest request) {
@@ -43,6 +45,32 @@ class AuthServiceImpl implements AuthService {
       );
     } catch (e) {
       // The SDK throws for cancel-adjacent and misconfiguration cases; the
+      // mapper turns those into a readable Failure so no session escapes here.
+      return Result.failure(mapErrorToFailure(e));
+    }
+  }
+
+  @override
+  Future<Result<AuthSession>> signInWithApple() async {
+    try {
+      // Step 1 — the native sheet mints an identity token for our bundle id.
+      final idToken = await _apple.signIn();
+      if (idToken == null) {
+        return const Result.failure(
+          CancelledFailure('Apple sign-in was cancelled.'),
+        );
+      }
+
+      // Step 2 — exchange it for a real session. Same nesting as Google:
+      // Better Auth reads `idToken: { token: ... }`, and a bare string is
+      // silently treated as *no* credential (it answers with a redirect
+      // payload, which `AuthSession.fromJson` rejects rather than faking).
+      return await _authenticate(
+        ApiEndpoints.signInSocial,
+        SocialSignInRequest(provider: 'apple', idToken: idToken).toJson(),
+      );
+    } catch (e) {
+      // The SDK throws for unavailable-device and missing-capability cases; the
       // mapper turns those into a readable Failure so no session escapes here.
       return Result.failure(mapErrorToFailure(e));
     }

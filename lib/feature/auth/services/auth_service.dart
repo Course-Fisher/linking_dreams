@@ -8,6 +8,8 @@ abstract interface class AuthService {
 
   Future<Result<AuthSession>> signInWithGoogle();
 
+  Future<Result<AuthSession>> signInWithApple();
+
   Future<Result<AuthUser>> currentUser();
 
   Future<Result<void>> signOut();

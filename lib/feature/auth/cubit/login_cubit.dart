@@ -32,15 +32,21 @@ class LoginCubit extends AppCubit<LoginState> {
     _resolve(result);
   }
 
-  /// Google is the only provider with a native SDK wired up; Apple/Facebook
-  /// would otherwise fire a request that cannot succeed, so they say so plainly.
+  /// Google and Apple have native SDKs wired up; anything else (Facebook) would
+  /// fire a request that cannot succeed, so it says so plainly instead.
   Future<void> signInWithProvider(String provider) async {
-    if (provider != 'google') {
+    final start = switch (provider) {
+      'google' => _service.signInWithGoogle,
+      'apple' => _service.signInWithApple,
+      _ => null,
+    };
+
+    if (start == null) {
       safeEmit(
         state.copyWith(
           status: AuthFormStatus.failure,
           failure: const Failure.unknown(
-            'Only Google sign-in is available right now.',
+            'Only Google and Apple sign-in are available right now.',
           ),
         ),
       );
@@ -55,10 +61,10 @@ class LoginCubit extends AppCubit<LoginState> {
       ),
     );
 
-    final result = await _service.signInWithGoogle();
+    final result = await start();
 
-    // A cancelled picker isn't a failure worth shouting about — drop quietly
-    // back to the idle form instead of flashing an error.
+    // A dismissed picker/sheet isn't a failure worth shouting about — drop
+    // quietly back to the idle form instead of flashing an error.
     if (result case ResultFailure(failure: CancelledFailure())) {
       safeEmit(state.copyWith(status: AuthFormStatus.idle, clearFailure: true));
       return;

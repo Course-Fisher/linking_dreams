@@ -40,6 +40,10 @@ dependencies:
   image_picker: ^1.2.3
   firebase_crashlytics: ^5.3.0
   package_info_plus: ^9.0.1
+  # Sign in with Apple. Required by App Store review whenever a third-party
+  # login is offered on iOS, which Google already is. Integrated via Swift
+  # Package Manager, not CocoaPods — see CLAUDE.md §7c.
+  sign_in_with_apple: ^8.2.0
 
 dev_dependencies:
   flutter_test:
