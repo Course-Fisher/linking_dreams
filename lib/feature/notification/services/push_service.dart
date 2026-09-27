@@ -137,11 +137,25 @@ class FirebasePushService implements PushService {
             options: DefaultFirebaseOptions.currentPlatform,
           );
         }
-        FirebaseMessaging.onBackgroundMessage(
-          firebaseMessagingBackgroundHandler,
-        );
+        // `onBackgroundMessage` is deliberately NOT registered here — it is
+        // registered in `main.dart` before `runApp`, which is the only place
+        // the background isolate can find it. See the comment there.
         final messaging = FirebaseMessaging.instance;
         _messaging = messaging;
+
+        // iOS suppresses a push banner while the app is foregrounded unless it
+        // is told otherwise — the plugin's default presentation options are
+        // `none`, so `onMessage` fires and the UI updates but the user sees
+        // nothing. Android ignores this call entirely; there the FCM SDK never
+        // posts a tray notification for a foreground message and showing one
+        // would need a local-notifications plugin (see CLAUDE.md §7d).
+        unawaited(
+          messaging.setForegroundNotificationPresentationOptions(
+            alert: true,
+            badge: true,
+            sound: true,
+          ),
+        );
 
         FirebaseMessaging.onMessage.listen((message) {
           NotificationPayloadLog.push(message.data, phase: 'foreground');
@@ -169,6 +183,13 @@ class FirebasePushService implements PushService {
         'FCM token ${token == null ? 'unavailable' : 'acquired'}',
         name: 'NOTIFY',
       );
+      // The value itself, debug builds only: sending a test push from the
+      // Firebase console needs the literal token, and there is no other way to
+      // read it off a device. Never logged in release — a registration token
+      // is enough to deliver a notification to this specific device.
+      if (kDebugMode && token != null) {
+        debugPrint('[NOTIFY-RAW] FCM token → $token');
+      }
       return token;
     } catch (e) {
       // A missing/misconfigured Firebase setup must not take the app down —

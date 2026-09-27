@@ -1,10 +1,12 @@
 import 'package:debug_deck/debug_deck.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'config/index.dart';
 import 'core/index.dart';
+import 'feature/notification/index.dart';
 import 'firebase_options.dart';
 
 void main() {
@@ -19,6 +21,14 @@ void main() {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
+      // Registered here, before `runApp`, because FlutterFire spawns a
+      // *separate isolate* for a push that arrives while the app is
+      // backgrounded or killed, and that isolate re-runs `main` — it finds the
+      // entry point only if registration happened on the path to `runApp`.
+      // Registering it lazily from `PushService.initialize()` (which only runs
+      // once a signed-in user reaches the tab shell) means a fresh install that
+      // has never signed in has no background entry point at all.
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     } catch (e) {
       AppLogger.e('Firebase init failed, push disabled: $e', name: 'NOTIFY');
     }

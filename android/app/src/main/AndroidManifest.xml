@@ -78,6 +78,31 @@
                 <data android:scheme="linking_dreams"/>
             </intent-filter>
         </activity>
+        <!-- Where FCM posts a notification that arrives with the app in the
+             background or killed. Without this, the SDK auto-creates
+             `fcm_fallback_notification_channel` at IMPORTANCE_DEFAULT — which
+             still delivers, but never as a heads-up banner and shows up as
+             "Miscellaneous" in system notification settings. Class reminders
+             need to pop up, so the channel is created at IMPORTANCE_HIGH in
+             MainActivity.kt. The id must match `CHANNEL_ID` there exactly:
+             a mismatch silently falls back to the same default channel. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="course_fisher_default" />
+        <!-- Status-bar icon. Android 5+ ignores the RGB of a notification icon
+             and re-tints its ALPHA, so this must be a white-on-transparent
+             silhouette — pointing it at the full-colour @mipmap/ic_launcher is
+             the classic way to get a featureless white square. Leaving it unset
+             is no better: the SDK falls back to the launcher icon and produces
+             exactly that. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notification" />
+        <!-- Tint applied behind the silhouette — the brand pink, matching
+             AppColors.primary (#E91E64). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

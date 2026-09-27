@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Notification accent, referenced by the FCM default_notification_color
+         meta-data. Mirrors the brand primary in lib/config/theme/app_colors.dart;
+         keep the two in step. -->
+    <color name="notification_color">#E91E64</color>
 </resources>

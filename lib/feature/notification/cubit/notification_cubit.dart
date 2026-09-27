@@ -170,6 +170,12 @@ class NotificationCubit extends AppCubit<NotificationState> {
     if (!_sessionStarted || !_isAuthenticated) return;
     _stream.connect();
     unawaited(reconcile());
+    // A device that never produced a token stays unreachable for the whole run
+    // otherwise — only an FCM rotation would rescue it, and FCM does not rotate
+    // a token it never issued. Resume is precisely when the situation changes:
+    // it is the moment the user comes back from granting notifications in
+    // system Settings, and on iOS it covers APNs having since answered.
+    if (_registeredToken == null) unawaited(_retryPushRegistration());
   }
 
   // ── Push registration ─────────────────────────────────────────────────────
@@ -193,6 +199,16 @@ class NotificationCubit extends AppCubit<NotificationState> {
     final launchMessage = await _push.initialMessage();
     if (launchMessage != null) _onPushOpened(launchMessage);
 
+    if (token != null) await _syncDeviceToken(token);
+  }
+
+  /// Re-asks for a token after an attempt that produced none.
+  ///
+  /// [PushService.initialize] is idempotent — its stream subscriptions sit
+  /// behind an internal `_initialized` guard — so this re-runs only the
+  /// permission check and `getToken()`, and never double-subscribes.
+  Future<void> _retryPushRegistration() async {
+    final token = await _push.initialize();
     if (token != null) await _syncDeviceToken(token);
   }
 
