@@ -284,6 +284,18 @@ class _ProfileView extends StatelessWidget {
                 subtitle: 'Signs you out on other devices',
                 onTap: () => context.pushNamed(AppRoutes.changePassword),
               ),
+              // Required by both stores, and required to sit somewhere a
+              // reviewer will find it — Apple names "the app's account
+              // settings" as the expected home, which is this section. It is
+              // deliberately NOT in "Session" next to Log out: the two read as
+              // neighbours there, and the whole point is that they are not.
+              ProfileMenuTile(
+                icon: Icons.delete_forever_outlined,
+                title: 'Delete account',
+                subtitle: 'Permanently remove your account and data',
+                destructive: true,
+                onTap: () => openDeleteAccount(context),
+              ),
             ],
           ),
           const SizedBox(height: AppConstants.spacingLg),

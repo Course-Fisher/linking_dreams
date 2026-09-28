@@ -6,26 +6,33 @@ is to cause a rejection.
 
 ---
 
-## 1. No account deletion — Play policy violation
+## 1. Account deletion — RESOLVED
 
-**Status: not implemented. Verified — nothing in `lib/` matches
-`deleteAccount`/`delete_account`, and the Profile screen has no such action.**
+**Status: done.** Both halves now exist.
 
-Play's User Data policy requires any app offering account **creation** to also
-offer account **deletion**, via both:
+- **Web**: `https://dashboard.coursefisher.com/delete-account` — asks for the
+  account email and mails a confirmation link. Reachable from a browser with no
+  app installed, which is what Play requires. Submit this URL in Play Console
+  under Data safety.
+- **In-app**: Profile → Account → **Delete account**
+  (`openDeleteAccount`, `lib/core/utils/delete_account.dart`). Confirms, states
+  that deletion is permanent and finishes on the web, then opens that exact
+  page.
 
-- an **in-app** path, and
-- a **publicly reachable web URL** that works without reinstalling the app.
+**Apple and Google want different halves**, and both are covered. Apple's
+guideline 5.1.1(v) requires the option to be *initiated inside the app* and, when
+the flow completes on the web, that the app link "directly to the page on your
+website where they can complete the process" — so the constant must stay the
+deep `/delete-account` page, never the dashboard root. Google requires the
+public web URL in addition. `test/delete_account_test.dart` pins the URL against
+exactly that regression, because pointing it at the root would still build,
+still open a real page, and still fail review.
 
-The URL must be submitted in Play Console under Data safety. Course Fisher has
-sign-up (email and Google) and neither deletion path.
-
-This is a straightforward rejection. It also blocks a truthful Data safety
-submission.
-
-**To fix:** add a "Delete account" action under Profile → Account that calls a
-backend deletion endpoint with confirmation, and publish a web deletion request
-form. Both need backend work.
+Note there is still **no `DELETE /students/me`** — `docs/student_api.md` exposes
+only `GET` and `PATCH` — so deletion genuinely happens on the web, not in the
+app. That is compliant as written. If the endpoint ever ships, replace the
+link-out with a real in-app call; the dialog copy already reads correctly for
+both.
 
 ---
 

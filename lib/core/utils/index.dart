@@ -1,4 +1,5 @@
 export 'app_info.dart';
+export 'delete_account.dart';
 export 'exit_confirmation.dart';
 export 'html_text.dart';
 export 'instructor_signup.dart';

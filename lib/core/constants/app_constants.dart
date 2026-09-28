@@ -15,6 +15,16 @@ abstract final class AppConstants {
   static const String instructorSignupUrl =
       'https://dashboard.coursefisher.com/signup';
 
+  /// Account deletion, completed on the web dashboard.
+  ///
+  /// Must stay a link to this EXACT page, not the dashboard root: Apple's
+  /// guideline 5.1.1(v) requires the app to link "directly to the page on your
+  /// website where they can complete the process", and Google requires the
+  /// same page to be reachable from a browser without the app. Opened from
+  /// Profile → Account → Delete account via `openDeleteAccount`.
+  static const String deleteAccountUrl =
+      'https://dashboard.coursefisher.com/delete-account';
+
   /// Local storage keys.
   static const String kAccessToken = 'access_token';
   static const String kRefreshToken = 'refresh_token';
