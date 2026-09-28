@@ -36,25 +36,53 @@ both.
 
 ---
 
-## 2. In-app payments for digital content — high rejection risk
+## 2. In-app payments — GATED ON iOS, still a decision for Android
 
-Course Fisher sells **digital course access, consumed inside the app**
-(`youtube_player_flutter` lectures, server-gated `videoUrl`), and charges through
-**eSewa's SDK** plus a **manual QR receipt upload**.
+**iOS: handled in code.** Every purchase entry point is now behind
+`inAppPurchasesAvailable` (`lib/core/utils/purchases.dart`), which is false on
+iOS and macOS. Four call sites, all gated:
 
-Google Play's Payments policy requires Google Play Billing for in-app digital
-purchases. Third-party processors for digital goods are the specific thing that
-policy exists to prevent, and a receipt-upload flow is conspicuous in review.
+| File | What it opened |
+| --- | --- |
+| `course_detail_screen.dart` | `PaymentMethodSheet` (the "Enroll now" CTA) |
+| `course_detail_screen.dart` | `ManualPaymentSheet` on a resumed manual order |
+| `learn_screen.dart` | `ManualPaymentSheet` on a resumed manual order |
+| `learn_screen.dart` | `PaymentMethodSheet` for installment bundles |
 
-Android review is less immediately strict about this than Apple's, so you may
-pass initial review and face enforcement later — which is worse, because by then
-you have users.
+Apple's guideline 3.1.1 names this app's exact mechanism — "license keys,
+augmented reality markers, **QR codes**, cryptocurrencies…" — and the
+person-to-person exception (3.1.3(d)) does not apply: it covers real-time
+services *between two individuals* and states that "one-to-few and one-to-many
+real-time services must use in-app purchase". Course Fisher's live classes are
+cohorts.
 
-This is a business decision, not a code fix. Options were laid out previously:
-integrate Play Billing, move purchasing to the web and unlock in-app, or accept
-the risk knowingly. **Decide before submitting**, and note that alternative and
-user-choice billing programmes vary by region — confirm Nepal's current terms in
-Play Console rather than relying on general guidance.
+**The intended state is that every course and every bundle is priced Rs. 0**, so
+the free path runs and no purchase UI is reached on any platform. The free path
+already existed and needed no changes: `course.isFree` returns before the gate,
+`POST /enrollments/intent` answers `isFree: true`, and the student is enrolled.
+The gate exists because pricing is backend data — one edit away from putting a
+QR flow back in front of a reviewer.
+
+**Bundles matter as much as courses.** `learn_screen.dart` opens the checkout
+sheet for installment bundles independently of the course price, so a free
+course with a priced installment still surfaces a purchase path on Android.
+
+**`mode: "free"` is not a shortcut.** Per `docs/student_api.md`, a paid course
+joined with `mode: "free"` grants **free-tier** access only — free sections and
+previews, the rest stays locked — and a locked section leads back to a purchase.
+Only a wholly-free course (Rs. 0) grants full access.
+
+**Play is unaffected by 3.1.1** but has its own Payments policy requiring Play
+Billing for in-app digital purchases. That decision is still open, and eSewa is
+already switched off in the UI (`PaymentMethodSheet`), leaving manual/QR as the
+only live method on Android.
+
+**Left undone deliberately:** the eSewa SDK is still a dependency
+(`pubspec.yaml`) and still registered in DI, so it ships in the binary although
+nothing can reach it. Removing it means deleting `esewa_service.dart`, changing
+`CheckoutCubit`'s constructor — the same cubit the *free* path runs through —
+and updating `checkout_cubit_test.dart`. Worth doing, not worth doing hours
+before a submission.
 
 ---
 

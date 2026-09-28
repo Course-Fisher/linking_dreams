@@ -125,6 +125,9 @@ class _LearnView extends StatelessWidget {
   ) {
     switch (checkout.status) {
       case ManualCheckoutStatus.awaitingProof:
+        // See the same guard on course detail: a resumed manual order must not
+        // re-open the QR sheet on a build that cannot sell.
+        if (!inAppPurchasesAvailable) return;
         ManualPaymentSheet.show(context, context.read<ManualCheckoutCubit>());
       case ManualCheckoutStatus.submitted:
         context.read<LearnCubit>().retry();
@@ -1556,6 +1559,13 @@ class _ClassHero extends StatelessWidget {
 /// what's on the menu is the installments — the ones they own shown as owned,
 /// the rest for sale.
 void _openUnlockSheet(BuildContext context, LearnState state) {
+  // Installment bundles are a purchase like any other — gated for the same
+  // reason as the course-detail CTA. A bundle priced Rs. 0 unlocks through the
+  // free path and never opens this sheet.
+  if (!inAppPurchasesAvailable) {
+    context.showSnackBar(kPurchasesUnavailableMessage);
+    return;
+  }
   PaymentMethodSheet.show(
     context,
     courseId: state.courseId ?? 0,

@@ -1753,6 +1753,14 @@ class _BottomCta extends StatelessWidget {
       );
       return;
     }
+    // Everything below this point sells something, which Apple's 3.1.1 forbids
+    // outside in-app purchase. A free course never gets here (it returned
+    // above), so on iOS this only ever fires for a course that should have been
+    // priced Rs. 0 and wasn't.
+    if (!inAppPurchasesAvailable) {
+      context.showSnackBar(kPurchasesUnavailableMessage);
+      return;
+    }
     PaymentMethodSheet.show(
       context,
       courseId: course.id,
@@ -1839,6 +1847,11 @@ class _BottomCta extends StatelessWidget {
   ) {
     switch (checkout.status) {
       case ManualCheckoutStatus.awaitingProof:
+        // Unreachable on iOS — the only way to reach `awaitingProof` is through
+        // the checkout sheet, which is gated above. Belt and braces: a manual
+        // order resumed from a previous session would otherwise re-open the QR
+        // sheet at launch, with no tap involved.
+        if (!inAppPurchasesAvailable) return;
         ManualPaymentSheet.show(context, context.read<ManualCheckoutCubit>());
       case ManualCheckoutStatus.submitted:
         context.read<CourseDetailCubit>().retry();
