@@ -86,4 +86,18 @@ class CourseDetailState {
   bool get isPendingVerification =>
       !hasPurchased &&
       (course?.myEnrollmentStatus.isPendingVerification ?? false);
+
+  /// The cohort has started and the backend takes no more students
+  /// (`enrollmentOpen: false`) — the CTA says so instead of opening a checkout
+  /// the intent call would refuse.
+  ///
+  /// Only true for someone still on the outside: a student who already owns
+  /// the course, or has a payment in flight, keeps their own CTA. Closing the
+  /// door doesn't affect the people already through it.
+  bool get isEnrollmentClosed =>
+      course != null &&
+      !course!.enrollmentOpen &&
+      !hasPurchased &&
+      !isPaymentPending &&
+      !isPendingVerification;
 }

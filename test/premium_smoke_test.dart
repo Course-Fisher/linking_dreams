@@ -88,6 +88,9 @@ class _FakeHomeService implements HomeService {
       23 => 'active',
       _ => null,
     };
+    // Course 24 is the cohort that has already started: the backend has shut
+    // enrollment, so nobody new can buy in.
+    if (id == 24) json['enrollmentOpen'] = false;
     json['sections'] = [
       {
         'id': 3,
@@ -2158,6 +2161,38 @@ void main() {
   );
 
   testWidgets(
+    'Course detail: a course whose enrollment has closed refuses checkout and '
+    'says why',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 24)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // The bar stops advertising a price it can't take and names the reason.
+      expect(find.text('Enrollment'), findsOneWidget);
+      expect(find.text('Closed'), findsOneWidget);
+      expect(find.text('Enrollment closed'), findsOneWidget);
+      expect(find.text('Enroll now'), findsNothing);
+      expect(find.text('Total'), findsNothing);
+
+      // Tapping explains itself instead of opening a checkout the enrollment
+      // intent would refuse.
+      await tester.tap(find.text('Enrollment closed'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Checkout'), findsNothing);
+      expect(
+        find.textContaining('Enrollment for this course is closed'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Course detail: a priced course with a Rs. 0 bundle advertises "Free" '
     'instead of its total',
     (tester) async {
@@ -3135,6 +3170,53 @@ void main() {
     expect(stateFor(null).hasPurchased, isFalse);
     expect(stateFor(null).isPaymentPending, isFalse);
     expect(stateFor(null).isPendingVerification, isFalse);
+  });
+
+  test('CourseDetailState closes enrollment only for people still outside', () {
+    CourseDetailState stateFor({Object? enrollmentOpen, Object? status}) {
+      final json = _courseJson(19, 'Bootcamp')..['myEnrollmentStatus'] = status;
+      if (enrollmentOpen == null) {
+        json.remove('enrollmentOpen');
+      } else {
+        json['enrollmentOpen'] = enrollmentOpen;
+      }
+      return CourseDetailState(
+        status: CourseDetailStatus.success,
+        isLoggedIn: true,
+        course: CourseModel.fromJson(json),
+      );
+    }
+
+    // A missing field leaves the course buyable — a payload that forgot to send
+    // it must not lock every student out.
+    expect(stateFor().course!.enrollmentOpen, isTrue);
+    expect(stateFor().isEnrollmentClosed, isFalse);
+    expect(stateFor(enrollmentOpen: true).isEnrollmentClosed, isFalse);
+    expect(stateFor(enrollmentOpen: false).isEnrollmentClosed, isTrue);
+
+    // Closing the door doesn't affect anyone already through it: owners keep
+    // "Go to course", and a payment in flight keeps its own CTA.
+    expect(
+      stateFor(enrollmentOpen: false, status: 'active').isEnrollmentClosed,
+      isFalse,
+    );
+    expect(
+      stateFor(
+        enrollmentOpen: false,
+        status: 'payment_pending',
+      ).isEnrollmentClosed,
+      isFalse,
+    );
+    expect(
+      stateFor(
+        enrollmentOpen: false,
+        status: 'pending_verification',
+      ).isEnrollmentClosed,
+      isFalse,
+    );
+
+    // No course loaded yet (the skeleton) isn't "closed".
+    expect(const CourseDetailState().isEnrollmentClosed, isFalse);
   });
 
   testWidgets('Learn screen renders player and module sub-tabs', (

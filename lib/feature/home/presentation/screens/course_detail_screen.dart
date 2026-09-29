@@ -1740,6 +1740,16 @@ class _BottomCta extends StatelessWidget {
       context.showSnackBar('Checking your payment status…');
       return;
     }
+    // The cohort has already started and the backend won't take anyone else,
+    // so there's no checkout to open. Say why — ahead of the login prompt, so a
+    // guest isn't pushed to sign in for a course they can't buy either way.
+    if (state.isEnrollmentClosed) {
+      context.showSnackBar(
+        'Enrollment for this course is closed — it has already started. '
+        'Watch for the next batch.',
+      );
+      return;
+    }
     if (!state.isLoggedIn) {
       promptLogin(context, message: 'Log in to enroll in this course');
       return;
@@ -1877,6 +1887,9 @@ class _BottomCta extends StatelessWidget {
     // the checkout sheet.
     final hasFreeOption =
         course.isFree || state.bundles.any((bundle) => bundle.priceValue == 0);
+    // Excludes owners and payments in flight (see the getter), so this branch
+    // can be read first without stealing their CTA.
+    final closed = state.isEnrollmentClosed;
     return MultiBlocListener(
       listeners: [
         BlocListener<CheckoutCubit, CheckoutState>(
@@ -1918,9 +1931,11 @@ class _BottomCta extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      state.hasPurchased ||
-                              state.isPaymentPending ||
-                              state.isPendingVerification
+                      closed
+                          ? 'Enrollment'
+                          : state.hasPurchased ||
+                                state.isPaymentPending ||
+                                state.isPendingVerification
                           ? 'Status'
                           : hasFreeOption
                           ? 'Price'
@@ -1929,7 +1944,18 @@ class _BottomCta extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    if (state.hasPurchased)
+                    if (closed)
+                      // The price is no longer the point once nobody can pay
+                      // it — what the student needs from this bar is the
+                      // reason the button is inert.
+                      Text(
+                        'Closed',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (state.hasPurchased)
                       Text(
                         'Enrolled',
                         style: context.textTheme.titleMedium?.copyWith(
@@ -2015,6 +2041,15 @@ class _BottomCta extends StatelessWidget {
                       return FilledButton(
                         onPressed: busy ? null : () => _onPressed(context),
                         style: FilledButton.styleFrom(
+                          // A closed cohort is muted rather than disabled: a
+                          // truly disabled button swallows the tap, and the
+                          // snackbar is the only thing that explains itself.
+                          backgroundColor: closed
+                              ? colors.surfaceContainerHighest
+                              : null,
+                          foregroundColor: closed
+                              ? colors.onSurfaceVariant
+                              : null,
                           padding: const EdgeInsets.symmetric(
                             vertical: AppConstants.spacingMd,
                           ),
@@ -2033,7 +2068,9 @@ class _BottomCta extends StatelessWidget {
                                 ),
                               )
                             : Text(
-                                state.hasPurchased
+                                closed
+                                    ? 'Enrollment closed'
+                                    : state.hasPurchased
                                     ? 'Go to course'
                                     : state.isPendingVerification
                                     ? 'Payment under review'

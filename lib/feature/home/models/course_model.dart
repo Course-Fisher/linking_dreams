@@ -67,6 +67,7 @@ class CourseModel {
     required this.level,
     required this.type,
     required this.isFeatured,
+    this.enrollmentOpen = true,
     this.price,
     this.discountedPrice,
     this.thumbnail,
@@ -112,6 +113,17 @@ class CourseModel {
   final CourseLevel level;
   final CourseType type;
   final bool isFeatured;
+
+  /// Whether the course still takes new students. The backend closes
+  /// enrollment once the cohort has started, so a `false` here means "too
+  /// late", not "sold out".
+  ///
+  /// Defaults to **true when the key is absent**, deliberately: every live
+  /// payload sends it (`/courses`, `/courses/:id/preview`), but a payload that
+  /// forgot to should leave the course buyable and let the intent call refuse
+  /// it — locking students out of a course that is actually selling is the
+  /// worse failure.
+  final bool enrollmentOpen;
 
   /// Decimal string, or null for free courses.
   final String? price;
@@ -331,6 +343,11 @@ class CourseModel {
       level: _levelFromJson(json['level'] as String?),
       type: _typeFromJson(json['type'] as String?),
       isFeatured: json['isFeatured'] as bool? ?? false,
+      enrollmentOpen:
+          json['enrollmentOpen'] as bool? ??
+          json['enrollment_open'] as bool? ??
+          json['isEnrollmentOpen'] as bool? ??
+          true,
       price: json['price'] as String?,
       discountedPrice: json['discountedPrice'] as String?,
       thumbnail: json['thumbnail'] as String?,
