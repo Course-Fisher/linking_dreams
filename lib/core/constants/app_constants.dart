@@ -8,7 +8,7 @@ abstract final class AppConstants {
   /// version users see comes from the platform package via `AppInfo`, and this
   /// is what `AppInfo.load` returns when that channel is unavailable (tests).
   /// `test/app_version_test.dart` keeps it in step with pubspec.
-  static const String appVersion = '1.0.2+7';
+  static const String appVersion = '1.0.3+8';
 
   /// Instructor sign-up flow — the web dashboard where users apply to teach.
   /// Opened in an in-app WebView from the Login and Profile screens.
