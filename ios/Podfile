@@ -1,5 +1,11 @@
-# Uncomment this line to define a global platform for your project
-# platform :ios, '13.0'
+# The deployment target, and the single source of truth for it on the SwiftPM
+# side: Flutter reads this line to stamp `platforms: [.iOS(...)]` into the
+# generated FlutterGeneratedPluginSwiftPackage. Left commented out it
+# defaults to 13.0, which no longer builds — firebase_core/messaging/
+# crashlytics all require 15.0 and Xcode refuses the package resolution.
+# Keep this in step with IPHONEOS_DEPLOYMENT_TARGET in the Xcode project
+# (15.0 on all three configurations).
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
