@@ -113,6 +113,26 @@
 				<string>linkingdreams</string>
 			</array>
 		</dict>
+		<!-- Google Sign-In's OAuth callback. This is the REVERSED_CLIENT_ID of
+		     the iOS OAuth client in Google Cloud project course-fisher-2f8f2
+		     (its CLIENT_ID is `AppConfig.googleIosClientId`). The GoogleSignIn
+		     SDK opens the consent screen out of process and expects iOS to hand
+		     the result back on this scheme, so without it sign-in starts and
+		     never returns. Android needs no equivalent — Credential Manager
+		     returns the credential in-process.
+
+		     Keep this in step with `AppConfig.googleIosClientId`: the scheme is
+		     that client id with its two dot-separated halves swapped. -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.coursefisher.app.googlesignin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.881310562687-bumq0nldhp6sa21bnuiasgtcdn84gqr0</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

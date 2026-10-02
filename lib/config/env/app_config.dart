@@ -44,7 +44,17 @@ class AppConfig {
       enableLogging: kDebugMode,
       googleServerClientId:
           '881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com',
-      googleIosClientId: null,
+      // The iOS OAuth client, in the same Google Cloud project as the web one
+      // above (course-fisher-2f8f2). Android ignores this and authenticates
+      // against `googleServerClientId` through Credential Manager; iOS has no
+      // such path and needs a client of its own, so until this existed every
+      // iPhone build — debug and App Store alike — failed with "No active
+      // configuration. Make sure GIDClientID is set in Info.plist." while
+      // Android kept working. The matching REVERSED_CLIENT_ID is registered as
+      // a URL scheme in ios/Runner/Info.plist; the OAuth callback has nowhere
+      // to land without it.
+      googleIosClientId:
+          '881310562687-bumq0nldhp6sa21bnuiasgtcdn84gqr0.apps.googleusercontent.com',
       isProduction: kReleaseMode,
       esewaClientId: 'JB0BBQ4aD0UqIThFJwAKBgAXEUkEGQUBBAwdOgABHD4DChwUAB0R',
       esewaSecretId: 'BhwIWQQADhIYSxILExMcAgFXFhcOBwAKBgAXEQ==',
