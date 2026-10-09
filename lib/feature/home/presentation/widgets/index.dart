@@ -8,3 +8,4 @@ export 'featured_course_card.dart';
 export 'home_dashboard_view.dart';
 export 'home_skeleton.dart';
 export 'module_slot_card.dart';
+export 'course_preview_player.dart';

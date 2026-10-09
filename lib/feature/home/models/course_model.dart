@@ -351,7 +351,13 @@ class CourseModel {
       price: json['price'] as String?,
       discountedPrice: json['discountedPrice'] as String?,
       thumbnail: json['thumbnail'] as String?,
-      promotionalVideo: json['promotionalVideo'] as String?,
+      promotionalVideo: _firstNonEmpty(json, const [
+        'promotionalVideo',
+        'promotional_video',
+        'promotionalVideoUrl',
+        'promoVideo',
+        'previewVideo',
+      ]),
       category: json['category'] is Map<String, dynamic>
           ? CategoryModel.fromJson(json['category'] as Map<String, dynamic>)
           : null,
@@ -543,23 +549,75 @@ String? _formatHour(String? value) {
 /// is what the course-preview endpoint returns for `whatYouWillLearn` and
 /// `requirements`). Returns null when there's nothing usable.
 List<String>? _stringListFromJson(Object? value) {
+  final List<String> raw;
   if (value is List) {
-    final items = value
-        .map((e) => e?.toString().trim() ?? '')
-        .where((e) => e.isNotEmpty)
-        .toList();
-    return items.isEmpty ? null : items;
-  }
-  if (value is String) {
+    raw = value.map((e) => e?.toString() ?? '').toList();
+  } else if (value is String) {
     // Prefer real <li> items; otherwise fall back to newline-separated text.
-    final listItems = htmlListItems(value);
-    if (listItems != null) return listItems;
-    final lines = stripHtml(
-      value,
-    ).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    return lines.isEmpty ? null : lines;
+    raw = htmlListItems(value) ?? stripHtml(value).split('\n');
+  } else {
+    return null;
   }
-  return null;
+  final seen = <String>{};
+  final items = raw
+      .expand(_splitListItem)
+      .map(_cleanListItem)
+      .where((e) => e.isNotEmpty && seen.add(e.toLowerCase()))
+      .toList();
+  return items.isEmpty ? null : items;
+}
+
+/// Glyphs authors paste in as bullets, stripped from the start of an item.
+/// (`-` and `=` are added to the class separately: inside `[...]` a bare `-`
+/// would read as a range.)
+const _bulletGlyphs = '•●○◦·▪▫■□►▶▸➤➢→⇒✓✔✅☑✗✘★☆❖◆◇♦–—*+~>';
+
+final _leadingMarker = RegExp(
+  '^(?:'
+  // Glyph bullets, e.g. "• ", "- ", "✔", "->".
+  '[${RegExp.escape(_bulletGlyphs)}=\\-]+\\s*'
+  // Checkboxes, e.g. "[ ] ", "[x] ".
+  r'|\[[ xX✓]?\]\s*'
+  // Numbers, e.g. "1. ", "2) ", "(3) ", "4 - ". A space is required after the
+  // marker so "3D modelling" and "2024 trends" survive.
+  r'|\(?\d{1,3}\s*[.):\-]\s+'
+  // Letters and roman numerals, e.g. "a) ", "B. ", "iv) ".
+  r'|\(?(?:[a-zA-Z]|[ivxIVX]{1,4})[.)]\s+'
+  ')',
+);
+
+/// Markdown emphasis wrapping a whole item, e.g. "**Learn X**".
+final _wrappingEmphasis = RegExp(r'^(\*{1,2}|_{1,2})(.+)\1$');
+
+final _inlineBullet = RegExp('\\s*[•●○◦▪■►▶▸➤➢✓✔✅☑]\\s*');
+
+/// Splits an item that carries several points on one line or across lines
+/// ("• Build apps • Ship them") into one item per point.
+Iterable<String> _splitListItem(String item) sync* {
+  for (final line in item.split(RegExp(r'[\r\n]+'))) {
+    if (_inlineBullet.allMatches(line).length >= 2) {
+      yield* line.split(_inlineBullet);
+    } else {
+      yield line;
+    }
+  }
+}
+
+/// Strips any leading bullets, numbering and markdown emphasis so the UI can
+/// draw exactly one marker of its own.
+String _cleanListItem(String item) {
+  var text = item.replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Markers can stack ("1. • Learn", "- **Learn**"), so peel until nothing
+  // changes. Emphasis goes first, or its opening `*` would read as a bullet.
+  while (true) {
+    final emphasis = _wrappingEmphasis.firstMatch(text);
+    final next = (emphasis != null ? emphasis.group(2)! : text)
+        .replaceFirst(_leadingMarker, '')
+        .trim();
+    if (next == text) break;
+    text = next;
+  }
+  return text;
 }
 
 /// Parses a `{ "5": 57, "4": 33, … }` star→percentage map into `Map<int,double>`.

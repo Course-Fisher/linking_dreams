@@ -79,13 +79,35 @@ class _CourseDetailView extends StatelessWidget {
 
 // ─── Success layout ─────────────────────────────────────────────────────────
 
-class _CourseDetailContent extends StatelessWidget {
+class _CourseDetailContent extends StatefulWidget {
   const _CourseDetailContent({super.key, required this.state});
 
   final CourseDetailState state;
 
   @override
+  State<_CourseDetailContent> createState() => _CourseDetailContentState();
+}
+
+class _CourseDetailContentState extends State<_CourseDetailContent> {
+  /// The promo video playing inline, or null while the thumbnail hero shows.
+  String? _previewUrl;
+
+  void _playPreview(CourseModel course) {
+    final url = course.promotionalVideo?.trim();
+    if (url == null || url.isEmpty) {
+      context.showSnackBar('No preview available');
+      return;
+    }
+    if (!CoursePreviewPlayer.canPlayInline(url)) {
+      openVideoPlayer(context, url: url, title: course.title);
+      return;
+    }
+    setState(() => _previewUrl = url);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final course = state.course!;
     return Scaffold(
       backgroundColor: context.colors.surface,
@@ -131,28 +153,17 @@ class _CourseDetailContent extends StatelessWidget {
       // (custom glass app bar + pinned CTA), so the refresh wrapper is wired
       // by hand here. Refresh matters most on this screen: price, enrollment
       // status and reviews all change server-side while it's open.
-      body: RefreshIndicator(
-        // Ads refresh alongside the course: they are throttled on their own
-        // schedule, so a pull is the only way to force a re-check inside the
-        // window.
-        onRefresh: () => Future.wait([
-          context.read<CourseDetailCubit>().retry(),
-          locator<AdvertisementCubit>().loadForScreen(AdScreen.courseDetail),
-        ]),
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: FadeSlideIn(child: _Hero(course: course)),
+      body: Column(
+        children: [
+          if (_previewUrl != null)
+            CoursePreviewPlayer(
+              key: ValueKey(_previewUrl),
+              url: _previewUrl!,
+              title: course.title,
+              onClose: () => setState(() => _previewUrl = null),
             ),
-            SliverToBoxAdapter(
-              child: FadeSlideIn(
-                delay: const Duration(milliseconds: 70),
-                child: _Sheet(state: state),
-              ),
-            ),
-          ],
-        ),
+          Expanded(child: _buildScrollBody(context, state, course)),
+        ],
       ),
       // `bottomNavigationBar` is pinned to the scaffold's physical bottom, so
       // anything placed there hides under an open keyboard. `_BottomCta` brings
@@ -166,12 +177,51 @@ class _CourseDetailContent extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildScrollBody(
+    BuildContext context,
+    CourseDetailState state,
+    CourseModel course,
+  ) {
+    return RefreshIndicator(
+      // Ads refresh alongside the course: they are throttled on their own
+      // schedule, so a pull is the only way to force a re-check inside the
+      // window.
+      onRefresh: () => Future.wait([
+        context.read<CourseDetailCubit>().retry(),
+        locator<AdvertisementCubit>().loadForScreen(AdScreen.courseDetail),
+      ]),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // While a preview plays, the player is pinned above the scroll
+          // view instead, so only the sheet scrolls under it.
+          if (_previewUrl == null)
+            SliverToBoxAdapter(
+              child: FadeSlideIn(
+                child: _Hero(
+                  course: course,
+                  onPlay: () => _playPreview(course),
+                ),
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: FadeSlideIn(
+              delay: const Duration(milliseconds: 70),
+              child: _Sheet(state: state),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.course});
+  const _Hero({required this.course, required this.onPlay});
 
   final CourseModel course;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -194,39 +244,34 @@ class _Hero extends StatelessWidget {
               ),
             ),
           ),
-          // Udemy always surfaces a preview affordance over the thumbnail.
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PlayButton(
-                  onTap: () => context.showSnackBar(
-                    course.promotionalVideo != null
-                        ? 'Preview coming soon'
-                        : 'No preview available',
-                  ),
-                ),
-                const SizedBox(height: AppConstants.spacingSm),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(AppConstants.radius),
-                  ),
-                  child: Text(
-                    'Preview this course',
-                    style: context.textTheme.labelLarge?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
+          // Only offer a preview when there's a promo video to play.
+          if (course.promotionalVideo?.trim().isNotEmpty ?? false)
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PlayButton(onTap: onPlay),
+                  const SizedBox(height: AppConstants.spacingSm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(AppConstants.radius),
+                    ),
+                    child: Text(
+                      'Preview this course',
+                      style: context.textTheme.labelLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -639,16 +684,31 @@ class _SaleBanner extends StatelessWidget {
 }
 
 /// "What you'll learn" checklist, in a bordered panel.
-class _WhatYouWillLearn extends StatelessWidget {
+class _WhatYouWillLearn extends StatefulWidget {
   const _WhatYouWillLearn({required this.course});
 
   final CourseModel course;
 
   @override
+  State<_WhatYouWillLearn> createState() => _WhatYouWillLearnState();
+}
+
+class _WhatYouWillLearnState extends State<_WhatYouWillLearn> {
+  /// Points shown while collapsed.
+  static const _collapsedCount = 4;
+
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
-    final items = course.whatYouWillLearn;
+    final items = widget.course.whatYouWillLearn;
     if (items == null || items.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
+    final collapsible = items.length > _collapsedCount + 1;
+    final visible = collapsible && !_expanded
+        ? items.take(_collapsedCount).toList()
+        : items;
+    final hidden = items.length - _collapsedCount;
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -665,27 +725,60 @@ class _WhatYouWillLearn extends StatelessWidget {
               border: Border.all(color: AppColors.courseBorder),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (i, item) in items.indexed) ...[
-                  if (i > 0) const SizedBox(height: AppConstants.spacingSm),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
                     children: [
-                      Icon(
-                        Icons.check_rounded,
-                        size: 18,
-                        color: colors.onSurface,
-                      ),
-                      const SizedBox(width: AppConstants.spacingSm),
-                      Expanded(
-                        child: Text(
-                          item,
-                          style: context.textTheme.bodyMedium?.copyWith(
-                            height: 1.35,
-                          ),
+                      for (final (i, item) in visible.indexed) ...[
+                        if (i > 0)
+                          const SizedBox(height: AppConstants.spacingSm),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.check_rounded,
+                              size: 18,
+                              color: colors.onSurface,
+                            ),
+                            const SizedBox(width: AppConstants.spacingSm),
+                            Expanded(
+                              child: Text(
+                                item,
+                                style: context.textTheme.bodyMedium?.copyWith(
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                      ],
                     ],
+                  ),
+                ),
+                if (collapsible) ...[
+                  const SizedBox(height: AppConstants.spacingSm),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: colors.primary,
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 220),
+                      child: const Icon(Icons.keyboard_arrow_down_rounded),
+                    ),
+                    label: Text(
+                      _expanded ? 'Show less' : 'Show $hidden more',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ],
@@ -1037,8 +1130,6 @@ class _StudentFeedback extends StatelessWidget {
     final rating = course.avgRating;
     final ratingsCount = course.ratingsCount ?? course.reviewsCount;
     final hasFeedback = rating != null || (dist != null && dist.isNotEmpty);
-    // An unrated course still shows the section to enrolled students — it's
-    // the only place they can leave the first rating.
     if (!hasFeedback && !state.hasPurchased) {
       return const SizedBox.shrink();
     }
@@ -1064,9 +1155,6 @@ class _StudentFeedback extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppConstants.spacingMd),
-                // Stars beside the number, not just the words "course rating"
-                // — the figure alone makes the reader convert 3.0 into a shape
-                // in their head, and the histogram below is already all stars.
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -1102,10 +1190,6 @@ class _StudentFeedback extends StatelessWidget {
                 color: colors.onSurfaceVariant,
               ),
             ),
-          // "See all reviews" continues the histogram above it, so it sits
-          // directly under it as a quiet link — deliberately *not* brand pink
-          // and not bold. Next to the outlined Rate button (and the pinned
-          // "Go to course" bar) a third pink control just read as a twin.
           if (hasFeedback)
             Align(
               alignment: Alignment.centerLeft,
@@ -1140,18 +1224,12 @@ class _StudentFeedback extends StatelessWidget {
                 ),
               ),
             ),
-          // Writing a review needs an enrollment (`403` otherwise), so the CTA
-          // only appears once the student has one. It closes the section as
-          // its one action — bordered and brand-coloured against the quiet
-          // link above, so the two never read as a matching pair.
           if (state.hasPurchased) ...[
             const SizedBox(height: AppConstants.spacingSm),
             RateCourseButton(
               courseId: course.id,
               courseTitle: course.title,
               fullWidth: true,
-              // Captured up front: the callback fires after the sheet closes,
-              // when this element's context may be gone.
               onChanged: detailCubit.retry,
             ),
           ],
@@ -1254,9 +1332,6 @@ class _RatingBar extends StatelessWidget {
 
     if (!hasReviews) return row;
     return Semantics(
-      // Its own node, and the bar/stars/percent inside it excluded: read out
-      // piecemeal the row is three unrelated fragments, so the label says the
-      // whole thing once.
       container: true,
       excludeSemantics: true,
       button: true,
