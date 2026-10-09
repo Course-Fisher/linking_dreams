@@ -102,6 +102,11 @@ class _LearnView extends StatelessWidget {
           trailingLabel: 'Retry',
           onPressedTrailing: () => context.read<CheckoutCubit>().retryPayment(),
         );
+      // Already paid for — the server knows, this screen didn't. Reload
+      // rather than show a red error for something that isn't wrong.
+      case CheckoutStatus.alreadyEnrolled:
+        context.read<LearnCubit>().retry();
+        context.showSnackBar('This is already part of your enrollment.');
       case CheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -139,6 +144,9 @@ class _LearnView extends StatelessWidget {
           message: 'Your classes are unlocked and ready to go.',
           ctaLabel: 'Back to class',
         );
+      case ManualCheckoutStatus.alreadyEnrolled:
+        context.read<LearnCubit>().retry();
+        context.showSnackBar('This is already part of your enrollment.');
       case ManualCheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',

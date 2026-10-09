@@ -159,7 +159,11 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
       () => InstructorCubit(locator<HomeService>()),
     )
     ..registerFactory<CourseDetailCubit>(
-      () => CourseDetailCubit(locator<HomeService>(), locator<AuthCubit>()),
+      () => CourseDetailCubit(
+        locator<HomeService>(),
+        locator<AuthCubit>(),
+        locator<LearningService>(),
+      ),
     );
 
   locator

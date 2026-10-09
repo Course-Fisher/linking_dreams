@@ -77,12 +77,26 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
     await _loadQrAndAwaitProof(transaction);
   }
 
-  /// `intent` failed. A 409 means a pending order already exists — recover it
-  /// from `/transactions/my` (its id isn't in the 409 body) and resume the
-  /// same manual flow on it, exactly like eSewa's recovery path.
+  /// `intent` failed. A 409 is read exactly as it is on eSewa's path (see
+  /// [EnrollmentConflict]): a pending order means recover it from
+  /// `/transactions/my` (its id isn't in the 409 body) and resume the manual
+  /// flow on it; *no* pending order means the student already holds the
+  /// course, which is not an error to show them in red.
   Future<void> _handleIntentFailure(int courseId, Failure failure) async {
     if (failure is ServerFailure && failure.statusCode == 409) {
-      if (await _resumePendingCheckout(courseId)) return;
+      switch (await _resumePendingCheckout(courseId)) {
+        case EnrollmentConflict.resumed:
+          return;
+        case EnrollmentConflict.noPendingOrder:
+          safeEmit(
+            const ManualCheckoutState(
+              status: ManualCheckoutStatus.alreadyEnrolled,
+            ),
+          );
+          return;
+        case EnrollmentConflict.lookupFailed:
+          break;
+      }
     }
     safeEmit(
       ManualCheckoutState(
@@ -92,13 +106,15 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
     );
   }
 
-  Future<bool> _resumePendingCheckout(int courseId) async {
+  Future<EnrollmentConflict> _resumePendingCheckout(int courseId) async {
     final result = await _paymentService.fetchPendingTransactions();
-    if (isClosed) return true;
+    // Cubit gone — nothing to emit; report "resumed" so no one emits either.
+    if (isClosed) return EnrollmentConflict.resumed;
+    if (result.isFailure) return EnrollmentConflict.lookupFailed;
     final pending = _firstPendingFor(courseId, result.dataOrNull);
-    if (pending == null) return false;
+    if (pending == null) return EnrollmentConflict.noPendingOrder;
     await _loadQrAndAwaitProof(pending);
-    return true;
+    return EnrollmentConflict.resumed;
   }
 
   PaymentTransactionModel? _firstPendingFor(

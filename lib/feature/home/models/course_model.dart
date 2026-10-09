@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../../core/utils/html_text.dart';
+import '../../../core/utils/logger.dart';
 import 'category_model.dart';
 import 'course_section_summary.dart';
 import 'instructor_model.dart';
@@ -14,32 +15,66 @@ enum CourseType { online, offline, private, unknown }
 /// preview endpoint's `myEnrollmentStatus`.
 ///
 /// * [active] — purchased/enrolled, content and the "Explore" extras unlock.
+/// * [completed] — the student finished the course. Still grants access
+///   (`docs/student_api.md` §6: "Access is granted while the enrollment status
+///   is `active` or `completed`"), so it must unlock exactly like [active].
+///   Leaving it out of this enum was how a finished student got shown
+///   "Enroll for free" and then the server's "Already enrolled in this course".
 /// * [paymentPending] — an order exists but the gateway hasn't confirmed yet;
 ///   don't unlock, and surface a "payment processing" CTA instead of "Enroll".
 /// * [pendingVerification] — a manual/QR payment proof was submitted and is
 ///   awaiting admin review; don't unlock, and surface a distinct "under
 ///   review" CTA (there's no gateway to poll — only an admin can resolve it).
-/// * [none] — not bought (also what guests get, since the field comes back null).
+/// * [none] — not bought (also what guests get, since the field comes back
+///   null), *and* the catch-all for `cancelled` / `refunded`, which per the
+///   same doc deliberately do not grant access.
 enum MyEnrollmentStatus {
   active,
+  completed,
   paymentPending,
   pendingVerification,
   none;
 
   bool get isActive => this == MyEnrollmentStatus.active;
+  bool get isCompleted => this == MyEnrollmentStatus.completed;
   bool get isPaymentPending => this == MyEnrollmentStatus.paymentPending;
   bool get isPendingVerification =>
       this == MyEnrollmentStatus.pendingVerification;
+
+  /// The student owns the course — the only question the CTA and the "Explore"
+  /// extras actually need answered.
+  bool get grantsAccess => isActive || isCompleted;
 }
 
-MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) => switch (value
-    as String?) {
-  'active' => MyEnrollmentStatus.active,
-  'payment_pending' || 'paymentPending' => MyEnrollmentStatus.paymentPending,
-  'pending_verification' ||
-  'pendingVerification' => MyEnrollmentStatus.pendingVerification,
-  _ => MyEnrollmentStatus.none,
-};
+MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) {
+  // Not `value as String?`: a backend that one day nests this (or sends the
+  // enrollment object itself) would throw a cast error mid-parse and fail the
+  // whole course, rather than degrading to "unknown".
+  final raw = value is String ? value : null;
+  final status = switch (raw) {
+    'active' => MyEnrollmentStatus.active,
+    'completed' => MyEnrollmentStatus.completed,
+    'payment_pending' || 'paymentPending' => MyEnrollmentStatus.paymentPending,
+    'pending_verification' ||
+    'pendingVerification' => MyEnrollmentStatus.pendingVerification,
+    // `cancelled` / `refunded` genuinely mean "no access" — expected, quiet.
+    'cancelled' || 'refunded' || null => MyEnrollmentStatus.none,
+    _ => MyEnrollmentStatus.none,
+  };
+  // An unrecognised value lands on "never enrolled", which is the one wrong
+  // answer that looks normal on screen. Say so, so the next vocabulary change
+  // shows up in the log instead of as a mystery "Already enrolled" 409.
+  if (status == MyEnrollmentStatus.none &&
+      raw != null &&
+      raw != 'cancelled' &&
+      raw != 'refunded') {
+    AppLogger.e(
+      'Unknown myEnrollmentStatus "$raw" — treating as not enrolled',
+      name: 'COURSE',
+    );
+  }
+  return status;
+}
 
 CourseLevel _levelFromJson(String? value) => switch (value) {
   'beginner' => CourseLevel.beginner,

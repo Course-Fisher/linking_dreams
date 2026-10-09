@@ -8,6 +8,7 @@ class CourseDetailState {
     this.course,
     this.failure,
     this.isLoggedIn = false,
+    this.enrollment,
     this.relatedCourses = const [],
     this.modules = const [],
     this.bundles = const [],
@@ -19,6 +20,12 @@ class CourseDetailState {
 
   /// Whether a real account is signed in (guests are not).
   final bool isLoggedIn;
+
+  /// The caller's enrollment for this course, from
+  /// `GET /enrollments/course/:id` — null for guests, for the un-enrolled, and
+  /// whenever that call didn't answer. A corroborating second source for
+  /// [hasPurchased], never the primary one.
+  final EnrollmentModel? enrollment;
 
   /// "Students also bought", from `GET /courses/:id/related`.
   final List<CourseModel> relatedCourses;
@@ -35,6 +42,7 @@ class CourseDetailState {
     CourseModel? course,
     Failure? failure,
     bool? isLoggedIn,
+    EnrollmentModel? enrollment,
     List<CourseModel>? relatedCourses,
     List<CourseModuleModel>? modules,
     List<CourseBundleModel>? bundles,
@@ -44,6 +52,7 @@ class CourseDetailState {
       course: course ?? this.course,
       failure: failure ?? this.failure,
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
+      enrollment: enrollment ?? this.enrollment,
       relatedCourses: relatedCourses ?? this.relatedCourses,
       modules: modules ?? this.modules,
       bundles: bundles ?? this.bundles,
@@ -72,8 +81,32 @@ class CourseDetailState {
 
   /// The "Explore" extras unlock once the student owns the course.
   ///
-  /// The preview endpoint's `myEnrollmentStatus` is the sole source of truth.
-  bool get hasPurchased => course?.myEnrollmentStatus.isActive ?? false;
+  /// The preview's `myEnrollmentStatus` answers first and answers for guests,
+  /// but it is **not** the sole source of truth: it is a single word from a
+  /// vocabulary the backend can extend, and when this app doesn't recognise
+  /// the word the result is the one wrong answer that looks normal — a
+  /// "Enroll" button that the server then rejects with `409 Already enrolled`.
+  /// [enrollment] is the second opinion `docs/payment_api.md` points at.
+  ///
+  /// The fallback keeps the old rule — only a `full`/`partial` enrollment is
+  /// ownership, since a free-tier row on a paid course still has an upgrade to
+  /// sell — with one addition: on a **wholly free** course there is nothing
+  /// left to buy, so any live enrollment is full ownership whatever
+  /// `accessType` the backend stamped on it.
+  bool get hasPurchased {
+    if (course?.myEnrollmentStatus.grantsAccess ?? false) return true;
+    final e = enrollment;
+    // The row's own `status`, not `isCompleted` — that getter also fires on
+    // 100% progress, which a `refunded` enrollment can still carry.
+    if (e == null ||
+        !(e.status == EnrollmentStatus.active ||
+            e.status == EnrollmentStatus.completed)) {
+      return false;
+    }
+    if (course?.isFree ?? false) return true;
+    return e.accessType == AccessType.full ||
+        e.accessType == AccessType.partial;
+  }
 
   /// An order exists but the gateway hasn't confirmed it yet — the CTA shows
   /// "Payment processing" instead of offering to enroll again.

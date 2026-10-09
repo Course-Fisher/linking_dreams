@@ -1785,6 +1785,22 @@ class _BottomCta extends StatelessWidget {
     );
   }
 
+  /// Both checkout paths' "you already own this" outcome (see
+  /// [EnrollmentConflict]). Nothing failed, so nothing is shown in red: the
+  /// screen simply held a stale answer about this student's enrollment.
+  /// Reloading re-runs `GET /enrollments/course/:id`, which settles the CTA
+  /// into "Go to course"; the snackbar offers that door immediately rather
+  /// than making them find it.
+  void _onAlreadyEnrolled(BuildContext context) {
+    context.read<CourseDetailCubit>().retry();
+    showCustomSnackbar(
+      context: context,
+      messageTitle: "You're already enrolled in this course.",
+      trailingLabel: 'Go to course',
+      onPressedTrailing: () => _goToCourse(context),
+    );
+  }
+
   /// Reacts to checkout transitions: free enrollments and verified payments
   /// refresh the course (unlocking content); the cubit opens the native eSewa
   /// sheet itself (`awaitingGateway`); pending/failed offer check-again/retry.
@@ -1821,6 +1837,12 @@ class _BottomCta extends StatelessWidget {
           trailingLabel: 'Retry',
           onPressedTrailing: () => context.read<CheckoutCubit>().retryPayment(),
         );
+      // The server says this course is already ours and the screen didn't
+      // know. Re-load (that re-checks `/enrollments/course/:id`, which is the
+      // source that disagreed) and point the student at the course instead of
+      // leaving them under a red error below an "Enroll" button.
+      case CheckoutStatus.alreadyEnrolled:
+        _onAlreadyEnrolled(context);
       case CheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -1863,6 +1885,8 @@ class _BottomCta extends StatelessWidget {
           message: 'You now have full access to this course.',
           onCta: () => _goToCourse(context),
         );
+      case ManualCheckoutStatus.alreadyEnrolled:
+        _onAlreadyEnrolled(context);
       case ManualCheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',

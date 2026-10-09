@@ -209,6 +209,16 @@ abstract final class ApiEndpoints {
   static String enrollmentDetail(int id) => '/enrollments/$id';
   static String enrollment(Object id) => '/enrollments/$id';
 
+  /// The caller's enrollment for one course, or `404` when there isn't one.
+  ///
+  /// A second opinion on `myEnrollmentStatus`, not a duplicate of it: the
+  /// preview's field is one word the backend's vocabulary can outgrow, and
+  /// when it does the course page silently reads "not enrolled" while
+  /// `POST /enrollments/intent` answers `409`. `docs/payment_api.md` names
+  /// this endpoint as the thing to re-check in exactly that case.
+  static String enrollmentByCourse(int courseId) =>
+      '/enrollments/course/$courseId';
+
   // Payment legs of checkout (docs/payment_mobile.md). On mobile `provider` is
   // always `esewa_sdk`. `intent` starts checkout; `initiate` opens a NEW
   // attempt on an existing order (retries only); the status poll is the

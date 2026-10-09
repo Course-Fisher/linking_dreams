@@ -13,6 +13,7 @@ class _FakePaymentService implements PaymentService {
     this.granted = true,
     this.intentConflict = false,
     this.pending = const [],
+    this.pendingLookupFails = false,
   });
 
   final bool granted;
@@ -25,6 +26,10 @@ class _FakePaymentService implements PaymentService {
 
   /// What `/transactions/my?status=pending` returns during recovery.
   final List<PaymentTransactionModel> pending;
+
+  /// When true that recovery lookup errors instead of answering — "no pending
+  /// order" and "couldn't find out" must not be read as the same thing.
+  final bool pendingLookupFails;
 
   int statusCalls = 0;
   int pendingLookups = 0;
@@ -99,6 +104,9 @@ class _FakePaymentService implements PaymentService {
   Future<Result<List<PaymentTransactionModel>>>
   fetchPendingTransactions() async {
     pendingLookups++;
+    if (pendingLookupFails) {
+      return const Result.failure(NetworkFailure('No connection'));
+    }
     return Result.success(pending);
   }
 
@@ -199,10 +207,13 @@ void main() {
   );
 
   test(
-    'intent 409 with no matching pending order → surfaces the failure',
+    'intent 409 with no matching pending order → alreadyEnrolled, not failure',
     () async {
-      // 409 for a reason other than a recoverable pending order (e.g. already
-      // fully enrolled): no pending txn for this course → show the error.
+      // 409 for the *other* reason: nothing to resume, so the conflict is an
+      // enrollment the student already holds. The screen's job then is to
+      // re-check and open the course — not to show "Already enrolled in this
+      // course" in red underneath an "Enroll" button it should never have
+      // drawn. `docs/payment_api.md` reads the empty pending list the same way.
       final service = _FakePaymentService(
         intentConflict: true,
         pending: const [],
@@ -213,7 +224,30 @@ void main() {
 
       expect(service.pendingLookups, 1);
       expect(service.intentCalls, 1);
+      expect(service.initiateCalls, 0);
+      expect(cubit.state.status, CheckoutStatus.alreadyEnrolled);
+      expect(cubit.state.failure, isNull);
+    },
+  );
+
+  test(
+    'intent 409 whose pending lookup itself fails → stays a failure',
+    () async {
+      // An empty pending list means "already enrolled"; a lookup that *failed*
+      // means nothing at all. Reading the second as the first would tell a
+      // student with an unfinished payment that they already own the course,
+      // and strand the order they could have resumed.
+      final service = _FakePaymentService(
+        intentConflict: true,
+        pendingLookupFails: true,
+      );
+      final cubit = CheckoutCubit(service, const _NoopEsewa());
+
+      await cubit.startCheckout(42);
+
+      expect(service.pendingLookups, 1);
       expect(cubit.state.status, CheckoutStatus.failure);
+      expect(cubit.state.failure, isA<ServerFailure>());
     },
   );
 }

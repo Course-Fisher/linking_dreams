@@ -22,6 +22,11 @@ enum ManualCheckoutStatus {
   /// `myEnrollmentStatus: payment_pending`, same as eSewa's pending path).
   submitted,
 
+  /// `intent` came back `409` with no pending order to resume — the student
+  /// already holds this course. See [EnrollmentConflict]; the eSewa path has
+  /// the same state for the same reason.
+  alreadyEnrolled,
+
   /// An API call failed.
   failure,
 }

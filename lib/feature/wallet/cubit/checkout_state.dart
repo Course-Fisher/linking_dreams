@@ -26,6 +26,17 @@ enum CheckoutStatus {
   /// Gateway says `failed` — offer a retry (new attempt on the same order).
   paymentFailed,
 
+  /// `intent` came back `409` and there is **no pending order** to resume, so
+  /// the conflict is the other kind: the student already holds this course.
+  ///
+  /// Not a [failure] — nothing went wrong and there is nothing to retry. The
+  /// screen's own purchase state simply disagreed with the server's; it should
+  /// re-check and settle on "Go to course" instead of showing a red error the
+  /// student can do nothing about. (`docs/payment_api.md`: "If
+  /// `/transactions/my?status=pending` has no match for the course, treat the
+  /// `409` as 'already enrolled' and re-check `GET /enrollments/course/:id`".)
+  alreadyEnrolled,
+
   /// An API call failed (including intent 409s — message comes from the API).
   failure,
 }

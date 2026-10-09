@@ -83,11 +83,24 @@ class _FakeHomeService implements HomeService {
     // (a manual/QR proof awaiting admin verification).
     // Course 23 is the enrolled student's view — the only state where the
     // Rate CTA and the reviews link sit next to each other.
+    // Course 25 finished the course. `completed` still grants access
+    // (`docs/student_api.md` §6) — it used to fall through this parser's
+    // catch-all to "never enrolled" and offer them an Enroll button the
+    // server answers with `409 Already enrolled in this course`.
+    // Course 26 is that same dead end reached the other way: a free course
+    // whose preview admits to no enrollment at all, where only
+    // `GET /enrollments/course/:id` knows the student is already in.
     json['myEnrollmentStatus'] = switch (id) {
       2 => 'pending_verification',
       23 => 'active',
+      25 => 'completed',
       _ => null,
     };
+    if (id == 26) {
+      json['isFree'] = true;
+      json['price'] = null;
+      json['discountedPrice'] = null;
+    }
     // Course 24 is the cohort that has already started: the backend has shut
     // enrollment, so nobody new can buy in.
     if (id == 24) json['enrollmentOpen'] = false;
@@ -402,6 +415,16 @@ class _FakeLearningService implements LearningService {
       },
     }),
   ]);
+
+  /// The course page's second opinion on ownership. Null by default — the
+  /// real endpoint's "not enrolled" `404` — so every other course-detail test
+  /// keeps reading purchase state off the preview alone, exactly as before.
+  /// [courseEnrollment] is how the one test that cares opts in.
+  EnrollmentModel? courseEnrollment;
+
+  @override
+  Future<Result<EnrollmentModel?>> fetchCourseEnrollment(int courseId) async =>
+      Result.success(courseEnrollment);
 }
 
 /// Mirrors `GET /advertisements`. Ad 1 is the real live one (banner/top/home);
@@ -2133,6 +2156,82 @@ void main() {
       final linkColor = link.style?.foregroundColor?.resolve(<WidgetState>{});
       expect(linkColor, scheme.onSurface);
       expect(linkColor, isNot(scheme.primary));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  // Both halves of the same failure: a student the server considers enrolled
+  // being shown an Enroll button, which `POST /enrollments/intent` can only
+  // answer with `409 Already enrolled in this course`. One half is a status
+  // word the parser didn't know; the other is a preview that doesn't mention
+  // the enrollment at all.
+  testWidgets('Course detail: a completed enrollment still reads as owned, '
+      'not as "never enrolled"', (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 25)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Go to course'), findsOneWidget);
+    expect(find.text('Enrolled'), findsOneWidget);
+    expect(find.text('Enroll now'), findsNothing);
+    expect(find.text('Enroll for free'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Course detail: the enrollment lookup overrides a preview that forgot '
+    'to mention it',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      // Course 26's preview sends `myEnrollmentStatus: null` on a free course
+      // — the exact payload that drew "Price / Free / Enroll for free" over a
+      // student who was already in.
+      final learning = locator<LearningService>() as _FakeLearningService;
+      learning.courseEnrollment = EnrollmentModel.fromJson({
+        'id': 77,
+        'status': 'active',
+        // Deliberately `free`, not `full`: on a wholly free course there is
+        // no upgrade left to sell, so the access type can't be what decides.
+        'accessType': 'free',
+        'courseId': 26,
+      });
+      addTearDown(() => learning.courseEnrollment = null);
+
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 26)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Go to course'), findsOneWidget);
+      expect(find.text('Enroll for free'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Course detail: a guest is never asked for an enrollment lookup',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _asGuest();
+      // `GET /enrollments/course/:id` is session-protected — calling it for a
+      // guest buys a guaranteed 401, and the preview already answers for them.
+      final learning = locator<LearningService>() as _FakeLearningService;
+      learning.courseEnrollment = EnrollmentModel.fromJson({
+        'id': 77,
+        'status': 'active',
+        'accessType': 'full',
+        'courseId': 26,
+      });
+      addTearDown(() => learning.courseEnrollment = null);
+
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 26)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Enroll for free'), findsOneWidget);
+      expect(find.text('Go to course'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

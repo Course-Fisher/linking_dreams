@@ -71,28 +71,46 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
     _openSheet(intent.payment!);
   }
 
-  /// `intent` failed. A **409** means the order already exists — most often a
-  /// *pending* one the user abandoned earlier, whose id the 409 body doesn't
-  /// carry. Rather than dead-end (re-tapping "Enroll" just 409s again), recover
-  /// that order from `/transactions/my` and resume payment on it via `initiate`.
-  /// Any other failure — or an un-recoverable 409 (e.g. already fully owned) —
-  /// surfaces normally so the UI can show it.
+  /// `intent` failed. A **409** is two different situations wearing one status
+  /// code, and the pending-order lookup is what tells them apart:
+  ///
+  /// * a *pending* order the user abandoned earlier, whose id the 409 body
+  ///   doesn't carry — recover it from `/transactions/my` and resume payment
+  ///   via `initiate`, or re-tapping "Enroll" just 409s forever;
+  /// * **no** pending order — then the conflict is that the student already
+  ///   owns the course, which is [CheckoutStatus.alreadyEnrolled], not a
+  ///   failure. Showing the raw server message here ("Already enrolled in this
+  ///   course", in red, under an "Enroll" button) is how the screen used to
+  ///   dead-end a student who was simply already in.
+  ///
+  /// A lookup that itself *fails* proves nothing either way, so it falls
+  /// through to the original failure rather than guessing.
   Future<void> _handleIntentFailure(int courseId, Failure failure) async {
     if (failure is ServerFailure && failure.statusCode == 409) {
-      if (await _resumePendingCheckout(courseId)) return;
+      switch (await _resumePendingCheckout(courseId)) {
+        case EnrollmentConflict.resumed:
+          return;
+        case EnrollmentConflict.noPendingOrder:
+          safeEmit(const CheckoutState(status: CheckoutStatus.alreadyEnrolled));
+          return;
+        case EnrollmentConflict.lookupFailed:
+          break;
+      }
     }
     safeEmit(CheckoutState(status: CheckoutStatus.failure, failure: failure));
   }
 
-  /// Finds this user's pending order for [courseId] and, if present, resumes it
-  /// by opening a fresh attempt via `initiate`. Returns whether it was resumed.
-  Future<bool> _resumePendingCheckout(int courseId) async {
+  /// Finds this user's pending order for [courseId] and, if present, resumes
+  /// it by opening a fresh attempt via `initiate`.
+  Future<EnrollmentConflict> _resumePendingCheckout(int courseId) async {
     final result = await _service.fetchPendingTransactions();
-    if (isClosed) return true; // cubit gone — nothing to emit; treat as handled
+    // Cubit gone — nothing to emit; report "resumed" so no one emits either.
+    if (isClosed) return EnrollmentConflict.resumed;
+    if (result.isFailure) return EnrollmentConflict.lookupFailed;
     final pending = _firstPendingFor(courseId, result.dataOrNull);
-    if (pending == null) return false;
+    if (pending == null) return EnrollmentConflict.noPendingOrder;
     await _initiate(pending.id);
-    return true;
+    return EnrollmentConflict.resumed;
   }
 
   PaymentTransactionModel? _firstPendingFor(

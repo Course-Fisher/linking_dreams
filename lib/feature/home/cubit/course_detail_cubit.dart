@@ -1,5 +1,7 @@
 import '../../../core/index.dart';
 import '../../auth/cubit/index.dart';
+import '../../learning/models/index.dart';
+import '../../learning/services/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 
@@ -9,15 +11,20 @@ part 'course_detail_state.dart';
 /// the curriculum and the caller's `myEnrollmentStatus`) alongside
 /// `GET /courses/:id/related` for "Students also bought".
 ///
-/// Purchase state comes entirely from `myEnrollmentStatus` — it works for
-/// guests too and distinguishes a gateway-pending payment from one awaiting
-/// manual review, so no separate enrollment lookup is needed.
+/// Purchase state leads with `myEnrollmentStatus` — it works for guests too
+/// and distinguishes a gateway-pending payment from one awaiting manual
+/// review — and is corroborated, for signed-in students only, by
+/// `GET /enrollments/course/:id`. The second call exists because the first
+/// field has been observed to under-report: the course page said "not
+/// enrolled" while `POST /enrollments/intent` answered `409 Already enrolled`,
+/// leaving the student with a button that could only fail.
 class CourseDetailCubit extends AppCubit<CourseDetailState> {
-  CourseDetailCubit(this._service, this._authCubit)
+  CourseDetailCubit(this._service, this._authCubit, this._learningService)
     : super(const CourseDetailState());
 
   final HomeService _service;
   final AuthCubit _authCubit;
+  final LearningService _learningService;
   int? _courseId;
 
   Future<void> load(int courseId) async {
@@ -25,17 +32,27 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
     emit(const CourseDetailState(status: CourseDetailStatus.loading));
 
     final loggedIn = _authCubit.state.isAuthenticated;
-    // Related courses, modules, and bundles load in parallel — a failure in any
-    // just hides that section rather than failing the whole screen.
+    // Related courses, modules, bundles and the enrollment check load in
+    // parallel — a failure in any just hides that section (or, for the
+    // enrollment, falls back to the preview's own word) rather than failing
+    // the whole screen.
     final detailFuture = _service.fetchCourseDetail(courseId);
     final relatedFuture = _service.fetchRelatedCourses(courseId);
     final modulesFuture = _service.fetchCourseModules(courseId);
     final bundlesFuture = _service.fetchCourseBundles(courseId);
+    // Guests have no enrollment to look up and the endpoint would 401 — the
+    // preview already answers for them.
+    final enrollmentFuture = loggedIn
+        ? _learningService.fetchCourseEnrollment(courseId)
+        : Future<Result<EnrollmentModel?>>.value(
+            const Result<EnrollmentModel?>.success(null),
+          );
 
     final result = await detailFuture;
     final relatedResult = await relatedFuture;
     final modulesResult = await modulesFuture;
     final bundlesResult = await bundlesFuture;
+    final enrollmentResult = await enrollmentFuture;
     if (isClosed) return;
 
     if (result.isFailure) {
@@ -53,6 +70,7 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
         status: CourseDetailStatus.success,
         course: result.dataOrNull,
         isLoggedIn: loggedIn,
+        enrollment: enrollmentResult.dataOrNull,
         relatedCourses: relatedResult.dataOrNull ?? const [],
         modules: modulesResult.dataOrNull ?? const [],
         bundles: bundlesResult.dataOrNull ?? const [],
