@@ -69,9 +69,12 @@ class CourseCard extends StatelessWidget {
             CourseRatingChip(avgRating: course.avgRating),
             const SizedBox(height: 4),
             CoursePriceTag(course: course),
-            if (course.isFeatured) ...[
+            // One pill, the strongest the admin set — the card's height is
+            // the rail's height (CLAUDE.md §3b), so a wrapping row of badges
+            // would push the price out of every rail on Home.
+            if (course.primaryLabel case final label?) ...[
               const SizedBox(height: 6),
-              const CourseBestsellerBadge(),
+              CourseLabelBadge(label: label),
             ],
           ],
         ),

@@ -155,7 +155,9 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     // so every auth-state change (and every return from a non-shell route like
     // /login) re-ran the whole dashboard fetch and dropped Home back to
     // skeletons, while the previous instance leaked.
-    ..registerLazySingleton<HomeCubit>(() => HomeCubit(locator<HomeService>()))
+    ..registerLazySingleton<HomeCubit>(
+      () => HomeCubit(locator<HomeService>(), locator<AuthCubit>()),
+    )
     ..registerFactory<SearchCubit>(() => SearchCubit(locator<HomeService>()))
     ..registerFactory<InstructorCubit>(
       () => InstructorCubit(locator<HomeService>()),

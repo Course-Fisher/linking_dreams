@@ -71,18 +71,46 @@ class HomeServiceImpl implements HomeService {
     if (result case ResultFailure(
       :final failure,
     ) when failure is ServerFailure && failure.statusCode == 404) {
-      final recommended = fetchRecommended();
-      final popular = fetchPopular();
-      final featured = fetchFeatured();
-      return Result.success(
-        ShowcaseModel.legacy(
-          recommended: (await recommended).dataOrNull ?? const [],
-          popular: (await popular).dataOrNull ?? const [],
-          featured: (await featured).dataOrNull ?? const [],
-        ),
-      );
+      return _legacyShowcase(categoryId);
     }
     return result;
+  }
+
+  /// The showcase rebuilt from `/courses` when `/courses/showcase` 404s.
+  ///
+  /// **[categoryId] is applied to every rail.** The first version of this
+  /// fallback called the three unparameterised endpoints and threw the
+  /// argument away, which silently turned the category chips back into
+  /// decoration — tapping "PTE" refetched, got the same whole-catalogue
+  /// rails, and changed nothing on screen. That is the exact bug the
+  /// showcase endpoint was added to fix, so the degraded path must not
+  /// reintroduce it.
+  ///
+  /// Rail titles stay generic here: naming them "Popular in PTE" needs the
+  /// category's *title*, which only `/showcase` and `/categories` know.
+  Future<Result<ShowcaseModel>> _legacyShowcase(int? categoryId) async {
+    // `searchCourses` omits a null `categoryId` entirely, so the same three
+    // calls serve the all-categories case.
+    final recommended = categoryId == null
+        ? fetchRecommended()
+        : searchCourses(categoryId: categoryId, limit: 10);
+    final popular = searchCourses(
+      categoryId: categoryId,
+      sortBy: 'popular',
+      limit: 10,
+    );
+    // Featured has no server-side filter (see [fetchFeatured]) — fetch the
+    // slice and keep the flagged ones.
+    final featured = searchCourses(categoryId: categoryId, limit: 20);
+    return Result.success(
+      ShowcaseModel.legacy(
+        recommended: (await recommended).dataOrNull ?? const [],
+        popular: (await popular).dataOrNull ?? const [],
+        featured: ((await featured).dataOrNull ?? const [])
+            .where((course) => course.isFeatured)
+            .toList(),
+      ),
+    );
   }
 
   @override

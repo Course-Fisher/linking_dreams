@@ -200,7 +200,12 @@ class _ProfileContent extends StatelessWidget {
         ],
         if (courses.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingLg),
-          _SectionTitle('My courses (${i.coursesCount ?? courses.length})'),
+          // The *listed* count, not `coursesCount`: a sold-out or withdrawn
+          // course is filtered out of `courses`, and a heading promising five
+          // above a list of three reads as a bug. `coursesCount` still backs
+          // the stat tile above, where it means "how many this instructor
+          // teaches".
+          _SectionTitle('My courses (${courses.length})'),
           const SizedBox(height: AppConstants.spacingSm),
           for (final c in courses)
             CourseListTile(

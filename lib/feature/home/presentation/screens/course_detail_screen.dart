@@ -335,9 +335,11 @@ class _Sheet extends StatelessWidget {
               style: context.textTheme.bodyLarge?.copyWith(height: 1.4),
             ),
           ],
-          if (course.isFeatured) ...[
+          // The full set here: this is the one surface with room for it, and
+          // a course can legitimately be all three at once.
+          if (course.displayLabels.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingMd),
-            const CourseBestsellerBadge(),
+            CourseLabelBadges(course: course),
           ],
           // Each block below hides itself when its data is missing.
           _RatingLine(course: course),
@@ -464,8 +466,7 @@ class _RatingLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final rating = course.avgRating;
     final ratings = course.ratingsCount;
-    final students = course.studentsCount;
-    if (rating == null && ratings == null && students == null) {
+    if (rating == null && ratings == null) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;
@@ -486,8 +487,18 @@ class _RatingLine extends StatelessWidget {
               '${ratings == 1 ? 'rating' : 'ratings'})',
               style: metaStyle,
             ),
-          if (students != null)
-            Text('${_compactCount(students)} students', style: metaStyle),
+          // The enrolled count is withheld, the same way the instructor
+          // profile withholds "Total students" (see `instructor_profile_
+          // screen.dart`): early on the real figure is single digits, and
+          // "6 students" beside the price sells the course worse than saying
+          // nothing — it reads as an empty classroom, not a cohort. The model
+          // still parses `studentsCount`; only this chip is withheld, so it
+          // comes back by uncommenting once the numbers are worth showing.
+          // if (course.studentsCount != null)
+          //   Text(
+          //     '${_compactCount(course.studentsCount!)} students',
+          //     style: metaStyle,
+          //   ),
         ],
       ),
     );
@@ -572,6 +583,20 @@ class _MetaList extends StatelessWidget {
     final when = [?course.dateRangeLabel, ?course.durationLabel];
     if (when.isNotEmpty) {
       rows.add(_MetaRow(icon: Icons.event_rounded, text: when.join(' · ')));
+    }
+    // Capacity, right after "when it runs": it is the other thing that decides
+    // whether a student can take the course, and the reason the CTA may be
+    // inert. Hidden entirely for an uncapped cohort, which is most of them.
+    final seats = course.seatsLabel;
+    if (seats != null) {
+      rows.add(
+        _MetaRow(
+          icon: course.isSoldOut
+              ? Icons.event_busy_rounded
+              : Icons.people_outline_rounded,
+          text: seats,
+        ),
+      );
     }
     final updated = course.updatedAt;
     if (updated != null) {
@@ -1035,11 +1060,14 @@ class _InstructorCard extends StatelessWidget {
           icon: Icons.reviews_outlined,
           label: '${_compactCount(i.reviewsCount!)} reviews',
         ),
-      if (i.studentsCount != null)
-        (
-          icon: Icons.people_alt_outlined,
-          label: '${_compactCount(i.studentsCount!)} students',
-        ),
+      // Withheld for the same reason as the course's own count above and the
+      // "Total students" stat on the instructor profile — all three are the
+      // same single-digit figure today.
+      // if (i.studentsCount != null)
+      //   (
+      //     icon: Icons.people_alt_outlined,
+      //     label: '${_compactCount(i.studentsCount!)} students',
+      //   ),
       if (i.coursesCount != null)
         (icon: Icons.play_lesson_outlined, label: '${i.coursesCount} courses'),
     ];
@@ -1876,14 +1904,11 @@ class _BottomCta extends StatelessWidget {
       context.showSnackBar('Checking your payment status…');
       return;
     }
-    // The cohort has already started and the backend won't take anyone else,
-    // so there's no checkout to open. Say why — ahead of the login prompt, so a
+    // Withdrawn by the admin, full, or already started — whichever it is,
+    // there's no checkout to open. Say why, ahead of the login prompt, so a
     // guest isn't pushed to sign in for a course they can't buy either way.
-    if (state.isEnrollmentClosed) {
-      context.showSnackBar(
-        'Enrollment for this course is closed — it has already started. '
-        'Watch for the next batch.',
-      );
+    if (state.unavailableReason case final reason?) {
+      context.showSnackBar(reason.explanation);
       return;
     }
     if (!state.isLoggedIn) {
@@ -2050,6 +2075,14 @@ class _BottomCta extends StatelessWidget {
     // A free trial is advertised as such, with the real price beside it so
     // "free" never reads as the whole course being free.
     final freeTrial = !course.isFree && course.hasFreeTrial;
+    // Whether this bar may print "Free" where the price goes.
+    //
+    // Only ever about the *course's* price. A free trial is a sample of a paid
+    // course — three of the seven live courses are priced Rs. 5,000–6,000 with
+    // a one-or-two-class trial, and the trial ships as a Rs. 0 bundle, so
+    // `hasFreeOption` is true for all of them. Printing "Free" there told the
+    // buyer the course costs nothing.
+    final showsFree = hasFreeOption && !freeTrial;
     final pending = course.pendingPayment;
     final inReview =
         !state.hasPurchased &&
@@ -2058,7 +2091,8 @@ class _BottomCta extends StatelessWidget {
         !state.hasPurchased && (pending?.isAwaitingProof ?? false);
     // Excludes owners and payments in flight (see the getter), so this branch
     // can be read first without stealing their CTA.
-    final closed = state.isEnrollmentClosed;
+    final unavailable = state.unavailableReason;
+    final closed = unavailable != null;
     return MultiBlocListener(
       listeners: [
         BlocListener<CheckoutCubit, CheckoutState>(
@@ -2100,26 +2134,28 @@ class _BottomCta extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      closed
+                      unavailable == CourseUnavailableReason.soldOut
+                          ? 'Seats'
+                          : closed
                           ? 'Enrollment'
                           : state.hasPurchased ||
                                 state.isPaymentPending ||
                                 inReview ||
                                 awaitingProof
                           ? 'Status'
-                          : hasFreeOption && !freeTrial
+                          : showsFree
                           ? 'Price'
                           : 'Total',
                       style: context.textTheme.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    if (closed)
+                    if (unavailable != null)
                       // The price is no longer the point once nobody can pay
                       // it — what the student needs from this bar is the
                       // reason the button is inert.
                       Text(
-                        'Closed',
+                        unavailable.barValue,
                         style: context.textTheme.titleMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w800,
@@ -2157,11 +2193,24 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if ((hasFreeOption && !freeTrial) || display == null)
+                    else if (showsFree)
                       Text(
                         'Free',
                         style: context.textTheme.titleMedium?.copyWith(
                           color: AppColors.successColor(context),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (display == null)
+                      // A priced course whose payload carried no readable
+                      // price. "Free" used to stand in here, which is the one
+                      // substitution that can't be allowed to happen on a
+                      // paid course — a dash says "we don't know" instead of
+                      // naming a price that would be wrong.
+                      Text(
+                        '—',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                           fontWeight: FontWeight.w800,
                         ),
                       )
@@ -2246,8 +2295,8 @@ class _BottomCta extends StatelessWidget {
                                 ),
                               )
                             : Text(
-                                closed
-                                    ? 'Enrollment closed'
+                                unavailable != null
+                                    ? unavailable.ctaLabel
                                     : state.hasPurchased
                                     ? 'Go to course'
                                     : inReview

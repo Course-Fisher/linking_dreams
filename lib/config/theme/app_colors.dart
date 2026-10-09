@@ -76,6 +76,17 @@ class AppColors {
   static const Color bestsellerBackground = Color(0xFFECEB98);
   static const Color bestsellerText = Color(0xFF3D3C0A);
 
+  /// "Hot & New" badge. A tint of the brand pink rather than Udemy's purple,
+  /// which §1 of CLAUDE.md rules out — the three label badges have to read as
+  /// one family, and this is the family's own accent.
+  static const Color hotNewBackground = Color(0xFFFBD9E5);
+  static const Color hotNewText = Color(0xFF8A0B36);
+
+  /// "Value for money" badge — the one price-led label, so it gets the
+  /// money-green that no other badge in the app uses.
+  static const Color valueForMoneyBackground = Color(0xFFD3EDE0);
+  static const Color valueForMoneyText = Color(0xFF0C4D34);
+
   /// Hairline border around cards, category pills and bordered panels.
   static const Color courseBorder = Color(0xFFD1D7DC);
 

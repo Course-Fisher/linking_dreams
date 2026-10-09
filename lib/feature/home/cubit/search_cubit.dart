@@ -60,8 +60,12 @@ class SearchCubit extends AppCubit<SearchState> {
 
     safeEmit(
       result.when(
-        success: (data) =>
-            state.copyWith(status: SearchStatus.success, results: data),
+        // Search is a discovery surface: a course the admin pulled, or one
+        // with no seat left, must not be findable here either.
+        success: (data) => state.copyWith(
+          status: SearchStatus.success,
+          results: data.browsable,
+        ),
         failure: (failure) =>
             state.copyWith(status: SearchStatus.failure, failure: failure),
       ),

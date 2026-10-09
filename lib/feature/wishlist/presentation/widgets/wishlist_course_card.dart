@@ -42,7 +42,10 @@ class WishlistCourseCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  CourseThumbnail(url: course.thumbnail),
+                  CourseThumbnail(
+                    url: course.thumbnail,
+                    soldOut: course.isSoldOut,
+                  ),
                   Positioned(
                     right: 6,
                     top: 6,

@@ -71,7 +71,9 @@ class CourseDetailCubit extends AppCubit<CourseDetailState> {
         course: result.dataOrNull,
         isLoggedIn: loggedIn,
         enrollment: enrollmentResult.dataOrNull,
-        relatedCourses: relatedResult.dataOrNull ?? const [],
+        // Recommending a course nobody can buy is worse than recommending
+        // nothing — the strip hides itself when this empties out.
+        relatedCourses: (relatedResult.dataOrNull ?? const []).browsable,
         modules: modulesResult.dataOrNull ?? const [],
         bundles: bundlesResult.dataOrNull ?? const [],
       ),

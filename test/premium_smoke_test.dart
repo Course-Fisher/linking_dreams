@@ -11,6 +11,7 @@ import 'dart:io';
 // host wires up a minimal version of each.
 import 'dart:async';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -59,6 +60,23 @@ class _FakeHomeService implements HomeService {
   /// reset it with `addTearDown`.
   static bool emptyCourseSections = false;
 
+  /// When set, `fetchShowcase` parses what this returns instead of composing
+  /// the legacy three-rail shape — so a test can drive the **real**
+  /// `GET /courses/showcase` payload: admin-named rails, `topRated`, and
+  /// `interests[]`. Takes the requested `categoryId`, so a test can also make
+  /// the response depend on the chip. Reset it with `addTearDown`.
+  static Map<String, dynamic>? Function(int? categoryId)? showcaseBuilder;
+
+  /// Every `categoryId` `fetchShowcase` has been asked for, oldest first —
+  /// how a test proves a category chip is a server round-trip and not a
+  /// decoration.
+  static final List<int?> showcaseCategoryIds = <int?>[];
+
+  /// When set, `searchCourses` answers with these raw course payloads — so a
+  /// test can check what the search screen *filters out* of a server
+  /// response. Reset it with `addTearDown`.
+  static List<Map<String, dynamic>>? searchResults;
+
   /// Mirrors `GET /courses/:id/preview`: HTML rich-text fields, sections with
   /// their lessons embedded, and `myEnrollmentStatus`.
   @override
@@ -74,6 +92,8 @@ class _FakeHomeService implements HomeService {
     // wrap the percent sign onto a second line.
     json['avgRating'] = 3.0;
     json['ratingsCount'] = 1;
+    // Sent by the backend (live course 5 reports 6) and deliberately not drawn.
+    json['studentsCount'] = 6;
     json['ratingBreakdown'] = {'5': 0, '4': 0, '3': 100, '2': 0, '1': 0};
     json['description'] = '<p>A great course.</p>';
     // Sent under the snake_case alias on purpose — the app has to read it.
@@ -106,6 +126,32 @@ class _FakeHomeService implements HomeService {
     // Course 24 is the cohort that has already started: the backend has shut
     // enrollment, so nobody new can buy in.
     if (id == 24) json['enrollmentOpen'] = false;
+    // Course 27 is full: 12 seats configured, none left.
+    if (id == 27) {
+      json['totalSeats'] = 12;
+      json['seatsLeft'] = 0;
+    }
+    // Course 28 is the one the admin pulled from the app.
+    if (id == 28) json['isHiddenFromApp'] = true;
+    // Course 30 is the live shape of three of the seven real courses: a
+    // Rs. 999 course with a two-class free trial, where the trial also ships
+    // as a Rs. 0 bundle (see fetchCourseBundles). The price slot must still
+    // read the price.
+    if (id == 30) json['freeTrial'] = {'available': true, 'classCount': 2};
+    // Course 31 is a paid course whose payload carried no readable price —
+    // the slot must not fall back to "Free".
+    if (id == 31) {
+      json['price'] = null;
+      json['discountedPrice'] = null;
+      json['effectivePrice'] = null;
+    }
+    // Course 29 is full *and* already owned — the insider whose access a full
+    // room must not revoke.
+    if (id == 29) {
+      json['totalSeats'] = 12;
+      json['seatsLeft'] = 0;
+      json['myEnrollmentStatus'] = 'active';
+    }
     json['sections'] = [
       {
         'id': 3,
@@ -322,14 +368,18 @@ class _FakeHomeService implements HomeService {
   );
 
   @override
-  Future<Result<ShowcaseModel>> fetchShowcase({int? categoryId}) async =>
-      Result.success(
-        ShowcaseModel.legacy(
-          recommended: (await fetchRecommended()).dataOrNull ?? const [],
-          popular: (await fetchPopular()).dataOrNull ?? const [],
-          featured: (await fetchFeatured()).dataOrNull ?? const [],
-        ),
-      );
+  Future<Result<ShowcaseModel>> fetchShowcase({int? categoryId}) async {
+    showcaseCategoryIds.add(categoryId);
+    final payload = showcaseBuilder?.call(categoryId);
+    if (payload != null) return Result.success(ShowcaseModel.fromJson(payload));
+    return Result.success(
+      ShowcaseModel.legacy(
+        recommended: (await fetchRecommended()).dataOrNull ?? const [],
+        popular: (await fetchPopular()).dataOrNull ?? const [],
+        featured: (await fetchFeatured()).dataOrNull ?? const [],
+      ),
+    );
+  }
 
   @override
   Future<Result<List<CourseModel>>> fetchPopular() async => Result.success(
@@ -358,18 +408,23 @@ class _FakeHomeService implements HomeService {
     double? minRating,
     int page = 1,
     int limit = 10,
-  }) async => const Result.success([]);
+  }) async => Result.success(
+    (searchResults ?? const []).map(CourseModel.fromJson).toList(),
+  );
 
   /// Course 3 stands in for a *priced* course that still has a free way in —
   /// a Rs. 0 first installment alongside paid ones. Every other course keeps an
   /// empty bundle list so the plain "Enroll now" cases are unaffected.
   @override
   Future<Result<List<CourseBundleModel>>> fetchCourseBundles(int id) async {
-    if (id != 3) return const Result.success([]);
+    // Course 30 carries the same Rs. 0 trial bundle as course 3 — the pair is
+    // what makes `hasFreeOption` true on a priced course, and course 30 adds
+    // `freeTrial.available` on top of it.
+    if (id != 3 && id != 30) return const Result.success([]);
     return Result.success([
       CourseBundleModel.fromJson({
         'id': 31,
-        'courseId': 3,
+        'courseId': id,
         'title': 'FREE',
         'price': '0',
         'order': 0,
@@ -377,7 +432,7 @@ class _FakeHomeService implements HomeService {
       }),
       CourseBundleModel.fromJson({
         'id': 32,
-        'courseId': 3,
+        'courseId': id,
         'title': 'CORE',
         'price': '200',
         'order': 1,
@@ -1443,6 +1498,31 @@ class _FakeForumService implements ForumService {
 /// Sizes the test viewport to a real phone (375×812 @1x) so ScreenUtil's
 /// `.sp`/`.w` scale 1:1 with the 375-wide design — otherwise the default
 /// 800×600 surface scales fonts ~2× and manufactures false overflows.
+/// An [ApiClient] that records what was asked for and answers from a script,
+/// so a service's own query parameters can be asserted without a network.
+class _RecordingApiClient extends ApiClient {
+  final List<({String path, Map<String, dynamic>? query})> calls = [];
+
+  /// Paths answered with a 404, to drive a service's fallback path.
+  final Set<String> notFound = {};
+
+  @override
+  Future<Result<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    required T Function(dynamic json) parser,
+    CancelToken? cancelToken,
+  }) async {
+    calls.add((path: path, query: queryParameters));
+    if (notFound.contains(path)) {
+      return const Result.failure(
+        ServerFailure(statusCode: 404, message: 'Not found'),
+      );
+    }
+    return Result.success(parser(const <dynamic>[]));
+  }
+}
+
 void _usePhoneViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(375, 812);
   tester.view.devicePixelRatio = 1.0;
@@ -5554,5 +5634,748 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  // ── The Home showcase: interests, rails, and the admin's labels ───────────
+  // Everything below was reported broken from the live app: the interests the
+  // student picked weren't on Home, the feed ignored them, changing category
+  // changed nothing, and the Bestseller/Hot & New/Value for money labels were
+  // missing. The suite had no coverage here at all — its fake answered
+  // `fetchShowcase` with `ShowcaseModel.legacy`, which has no `topRated` rail
+  // and no `interests[]`, so the real payload shape was never built.
+
+  test('CourseModel reads the admin label vocabulary', () {
+    CourseModel parse(Map<String, dynamic> extra) =>
+        CourseModel.fromJson(_courseJson(1, 'Course')..addAll(extra));
+
+    // The live `PTE Academic` row: featured, and pinned to value_for_money.
+    // This is the case that printed "Bestseller" on it.
+    expect(
+      parse({
+        'labels': ['value_for_money'],
+        'labelOverride': 'value_for_money',
+        'isValueForMoney': true,
+      }).primaryLabel,
+      CourseLabel.valueForMoney,
+    );
+    // All three at once (live course 3), ranked by how hard each one sells
+    // rather than by the order the backend serialised them in.
+    expect(
+      parse({
+        'labels': ['value_for_money', 'hot_new', 'best_seller'],
+      }).displayLabels,
+      [CourseLabel.bestSeller, CourseLabel.hotNew, CourseLabel.valueForMoney],
+    );
+    // An override leads and doesn't repeat itself out of `labels`.
+    expect(
+      parse({
+        'labels': ['best_seller', 'hot_new'],
+        'labelOverride': 'hot_new',
+      }).displayLabels,
+      [CourseLabel.hotNew, CourseLabel.bestSeller],
+    );
+    // Spellings the admin panel writes, and the one it might write next.
+    expect(
+      parse({
+        'labels': ['hotNew'],
+      }).primaryLabel,
+      CourseLabel.hotNew,
+    );
+    expect(
+      parse({
+        'labels': ['Best Seller'],
+      }).primaryLabel,
+      CourseLabel.bestSeller,
+    );
+    // The standalone boolean that ships beside the token adds a label of its
+    // own, so a payload carrying only that still gets a badge.
+    expect(parse({'isValueForMoney': true}).displayLabels, [
+      CourseLabel.valueForMoney,
+    ]);
+    // A token this app can't spell is dropped (and logged), never printed raw.
+    expect(
+      parse({
+        'labels': ['sponsored'],
+      }).displayLabels,
+      isEmpty,
+    );
+    // `labels: []` is the admin saying "unlabelled" — the pre-label
+    // `isFeatured` fallback must not overrule that. `_courseJson` is featured.
+    expect(parse({'labels': <String>[]}).displayLabels, isEmpty);
+    // A payload that never mentions labels keeps the old behaviour, so this
+    // doesn't blank every badge on a backend that hasn't shipped them yet.
+    expect(parse(const {}).primaryLabel, CourseLabel.bestSeller);
+    expect(parse({'isFeatured': false}).displayLabels, isEmpty);
+  });
+
+  testWidgets('a card wears the label the admin set, not "Bestseller"', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final pinned = CourseModel.fromJson(
+      _courseJson(31, 'PTE Academic')..addAll({
+        'isFeatured': true,
+        'labels': ['value_for_money'],
+        'labelOverride': 'value_for_money',
+      }),
+    );
+    await tester.pumpWidget(_host(Scaffold(body: CourseCard(course: pinned))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Value for money'), findsOneWidget);
+    expect(
+      find.text('Bestseller'),
+      findsNothing,
+      reason:
+          'the badge was hardcoded and gated on isFeatured, so the one '
+          'course the admin had labelled "Value for money" was the one '
+          'course that said "Bestseller"',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a best_seller course that is not featured still gets a badge', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final course = CourseModel.fromJson(
+      _courseJson(32, 'Finland Entrance Preparation')..addAll({
+        'isFeatured': false,
+        'labels': ['best_seller', 'hot_new'],
+      }),
+    );
+    await tester.pumpWidget(_host(Scaffold(body: CourseCard(course: course))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Gated on isFeatured, the two live best_seller courses wore nothing.
+    expect(find.text('Bestseller'), findsOneWidget);
+    // One pill per card: the card's height is the rail's height, so a second
+    // row of badges would push the price out of every rail on Home.
+    expect(find.text('Hot & New'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the detail page shows every label a course carries', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final course = CourseModel.fromJson(
+      _courseJson(33, 'Entrance Preparation')..addAll({
+        'labels': ['best_seller', 'hot_new', 'value_for_money'],
+      }),
+    );
+    await tester.pumpWidget(
+      _host(Scaffold(body: CourseLabelBadges(course: course))),
+    );
+    await tester.pump();
+
+    expect(find.text('Bestseller'), findsOneWidget);
+    expect(find.text('Hot & New'), findsOneWidget);
+    expect(find.text('Value for money'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('showcase interests survive every shape the backend might send', () {
+    const categories = [
+      CategoryModel(id: 6, slug: 'pte', title: 'PTE'),
+      CategoryModel(id: 3, slug: 'test-preparation', title: 'Test Preparation'),
+    ];
+    List<String> titles(Object? interests) => ShowcaseModel.fromJson({
+      'interests': interests,
+      'rails': const <dynamic>[],
+    }).resolvedInterests(categories).map((c) => c.title).toList();
+
+    expect(
+      titles([
+        {'id': 6, 'slug': 'pte', 'title': 'PTE'},
+      ]),
+      ['PTE'],
+    );
+    expect(
+      titles([
+        {
+          'category': {'id': 3, 'title': 'Test Preparation'},
+        },
+      ]),
+      ['Test Preparation'],
+    );
+    // Bare ids — the shape `PUT /students/me/preferences` itself uses. These
+    // used to be dropped on the floor, which looked exactly like "this
+    // student has no interests" with nothing in the payload to blame.
+    expect(titles([6, 3]), ['PTE', 'Test Preparation']);
+    expect(titles(['6']), ['PTE'], reason: '"6" is an id, not a name');
+    expect(titles(['Photography']), ['Photography']);
+    // An id no category list can name is dropped rather than drawn blank.
+    expect(titles([99]), isEmpty);
+    expect(titles(null), isEmpty);
+    // The same interest twice (object + id) is one chip.
+    expect(
+      titles([
+        {'id': 6, 'title': 'PTE'},
+        6,
+      ]),
+      ['PTE'],
+    );
+  });
+
+  test('interest chips fall back to the ids the app itself saved', () {
+    const categories = [
+      CategoryModel(id: 6, slug: 'pte', title: 'PTE'),
+      CategoryModel(id: 3, slug: 'test-preparation', title: 'Test Preparation'),
+    ];
+    expect(
+      ShowcaseModel.interestsFromIds([3, 6], categories).map((c) => c.title),
+      ['Test Preparation', 'PTE'],
+    );
+    expect(ShowcaseModel.interestsFromIds(const [], categories), isEmpty);
+    expect(ShowcaseModel.interestsFromIds([42], categories), isEmpty);
+  });
+
+  testWidgets('Home draws the picked interests under the question, and the '
+      'rails the admin configured', (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // The live `GET /courses/showcase` shape: admin-named rails including
+    // `topRated`, and `interests[]` — one named object and one bare id, which
+    // is named from the `/categories` the same page already fetched.
+    _FakeHomeService.showcaseBuilder = (categoryId) => {
+      'interests': [
+        {'id': 1, 'slug': 'development', 'title': 'Development'},
+        2,
+      ],
+      'selectedCategoryId': categoryId,
+      'rails': [
+        {'key': 'recommended', 'title': 'Recommended for you'},
+        {'key': 'topRated', 'title': 'Top rated courses'},
+      ],
+      'recommended': [_courseJson(41, 'PTE Academic')],
+      'topRated': [_courseJson(42, 'IELTS with Chanda')],
+    };
+    addTearDown(() => _FakeHomeService.showcaseBuilder = null);
+    // The singleton is carrying whatever an earlier test left in it.
+    locator<HomeCubit>().reset();
+    addTearDown(locator<HomeCubit>().reset);
+
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // The question is the line the chips read as an answer to, so it has to be
+    // on screen for every account — a filled-in bio used to take its slot.
+    expect(find.text('What do you want to learn today?'), findsOneWidget);
+    expect(find.text('Your interests'), findsOneWidget);
+    expect(find.text('Development'), findsWidgets);
+    expect(
+      find.text('Business'),
+      findsWidgets,
+      reason: 'interest sent as a bare id, named from /categories',
+    );
+    // The rail the legacy shape has no room for, under the backend's title.
+    expect(find.text('Top rated courses'), findsOneWidget);
+    expect(find.text('IELTS with Chanda'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the interest chips survive a showcase that sends none', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // No `interests[]` at all — the hole the client reported, and the one
+    // thing about this feature the app cannot verify from here. The chips
+    // come from the preference ids the app itself PUT.
+    _FakeHomeService.showcaseBuilder = (categoryId) => {
+      'rails': [
+        {'key': 'recommended', 'title': 'Recommended for you'},
+      ],
+      'recommended': [_courseJson(43, 'PTE Academic')],
+    };
+    addTearDown(() => _FakeHomeService.showcaseBuilder = null);
+    final profile = locator<ProfileCubit>();
+    await profile.savePreferences([2]);
+    addTearDown(profile.reset);
+    locator<HomeCubit>().reset();
+    addTearDown(locator<HomeCubit>().reset);
+
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Your interests'), findsOneWidget);
+    expect(find.text('Business'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('a category chip is a server round-trip, not a local filter', () async {
+    _FakeHomeService.showcaseCategoryIds.clear();
+    final cubit = HomeCubit(_FakeHomeService(), locator<AuthCubit>());
+    addTearDown(cubit.close);
+
+    await cubit.loadDashboard();
+    await cubit.selectCategory(6);
+    expect(cubit.state.selectedCategoryId, 6);
+    // Tapping the selected chip again clears it.
+    await cubit.selectCategory(6);
+    expect(cubit.state.selectedCategoryId, isNull);
+
+    expect(
+      _FakeHomeService.showcaseCategoryIds,
+      [null, 6, null],
+      reason:
+          'the backend builds "Popular in PTE" from categoryId, so the '
+          'chip has to refetch — filtering the cached rails locally is what '
+          'made picking PTE change nothing on screen',
+    );
+  });
+
+  test("ensureLoaded drops the previous session's feed", () async {
+    final auth = locator<AuthCubit>();
+    // Awaited, unlike `_signIn()`: `onAuthenticated` writes the user cache
+    // before it emits, so the session is only live on the far side of it.
+    await auth.onAuthenticated(_FakeAuthService.user);
+    addTearDown(_signIn);
+    final cubit = HomeCubit(_FakeHomeService(), auth);
+    addTearDown(cubit.close);
+
+    await cubit.ensureLoaded();
+    expect(cubit.state.status, HomeStatus.success);
+    final first = cubit.state.data;
+
+    // Same account: still a no-op, which is what lets the nav shell call this
+    // on every rebuild and lets Explore share the fetch.
+    await cubit.ensureLoaded();
+    expect(cubit.state.data, same(first));
+
+    // A different session must not inherit a personalised feed. Crossing
+    // between an account and a guest used to leave the previous feed (and
+    // its interest chips) on screen until a manual pull-to-refresh, because
+    // the only thing that ever cleared the cache was an explicit reset on
+    // sign-out.
+    auth.continueAsGuest();
+    await cubit.ensureLoaded();
+    expect(cubit.state.data, isNot(same(first)));
+  });
+
+  test('the showcase fallback still filters by category', () async {
+    final api = _RecordingApiClient()
+      ..notFound.add(ApiEndpoints.coursesShowcase);
+    final service = HomeServiceImpl(api);
+
+    await service.fetchShowcase(categoryId: 6);
+
+    final rails = api.calls.where((c) => c.path == ApiEndpoints.courses);
+    expect(rails, isNotEmpty);
+    expect(
+      rails.every((c) => c.query?['categoryId'] == 6),
+      isTrue,
+      reason:
+          'the 404 fallback used to call the three unparameterised '
+          'endpoints and throw categoryId away, so on a backend without '
+          '/courses/showcase the chips went silently inert again',
+    );
+    expect(
+      api.calls.map((c) => c.path),
+      isNot(contains(ApiEndpoints.coursesRecommended)),
+      reason:
+          '/courses/recommended takes no category filter, so it cannot '
+          'serve the recommended rail once a chip is picked',
+    );
+  });
+
+  // ── Seats, and the admin's hide switch ────────────────────────────────────
+  // A full cohort must stop being advertised, and the admin must be able to
+  // pull any course at any time. The app is defence in depth here, not the
+  // enforcement point — `isHiddenFromApp` doesn't ship on the list endpoints
+  // yet (see CLAUDE.md §7e), so these filters only bite once it does, while
+  // the sold-out half works today off `seatsLeft`.
+
+  test('seat capacity is read, and an uncapped course is never sold out', () {
+    CourseModel parse(Map<String, dynamic> extra) =>
+        CourseModel.fromJson(_courseJson(1, 'Course')..addAll(extra));
+
+    // The live `PTE Academic` row.
+    final open = parse({'totalSeats': 12, 'seatsLeft': 6});
+    expect(open.seatsRemaining, 6);
+    expect(open.isSoldOut, isFalse);
+    expect(open.isBrowsable, isTrue);
+    expect(open.seatsLabel, '6 of 12 seats left');
+
+    final full = parse({'totalSeats': 12, 'seatsLeft': 0});
+    expect(full.isSoldOut, isTrue);
+    expect(full.isBrowsable, isFalse);
+    expect(full.seatsLabel, 'Sold out — all 12 seats taken');
+
+    // Six of the seven live courses look like this. Reading a null capacity as
+    // zero would mark the whole catalogue sold out and empty the app.
+    final uncapped = parse(const {});
+    expect(uncapped.seatsRemaining, isNull);
+    expect(uncapped.isSoldOut, isFalse);
+    expect(uncapped.isBrowsable, isTrue);
+    expect(uncapped.seatsLabel, isNull, reason: 'the row hides, not "0 seats"');
+    expect(parse({'totalSeats': 0}).isSoldOut, isFalse);
+
+    // `seatsLeft` is detail-and-list, `enrolledCount` detail-only — derive
+    // from whichever arrived.
+    expect(parse({'totalSeats': 12, 'enrolledCount': 12}).isSoldOut, isTrue);
+    expect(parse({'totalSeats': 12, 'enrolledCount': 5}).seatsRemaining, 7);
+    // A capacity with nothing to measure against isn't an answer.
+    expect(parse({'totalSeats': 12}).isSoldOut, isFalse);
+    // Never a negative count, however the backend oversells.
+    expect(parse({'totalSeats': 12, 'seatsLeft': -3}).seatsRemaining, 0);
+
+    expect(
+      parse({'seatsLeft': 1, 'totalSeats': 12}).seatsLabel,
+      'Last seat of 12',
+    );
+  });
+
+  test("the admin's hide switch is read, and defaults to visible", () {
+    CourseModel parse(Map<String, dynamic> extra) =>
+        CourseModel.fromJson(_courseJson(1, 'Course')..addAll(extra));
+
+    expect(parse({'isHiddenFromApp': true}).isBrowsable, isFalse);
+    expect(parse({'is_hidden_from_app': true}).isBrowsable, isFalse);
+    expect(parse({'isHiddenFromApp': false}).isBrowsable, isTrue);
+    // The list endpoints don't send the field at all today. A payload that
+    // doesn't mention it must leave the course visible — defaulting the other
+    // way would hide the entire catalogue on a field rename.
+    expect(parse(const {}).isHiddenFromApp, isFalse);
+    expect(parse(const {}).isBrowsable, isTrue);
+  });
+
+  test(
+    'browsable filters discovery, notWithdrawn keeps a saved sold-out course',
+    () {
+      final courses = [
+        CourseModel.fromJson(_courseJson(51, 'Open')),
+        CourseModel.fromJson(
+          _courseJson(52, 'Full')..addAll({'totalSeats': 8, 'seatsLeft': 0}),
+        ),
+        CourseModel.fromJson(
+          _courseJson(53, 'Pulled')..addAll({'isHiddenFromApp': true}),
+        ),
+      ];
+      expect(courses.browsable.map((c) => c.id), [51]);
+      // The wishlist's rule: a withdrawal is honoured, but a course the student
+      // deliberately saved isn't deleted from under them just because it filled.
+      expect(courses.notWithdrawn.map((c) => c.id), [51, 52]);
+    },
+  );
+
+  testWidgets('a full course is gone from the showcase rails', (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    _FakeHomeService.showcaseBuilder = (categoryId) => {
+      'rails': [
+        {'key': 'recommended', 'title': 'Recommended for you'},
+        {'key': 'popular', 'title': 'Popular courses'},
+      ],
+      'recommended': [
+        _courseJson(61, 'Open Course'),
+        _courseJson(62, 'Full Course')
+          ..addAll({'totalSeats': 8, 'seatsLeft': 0}),
+        _courseJson(63, 'Pulled Course')..addAll({'isHiddenFromApp': true}),
+      ],
+      // Every course in this rail is unavailable, so the rail — header
+      // included — must disappear rather than draw an empty strip.
+      'popular': [
+        _courseJson(64, 'Also Full')..addAll({'totalSeats': 4, 'seatsLeft': 0}),
+      ],
+    };
+    addTearDown(() => _FakeHomeService.showcaseBuilder = null);
+    locator<HomeCubit>().reset();
+    addTearDown(locator<HomeCubit>().reset);
+
+    await tester.pumpWidget(
+      _host(
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+          child: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Open Course'), findsOneWidget);
+    expect(find.text('Full Course'), findsNothing);
+    expect(find.text('Pulled Course'), findsNothing);
+    expect(
+      find.text('Popular courses'),
+      findsNothing,
+      reason: 'a rail left with nothing sellable hides its header too',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a full course is not findable in search', (tester) async {
+    _usePhoneViewport(tester);
+    _FakeHomeService.searchResults = [
+      _courseJson(71, 'Searchable Course'),
+      _courseJson(72, 'Full Course')..addAll({'totalSeats': 6, 'seatsLeft': 0}),
+      _courseJson(73, 'Pulled Course')..addAll({'isHiddenFromApp': true}),
+    ];
+    addTearDown(() => _FakeHomeService.searchResults = null);
+
+    await tester.pumpWidget(_host(const SearchScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('Searchable Course'), findsOneWidget);
+    expect(find.text('Full Course'), findsNothing);
+    expect(find.text('Pulled Course'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the wishlist keeps a sold-out course, marked', (tester) async {
+    _usePhoneViewport(tester);
+    final course = CourseModel.fromJson(
+      _courseJson(81, 'Saved But Full')
+        ..addAll({'totalSeats': 10, 'seatsLeft': 0}),
+    );
+    await tester.pumpWidget(
+      _host(Scaffold(body: WishlistCourseCard(course: course))),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Still on screen — the student saved it on purpose — but it says so, over
+    // the artwork, where it costs the fixed-height grid cell no room.
+    expect(find.text('Saved But Full'), findsOneWidget);
+    expect(find.text('Sold out'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Course detail: a full course refuses checkout and says why', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 27)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // The bar names the specific reason, not the generic "Closed" — a full
+    // room and a started cohort are different things to a buyer.
+    expect(find.text('Seats'), findsOneWidget);
+    expect(find.text('Sold out'), findsWidgets);
+    expect(find.text('Enroll now'), findsNothing);
+    expect(find.text('Enrollment closed'), findsNothing);
+    expect(find.text('Total'), findsNothing);
+    // And the capacity is stated in the meta list.
+    expect(find.textContaining('all 12 seats taken'), findsOneWidget);
+
+    await tester.tap(find.text('Sold out').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Checkout'), findsNothing);
+    expect(find.textContaining('This course is full'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Course detail: a course the admin pulled cannot be bought', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // Reachable only by someone who already had the link — it is filtered out
+    // of every list the app draws.
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 28)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Unavailable'), findsOneWidget);
+    expect(find.text('Not available'), findsOneWidget);
+    expect(find.text('Enroll now'), findsNothing);
+
+    await tester.tap(find.text('Not available'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Checkout'), findsNothing);
+    expect(
+      find.textContaining('no longer available in the app'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a full cohort does not revoke an enrolled student', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 29)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Closing the door doesn't affect the people already through it.
+    expect(find.text('Go to course'), findsOneWidget);
+    expect(find.text('Enrolled'), findsOneWidget);
+    expect(find.text('Sold out'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('an instructor keeps their name when every course is full', () {
+    // `GET /instructors/:id` sends no `id`, `name` or `image` — identity comes
+    // off the embedded courses. Reading the *filtered* list for that blanked
+    // the name of anyone whose whole catalogue happened to be sold out.
+    final instructor = InstructorModel.fromJson({
+      'headline': 'I build devs, not just apps.',
+      'courses': [
+        _courseJson(91, 'Full Course')
+          ..addAll({'totalSeats': 4, 'seatsLeft': 0}),
+      ],
+    });
+    expect(instructor.name, 'Ram Karki');
+    expect(instructor.courses, isEmpty);
+  });
+
+  // ── A free trial is not a free course ─────────────────────────────────────
+
+  testWidgets(
+    'Course detail: a priced course with a free trial shows its price, not '
+    '"Free"',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 30)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // Three of the seven live courses look like this: Rs. 5,000–6,000 with a
+      // one-or-two-class trial, the trial shipping as a Rs. 0 bundle. That
+      // bundle makes `hasFreeOption` true, which used to print "Free" in the
+      // price slot and tell the buyer the course cost nothing.
+      expect(find.text('Total'), findsOneWidget);
+      // `findsWidgets`: the sticky bar states it, and so does the price tag on
+      // each "Students also bought" card below.
+      expect(find.text('Rs. 999'), findsWidgets);
+      expect(
+        find.text('Free'),
+        findsNothing,
+        reason: 'a trial is a sample of a paid course, not a free course',
+      );
+      expect(find.text('Price'), findsNothing);
+      expect(find.text('Enroll for free'), findsNothing);
+      // The trial is still offered — it just says what it is.
+      expect(find.text('Start free trial'), findsOneWidget);
+
+      // And it still opens the picker, where the Rs. 0 trial is selectable.
+      await tester.tap(find.text('Start free trial'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Checkout'), findsOneWidget);
+      expect(find.text('Start a free trial'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Course detail: a paid course with no readable price does not claim "Free"',
+    (tester) async {
+      _usePhoneViewport(tester);
+      _signIn();
+      await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 31)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // `displayPrice` is null and the course is not free. "Free" used to
+      // stand in — the one substitution that must never happen on a paid
+      // course. A dash says "we don't know".
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Free'), findsNothing);
+      expect(find.text('Enroll now'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a genuinely free course still reads "Free"', (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    // Course 26 is free outright (`isFree: true`, no price). Nothing above
+    // may cost it its own label.
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 26)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Price'), findsOneWidget);
+    expect(find.text('Free'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Course detail withholds the enrolled-student count', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // The payload carries `studentsCount: 6`. Early on that figure is single
+    // digits, and "6 students" beside the price reads as an empty classroom —
+    // it sells the course worse than saying nothing. Same call the instructor
+    // profile already made for its "Total students" stat.
+    expect(find.textContaining('students'), findsNothing);
+    expect(find.text('6 students'), findsNothing);
+    // The rating line itself stays — that half is worth showing.
+    expect(find.text('(1 rating)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('an offer belongs to the learn screen, never the course page', () {
+    CourseModuleModel module(int id, String title, {String? type}) =>
+        CourseModuleModel.fromJson({
+          'id': id,
+          'title': title,
+          'type': ?type,
+          'status': 'completed',
+          'isUnlocked': true,
+        });
+    final modules = [
+      module(40, 'Refer a friend', type: 'offer'),
+      module(41, 'Free live classes', type: 'promotion'),
+      module(42, 'Day one'),
+    ];
+
+    // The course page draws promo slots but not offers: the backend only sends
+    // an offer to an enrolled student, so on the public page it would be a
+    // promo aimed at people who can't answer it.
+    final detail = CourseDetailState(
+      status: CourseDetailStatus.success,
+      modules: modules,
+    );
+    expect(detail.promoModules.map((m) => m.id), [41]);
+    expect(
+      detail.promoModules.any((m) => m.type == ModuleType.offer),
+      isFalse,
+    );
+
+    // Inside the course it gets its own tab in the day strip, where the
+    // student can actually respond to it.
+    final learn = LearnState(status: LearnStatus.success, modules: modules);
+    expect(learn.dayStripModules.map((m) => m.id), containsAll([40, 42]));
+    expect(moduleTabLabels(learn.dayStripModules).first, 'Offer');
   });
 }

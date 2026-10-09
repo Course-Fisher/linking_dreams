@@ -56,6 +56,52 @@ class ShowcaseModel {
   List<CourseModel> coursesFor(ShowcaseRail rail) =>
       coursesByKey[rail.key] ?? const [];
 
+  /// [interests] with every id-only entry named from [categories], and
+  /// anything still nameless dropped.
+  ///
+  /// `PUT /students/me/preferences` takes **category ids**, so `interests[]`
+  /// can legitimately come back as ids rather than objects — and an id has no
+  /// text to put on a chip. The names are already on the Home payload
+  /// (`/categories`, fetched for the chip row anyway), so this looks them up
+  /// instead of dropping the interest and leaving the student with no chips
+  /// and no explanation.
+  List<CategoryModel> resolvedInterests(List<CategoryModel> categories) =>
+      _resolve(interests, categories);
+
+  /// The student's saved preference ids as named categories.
+  ///
+  /// The fallback for a showcase payload that carries no `interests[]` at all:
+  /// the app already knows which categories the student picked (it is what it
+  /// PUT), so the chips never have to depend on the backend echoing them back.
+  static List<CategoryModel> interestsFromIds(
+    List<int> categoryIds,
+    List<CategoryModel> categories,
+  ) => _resolve(
+    categoryIds
+        .map((id) => CategoryModel(id: id, slug: '', title: ''))
+        .toList(),
+    categories,
+  );
+
+  static List<CategoryModel> _resolve(
+    List<CategoryModel> interests,
+    List<CategoryModel> categories,
+  ) {
+    if (interests.isEmpty) return const [];
+    final byId = {
+      for (final category in categories)
+        if (category.id != 0) category.id: category,
+    };
+    final out = <CategoryModel>[];
+    for (final interest in interests) {
+      final named = interest.title.isNotEmpty ? interest : byId[interest.id];
+      if (named == null || named.title.isEmpty) continue;
+      if (out.any((c) => c.id == named.id && c.title == named.title)) continue;
+      out.add(named);
+    }
+    return out;
+  }
+
   bool get isEmpty => rails.every((rail) => coursesFor(rail).isEmpty);
 
   /// The showcase as the pre-`/showcase` endpoints produced it, so the page
@@ -95,10 +141,15 @@ class ShowcaseModel {
         : rails;
     final courses = <String, List<CourseModel>>{
       for (final rail in keys)
+        // `.browsable`: a sold-out or admin-withdrawn course never reaches a
+        // rail. Filtering here rather than in the view keeps `coursesFor` and
+        // `isEmpty` agreeing, so a rail whose every course is gone hides
+        // itself — header included — exactly as an empty one from the server
+        // does.
         rail.key: (json[rail.key] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(CourseModel.fromJson)
-            .toList(),
+            .browsable,
     };
     return ShowcaseModel(
       rails: keys,
@@ -108,31 +159,62 @@ class ShowcaseModel {
   }
 
   /// `interests[]` as categories. Tolerates full category objects, bare ids
-  /// (which can't be named, so they're dropped) and plain names.
+  /// and plain names.
+  ///
+  /// An id-only entry is **kept with an empty title** rather than dropped —
+  /// [resolvedInterests] names it from `/categories`. Dropping it here is
+  /// what made "my interests aren't showing" indistinguishable from "I have
+  /// no interests", with nothing in the payload to blame.
   static List<CategoryModel> _interestsFromJson(Object? json) {
     if (json is! List) return const [];
     final out = <CategoryModel>[];
     for (final item in json) {
-      switch (item) {
-        case Map<String, dynamic> m:
-          final nested = m['category'];
-          final source = nested is Map<String, dynamic> ? nested : m;
-          final id = source['id'] ?? source['categoryId'];
-          final title = (source['title'] ?? source['name'])?.toString().trim();
-          if (title == null || title.isEmpty) continue;
-          out.add(
-            CategoryModel(
-              id: id is num ? id.toInt() : int.tryParse('$id') ?? 0,
-              slug: source['slug']?.toString() ?? '',
-              title: title,
-            ),
-          );
-        case String s when s.trim().isNotEmpty:
-          out.add(CategoryModel(id: 0, slug: '', title: s.trim()));
-        default:
-          break;
+      final interest = _interestFromJson(item);
+      if (interest == null) continue;
+      if (out.any((c) => c.id == interest.id && c.title == interest.title)) {
+        continue;
       }
+      out.add(interest);
     }
     return out;
   }
+
+  static CategoryModel? _interestFromJson(Object? item) {
+    switch (item) {
+      case Map<String, dynamic> m:
+        // `{ "category": {...} }` and a flat category object both appear.
+        final nested = m['category'];
+        final source = nested is Map<String, dynamic> ? nested : m;
+        final id = _idFrom(source['id'] ?? source['categoryId']);
+        final title =
+            (source['title'] ?? source['name'])?.toString().trim() ?? '';
+        if (id == 0 && title.isEmpty) return null;
+        return CategoryModel(
+          id: id,
+          slug: source['slug']?.toString() ?? '',
+          title: title,
+        );
+      // `interests: [1, 6]` — the shape `PUT /students/me/preferences`
+      // itself uses.
+      case final num n:
+        return CategoryModel(id: n.toInt(), slug: '', title: '');
+      case final String s:
+        final trimmed = s.trim();
+        if (trimmed.isEmpty) return null;
+        // Checked before treating it as a name: `"6"` is an id, not a
+        // category called "6".
+        final id = int.tryParse(trimmed);
+        return id == null
+            ? CategoryModel(id: 0, slug: '', title: trimmed)
+            : CategoryModel(id: id, slug: '', title: '');
+      default:
+        return null;
+    }
+  }
+
+  static int _idFrom(Object? value) => switch (value) {
+    final num n => n.toInt(),
+    final String s => int.tryParse(s.trim()) ?? 0,
+    _ => 0,
+  };
 }

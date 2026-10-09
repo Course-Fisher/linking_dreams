@@ -1,4 +1,5 @@
 import '../../../core/index.dart';
+import '../../auth/cubit/auth_cubit.dart';
 import '../models/index.dart';
 import '../services/index.dart';
 
@@ -8,21 +9,66 @@ part 'home_state.dart';
 /// showcase rails) is fetched independently and always lands in
 /// [HomeState.data] as its own [Result] — one section failing doesn't fail the
 /// whole dashboard, and each has its own retry.
+///
+/// ## Why it watches the session
+/// The showcase is personalised — `recommended` is built from the student's
+/// saved interests, and `interests[]` comes back on the same payload. So the
+/// feed belongs to an *account*, and this is a singleton that outlives any
+/// one of them. Signing in used to leave the guest's feed on screen (and the
+/// interest chips empty) until a manual pull-to-refresh, because the only
+/// thing that ever cleared the cache was an explicit [reset] on sign-out.
+/// [ensureLoaded] now checks the account on every call and drops the cache
+/// itself, rather than depending on someone remembering to call [reset] at
+/// every exit.
+///
+/// Editing interests is the other half of the same invariant and *cannot* be
+/// observed from here — the account doesn't change. `PreferencesScreen` calls
+/// [loadDashboard] after a successful save; anything new that writes
+/// `PUT /students/me/preferences` has to do the same.
 class HomeCubit extends AppCubit<HomeState> {
-  HomeCubit(this._service) : super(const HomeState());
+  HomeCubit(this._service, this._auth) : super(const HomeState()) {
+    _accountId = _currentAccountId;
+  }
 
   final HomeService _service;
+  final AuthCubit _auth;
+
+  /// The account the cached dashboard was fetched for. Null for guests and
+  /// signed-out sessions, which share one (unpersonalised) feed.
+  String? _accountId;
+
+  String? get _currentAccountId =>
+      _auth.state.isAuthenticated ? _auth.state.user?.id : null;
 
   /// Drops the dashboard back to `initial` so the next [ensureLoaded] refetches.
-  /// Called on sign-out: this cubit is a singleton, and the showcase is
-  /// personalised, so the next account must not inherit the previous one's feed.
+  /// This cubit is a singleton and the showcase is personalised, so the next
+  /// account must not inherit the previous one's feed.
   void reset() => safeEmit(const HomeState());
 
-  /// Loads the dashboard only the first time. Idempotent, so it's safe to call
-  /// on every navigation-shell rebuild — mirrors [WishlistCubit.ensureLoaded].
-  /// This is what lets the Home and Explore tabs share one fetched dataset
-  /// (categories included) instead of each hitting `/categories` separately.
+  /// Loads the dashboard the first time, and again whenever the session has
+  /// moved to a different account since the last fetch. Idempotent otherwise,
+  /// so it's safe to call on every navigation-shell rebuild — mirrors
+  /// [WishlistCubit.ensureLoaded]. This is what lets the Home and Explore tabs
+  /// share one fetched dataset (categories included) instead of each hitting
+  /// `/categories` separately.
+  ///
+  /// The account check lives **here** rather than in a listener on
+  /// `AuthCubit.stream`, deliberately. The router listens to that same stream
+  /// and subscribed first, so it has already rebuilt the shell — and this
+  /// method has already run and no-opped against the previous account's
+  /// data — by the time any listener of ours would fire. Doing the check on
+  /// the way in makes the order irrelevant: whoever asks for the dashboard
+  /// gets one that belongs to the current session.
   Future<void> ensureLoaded() async {
+    // `isAwaitingProfile` — authenticated but the user object hasn't landed
+    // yet — reads as "account null", which would reset twice: once to the
+    // guest feed and once to the real one. Compare ids, not the whole state:
+    // a token refresh or an avatar edit emits too, and neither should throw
+    // the dashboard back to a skeleton.
+    if (!_auth.state.isAwaitingProfile && _accountId != _currentAccountId) {
+      _accountId = _currentAccountId;
+      reset();
+    }
     if (state.status != HomeStatus.initial) return;
     await loadDashboard();
   }

@@ -9,8 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../../advertisement/index.dart';
+import '../../../auth/cubit/auth_cubit.dart';
 import '../../../home/index.dart';
 import '../../../notification/index.dart';
+import '../../../profile/cubit/profile_cubit.dart';
 import '../../../wishlist/index.dart';
 
 /// Hosts the bottom-nav tabs (Home / Explore / My Learning / Wishlist /
@@ -44,6 +46,15 @@ class MainNavigationScreen extends StatelessWidget {
     // for them. `AdvertisementStrip` binds to the same singleton directly, so
     // it needs no provider — see its `bloc:` argument.
     locator<AdvertisementCubit>().ensureLoaded();
+    // The student's saved learning interests back the "Your interests" chips
+    // on Home, and they live on [ProfileCubit]. Warming it here rather than
+    // only on the Profile tab is what lets those chips render on a cold start
+    // — otherwise the fallback behind them is empty until the student happens
+    // to open their profile. Gated on the session: a guest has no profile and
+    // the call would only 401.
+    if (locator<AuthCubit>().state.isAuthenticated) {
+      locator<ProfileCubit>().ensureLoaded();
+    }
     return MultiBlocProvider(
       providers: [
         BlocProvider<HomeCubit>.value(value: homeCubit),

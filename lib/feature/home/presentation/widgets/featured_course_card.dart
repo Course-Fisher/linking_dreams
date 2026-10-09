@@ -73,9 +73,9 @@ class FeaturedCourseCard extends StatelessWidget {
             CourseRatingChip(avgRating: course.avgRating),
             const SizedBox(height: 4),
             CoursePriceTag(course: course),
-            if (course.isFeatured) ...[
+            if (course.primaryLabel case final label?) ...[
               const SizedBox(height: 6),
-              const CourseBestsellerBadge(),
+              CourseLabelBadge(label: label),
             ],
           ],
         ),

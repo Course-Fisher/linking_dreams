@@ -12,6 +12,55 @@ enum CourseLevel { beginner, intermediate, advanced, unknown }
 
 enum CourseType { online, offline, private, unknown }
 
+/// A marketing badge the admin attached to a course (`labels[]` /
+/// `labelOverride` on every course payload) — Udemy's "Bestseller" /
+/// "Hot & New" / "Highest rated" row, and the lever the business uses to
+/// push a course without touching its price or its position in a rail.
+///
+/// Deliberately a closed set: the backend writes free-form tokens, so
+/// [courseLabelFromToken] normalises and logs anything it doesn't know
+/// rather than printing a raw `value_for_money` onto a card.
+enum CourseLabel {
+  bestSeller,
+  hotNew,
+  valueForMoney;
+
+  /// The badge text, as a student reads it.
+  String get display => switch (this) {
+    CourseLabel.bestSeller => 'Bestseller',
+    CourseLabel.hotNew => 'Hot & New',
+    CourseLabel.valueForMoney => 'Value for money',
+  };
+}
+
+/// One label token (`"best_seller"`, `"hotNew"`, `"Value For Money"`) as a
+/// [CourseLabel]; null for anything unrecognised.
+///
+/// Punctuation and case are stripped before matching because the vocabulary
+/// is written by the admin panel and has already shipped in two spellings
+/// (`labels: ["value_for_money"]` next to `isValueForMoney: true`). An
+/// unknown token logs — a label the business paid to configure and the app
+/// silently drops is exactly the failure that left live `best_seller`
+/// courses wearing no badge at all.
+CourseLabel? courseLabelFromToken(Object? value) {
+  if (value is! String) return null;
+  final token = value.toLowerCase().replaceAll(RegExp(r'[\s_\-&]'), '');
+  if (token.isEmpty) return null;
+  final label = switch (token) {
+    'bestseller' || 'bestselling' || 'topseller' => CourseLabel.bestSeller,
+    'hotnew' || 'hotandnew' || 'new' => CourseLabel.hotNew,
+    'valueformoney' || 'value' => CourseLabel.valueForMoney,
+    _ => null,
+  };
+  if (label == null) {
+    AppLogger.e(
+      'Unknown course label "$value" — no badge drawn. Add it to CourseLabel.',
+      name: 'COURSE',
+    );
+  }
+  return label;
+}
+
 /// The signed-in caller's relationship to this course, straight from the
 /// preview endpoint's `myEnrollmentStatus`.
 ///
@@ -184,6 +233,12 @@ class CourseModel {
     this.promotionalVideoKind,
     this.shareUrl,
     this.courseIncludes,
+    this.labels,
+    this.labelOverride,
+    this.isValueForMoney,
+    this.totalSeats,
+    this.seatsLeft,
+    this.isHiddenFromApp = false,
   });
 
   final int id;
@@ -324,6 +379,129 @@ class CourseModel {
 
   /// "This course includes" bullet points, as the admin wrote them.
   final List<String>? courseIncludes;
+
+  /// The marketing badges the admin attached (`labels[]`), in the order the
+  /// backend listed them.
+  ///
+  /// **Null means the payload never mentioned labels**, which is what keeps
+  /// the pre-label `isFeatured` fallback in [displayLabels] alive; an empty
+  /// list means the admin deliberately labelled nothing. Collapsing the two
+  /// would either resurrect the wrong "Bestseller" badge on every featured
+  /// course or blank the badge on payloads that predate the field.
+  final List<CourseLabel>? labels;
+
+  /// The one label the admin pinned (`labelOverride`). Wins over everything
+  /// in [labels] — that is what makes it an override.
+  final CourseLabel? labelOverride;
+
+  /// The backend's standalone `isValueForMoney` flag, which ships alongside
+  /// (and duplicates) the `value_for_money` token. Read through
+  /// [displayLabels]; it only ever *adds* a label.
+  final bool? isValueForMoney;
+
+  /// The cohort's capacity, or **null for no limit** — which is most of the
+  /// live catalogue. Null must never read as zero: that would mark every
+  /// uncapped course sold out and empty the app.
+  final int? totalSeats;
+
+  /// Seats still available (`totalSeats - enrolledCount`, as the backend
+  /// computes it). Null when the course has no limit, or on a payload that
+  /// doesn't say.
+  final int? seatsLeft;
+
+  /// The admin's manual "pull this course from the app" switch
+  /// (`isHiddenFromApp` on `GET /courses/:id/preview`).
+  ///
+  /// Defaults to **false when the key is absent**, for the same reason
+  /// [enrollmentOpen] defaults to true: the list endpoints don't send it yet,
+  /// and a payload that doesn't mention it must leave the course visible.
+  /// Defaulting the other way would hide the entire catalogue the moment the
+  /// field were renamed — the worst possible failure for a shop.
+  final bool isHiddenFromApp;
+
+  /// Whether the cohort has a capacity at all. A `totalSeats` of 0 or less is
+  /// read as "unset" rather than "sold out", because that is what an empty
+  /// admin field serialises to.
+  bool get hasSeatLimit => (totalSeats ?? 0) > 0;
+
+  /// Seats still open, from the backend's own [seatsLeft] where it sent one
+  /// and otherwise derived. Null when the course is uncapped.
+  int? get seatsRemaining {
+    if (!hasSeatLimit) return null;
+    final left = seatsLeft;
+    if (left != null) return left < 0 ? 0 : left;
+    final taken = enrolledCount;
+    if (taken == null) return null;
+    final remaining = totalSeats! - taken;
+    return remaining < 0 ? 0 : remaining;
+  }
+
+  /// Every seat is taken.
+  ///
+  /// False for an uncapped course and for one whose payload didn't carry
+  /// enough to tell — "I don't know" is not "sold out", and the server is the
+  /// one that can actually refuse an enrollment.
+  bool get isSoldOut => (seatsRemaining ?? 1) <= 0;
+
+  /// Whether the app may put this course in front of a browsing student:
+  /// the admin hasn't pulled it, and there is a seat to sell.
+  ///
+  /// Discovery surfaces (showcase rails, search, "Students also bought", an
+  /// instructor's courses) filter on this. Content a student already owns
+  /// never does — selling out doesn't take the course away from the people
+  /// already in it.
+  bool get isBrowsable => !isHiddenFromApp && !isSoldOut;
+
+  /// Scarcity line for the course page — "6 of 12 seats left", "Last seat",
+  /// "Sold out". Null when the cohort is uncapped, so the row hides.
+  String? get seatsLabel {
+    final remaining = seatsRemaining;
+    if (remaining == null) return null;
+    if (remaining <= 0) return 'Sold out — all $totalSeats seats taken';
+    if (remaining == 1) return 'Last seat of $totalSeats';
+    return '$remaining of $totalSeats seats left';
+  }
+
+  /// Every badge to draw, strongest sales signal first and de-duplicated.
+  ///
+  /// Precedence: the admin's [labelOverride], then [labels] ranked
+  /// Bestseller → Hot & New → Value for money, then the `isValueForMoney`
+  /// flag. A payload that carries no label information at all falls back to
+  /// [isFeatured] as a Bestseller, which is how this app behaved before the
+  /// backend had a label vocabulary.
+  List<CourseLabel> get displayLabels {
+    final out = <CourseLabel>[];
+    void add(CourseLabel? label) {
+      if (label != null && !out.contains(label)) out.add(label);
+    }
+
+    add(labelOverride);
+    for (final label in _rankedLabels) {
+      add(label);
+    }
+    if (isValueForMoney == true) add(CourseLabel.valueForMoney);
+    if (out.isEmpty && _hasNoLabelInformation && isFeatured) {
+      add(CourseLabel.bestSeller);
+    }
+    return out;
+  }
+
+  /// The single badge a card shows. Cards live in fixed-height rails and grid
+  /// cells (see CLAUDE.md §3b), so they get one pill, not a wrapping row —
+  /// the full set goes on the course-detail page via [displayLabels].
+  CourseLabel? get primaryLabel =>
+      displayLabels.isEmpty ? null : displayLabels.first;
+
+  /// [labels] ordered by how hard each one sells, rather than by whatever
+  /// order the backend happened to serialise them in.
+  Iterable<CourseLabel> get _rankedLabels {
+    final sent = labels;
+    if (sent == null || sent.isEmpty) return const [];
+    return CourseLabel.values.where(sent.contains);
+  }
+
+  bool get _hasNoLabelInformation =>
+      labels == null && labelOverride == null && isValueForMoney == null;
 
   /// Whether a free trial is on offer for this course.
   bool get hasFreeTrial => freeTrial?.available ?? false;
@@ -564,6 +742,20 @@ class CourseModel {
           .toLowerCase(),
       shareUrl: _firstNonEmpty(json, const ['shareUrl', 'share_url']),
       courseIncludes: _includesFromJson(json['courseIncludes']),
+      labels: _labelsFromJson(json['labels']),
+      labelOverride: courseLabelFromToken(
+        json['labelOverride'] ?? json['label_override'],
+      ),
+      isValueForMoney:
+          json['isValueForMoney'] as bool? ??
+          json['is_value_for_money'] as bool?,
+      totalSeats: _intFromJson(json['totalSeats'] ?? json['total_seats']),
+      seatsLeft: _intFromJson(json['seatsLeft'] ?? json['seats_left']),
+      isHiddenFromApp:
+          json['isHiddenFromApp'] as bool? ??
+          json['is_hidden_from_app'] as bool? ??
+          json['hiddenFromApp'] as bool? ??
+          false,
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??
@@ -581,6 +773,27 @@ class CourseModel {
   }
 }
 
+/// Filters a list of courses down to what the app may advertise.
+///
+/// One place for the rule, applied at every **discovery** surface so a
+/// sold-out or admin-withdrawn course can't be reached from a rail, a search
+/// result, "Students also bought" or an instructor's profile. Deliberately not
+/// applied to enrollments or the wishlist — see [CourseModel.isBrowsable].
+///
+/// This is defence in depth, not the enforcement point: a course the admin
+/// pulls has to stop being *served*, or a deep link, a share and a cached list
+/// all still reach it. See CLAUDE.md §7e.
+extension CourseVisibility on Iterable<CourseModel> {
+  List<CourseModel> get browsable =>
+      where((course) => course.isBrowsable).toList();
+
+  /// Only the courses the admin hasn't pulled. For surfaces that keep a
+  /// sold-out course on screen (the wishlist, where the student chose to save
+  /// it) but must still honour a withdrawal.
+  List<CourseModel> get notWithdrawn =>
+      where((course) => !course.isHiddenFromApp).toList();
+}
+
 /// Parses a nullable ISO date string; returns null on missing/invalid input.
 /// First of [keys] present as a non-blank string, trimmed; null if none is.
 ///
@@ -593,6 +806,15 @@ String? _firstNonEmpty(Map<String, dynamic> json, List<String> keys) {
     if (value is String && value.trim().isNotEmpty) return value.trim();
   }
   return null;
+}
+
+/// `labels[]` as [CourseLabel]s. Returns **null when the key is absent** so
+/// [CourseModel.displayLabels] can tell "this payload has no opinion" from
+/// "the admin labelled nothing"; unknown tokens are dropped (and logged by
+/// [courseLabelFromToken]) rather than failing the whole course.
+List<CourseLabel>? _labelsFromJson(Object? value) {
+  if (value is! List) return null;
+  return value.map(courseLabelFromToken).whereType<CourseLabel>().toList();
 }
 
 DateTime? _dateFromJson(Object? value) =>

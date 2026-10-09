@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:course_fisher/feature/advertisement/index.dart';
 import 'package:course_fisher/feature/auth/index.dart';
 import 'package:course_fisher/feature/notification/index.dart';
+import 'package:course_fisher/feature/profile/cubit/profile_cubit.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
 
 import '../../../../config/index.dart';
@@ -43,8 +44,6 @@ class HomeDashboardView extends StatelessWidget {
     final showcaseLoading = context.select(
       (HomeCubit c) => c.state.isShowcaseLoading,
     );
-    final interests =
-        data.showcase.dataOrNull?.interests ?? const <CategoryModel>[];
 
     return ListView(
       // Keep the drag available even when the dashboard is short enough not to
@@ -66,15 +65,11 @@ class HomeDashboardView extends StatelessWidget {
         // The interests the student picked, right under "What do you want to
         // learn today?" — the showcase is built from them, so showing them is
         // how the feed explains itself. Tapping one scopes the rails to it.
-        if (interests.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: AppConstants.spacingMd),
-            child: _InterestChips(
-              interests: interests,
-              selectedId: selectedCategoryId,
-              onSelected: cubit.selectCategory,
-            ),
-          ),
+        _InterestSection(
+          data: data,
+          selectedId: selectedCategoryId,
+          onSelected: cubit.selectCategory,
+        ),
         // Every gap on this screen is a *leading* gap owned by the thing
         // below it, and a section that can vanish owns its own. A gap written
         // as a sibling of a collapsible section outlives it: `/banners` is
@@ -260,6 +255,57 @@ class _ShowcaseRailSection extends StatelessWidget {
   }
 }
 
+/// The "Your interests" row, or nothing when the student has picked none.
+///
+/// Two sources, in order: the showcase payload's `interests[]` (id-only
+/// entries named from `/categories`), then the preference ids this app itself
+/// saved, read from [ProfileCubit]. The fallback exists because the chips are
+/// the student's own answer to "what do you want to learn today?" — the app
+/// has always known it, and a backend that doesn't echo `interests[]` back
+/// shouldn't be able to make it disappear.
+///
+/// Owns its own leading gap: a sibling `SizedBox` would outlive the row on
+/// every account that has no interests (CLAUDE.md §3b).
+class _InterestSection extends StatelessWidget {
+  const _InterestSection({
+    required this.data,
+    required this.selectedId,
+    required this.onSelected,
+  });
+
+  final HomeData data;
+  final int? selectedId;
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = data.categories.dataOrNull ?? const <CategoryModel>[];
+    final fromShowcase =
+        data.showcase.dataOrNull?.resolvedInterests(categories) ??
+        const <CategoryModel>[];
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      // The app-wide singleton, like the welcome header's [AuthCubit] — the
+      // chips appear as soon as `/students/me/preferences` lands, without
+      // this screen owning a provider for it.
+      bloc: locator<ProfileCubit>(),
+      builder: (context, profile) {
+        final interests = fromShowcase.isNotEmpty
+            ? fromShowcase
+            : ShowcaseModel.interestsFromIds(profile.preferences, categories);
+        if (interests.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+          child: _InterestChips(
+            interests: interests,
+            selectedId: selectedId,
+            onSelected: onSelected,
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// "Your interests" — the categories the student picked, as chips. A chip
 /// whose category has a real id scopes the rails to it, exactly like the
 /// category chips further down; one that arrived as a bare name is inert.
@@ -338,10 +384,12 @@ class _WelcomeHeader extends StatelessWidget {
         final initials = _initials(name);
         final imageUrl = user?.image;
         final hasImage = imageUrl != null && imageUrl.isNotEmpty;
-        final bio = user?.bio?.trim();
-        final subtitle = (bio != null && bio.isNotEmpty)
-            ? bio
-            : 'What do you want to learn today?';
+        // Fixed, not the student's bio. "Your interests" sits directly
+        // under this line and reads as its answer, so the question has to be
+        // on screen for every account — a filled-in bio used to take the slot
+        // and leave the chips answering nothing. The bio is on the Profile
+        // tab, which the link below this one goes to.
+        const subtitle = 'What do you want to learn today?';
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,

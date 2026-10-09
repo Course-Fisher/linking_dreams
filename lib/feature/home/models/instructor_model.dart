@@ -159,18 +159,24 @@ class InstructorModel {
   factory InstructorModel.fromJson(Map<String, dynamic> json) {
     // `courses` may arrive either as a count (int) or an embedded list.
     final coursesRaw = json['courses'] ?? json['myCourses'];
-    final coursesList = coursesRaw is List
+    final allCourses = coursesRaw is List
         ? coursesRaw
               .whereType<Map<String, dynamic>>()
               .map(CourseModel.fromJson)
               .toList()
         : null;
-    // `GET /instructors/:id` identifies nobody — the response has no `id` and
-    // no `name`. Each embedded course names its teacher, though, which is the
-    // same person, so a deep link to this screen still has something to show.
-    final teacher = (coursesList == null || coursesList.isEmpty)
+    // "My courses" is a discovery surface, so a sold-out or admin-withdrawn
+    // course is not listed...
+    final coursesList = allCourses?.browsable;
+    // ...but identity is read from the *unfiltered* list. `GET /instructors/:id`
+    // identifies nobody — the response has no `id` and no `name`. Each
+    // embedded course names its teacher, though, which is the same person, so
+    // a deep link to this screen still has something to show. Reading the
+    // filtered list instead would blank the name of anyone whose every course
+    // happens to be full.
+    final teacher = (allCourses == null || allCourses.isEmpty)
         ? null
-        : coursesList.first.teacher;
+        : allCourses.first.teacher;
 
     return InstructorModel(
       id: json['id']?.toString() ?? teacher?.id ?? '',

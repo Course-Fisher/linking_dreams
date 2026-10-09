@@ -74,8 +74,17 @@ class WishlistCubit extends AppCubit<WishlistState> {
     final result = await _service.fetchWishlist();
     safeEmit(
       result.when(
-        success: (items) =>
-            state.copyWith(status: WishlistStatus.success, items: items),
+        // A course the admin pulled from the app goes, even from here. A
+        // **sold-out** one stays, marked on its card: the student chose to
+        // save it, and silently deleting their saved item is worse than
+        // telling them it filled up. Discovery surfaces drop both.
+        success: (items) => state.copyWith(
+          status: WishlistStatus.success,
+          items: [
+            for (final item in items)
+              if (!item.course.isHiddenFromApp) item,
+          ],
+        ),
         failure: (failure) =>
             state.copyWith(status: WishlistStatus.failure, failure: failure),
       ),

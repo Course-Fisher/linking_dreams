@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:course_fisher/feature/home/index.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -72,6 +75,19 @@ class _PreferencesViewState extends State<_PreferencesView> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (failure == null) {
+      // Rebuild the Home feed against the interests just saved. The showcase
+      // is personalised — `recommended` is built from these ids and
+      // `interests[]` comes back on the same payload — but [HomeCubit] is a
+      // singleton whose `ensureLoaded` is a no-op once filled, and changing
+      // preferences doesn't change the account, so nothing else would notice.
+      // Without this the student picks "Test Preparation", pops straight back
+      // to Home, and reads the *previous* feed with the *previous* chips for
+      // the rest of the session unless they happen to pull-to-refresh.
+      //
+      // Not awaited: the save already succeeded, and this screen is about to
+      // leave. A singleton cubit keeps emitting after that, so Home finds the
+      // new feed waiting.
+      unawaited(locator<HomeCubit>().loadDashboard());
       context.showSnackBar('Preferences saved');
       _finish();
     } else {

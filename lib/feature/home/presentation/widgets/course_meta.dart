@@ -8,17 +8,54 @@ import '../../models/index.dart';
 /// fallback icon when there's no image or it fails to load. Shared by
 /// [CourseCard] and [CourseListTile] so both layouts look consistent.
 class CourseThumbnail extends StatelessWidget {
-  const CourseThumbnail({super.key, this.url});
+  const CourseThumbnail({super.key, this.url, this.soldOut = false});
 
   final String? url;
 
+  /// Draws a "Sold out" scrim over the artwork.
+  ///
+  /// Over the image rather than under the title on purpose: the cards that
+  /// need this sit in fixed-height rails and grid cells (CLAUDE.md §3b), where
+  /// one more line of content pushes the price out of the tile. The overlay
+  /// costs no vertical space at all.
+  ///
+  /// Only the wishlist passes it — every discovery surface filters a sold-out
+  /// course out instead of drawing one.
+  final bool soldOut;
+
   @override
   Widget build(BuildContext context) {
-    return AdaptiveImage(
+    final image = AdaptiveImage(
       imageUrl: url,
       placeholderBuilder: (context) => _placeholder(context),
       loadingBuilder: (context) => _placeholder(context, loading: true),
       errorBuilder: (context, _) => _placeholder(context),
+    );
+    if (!soldOut) return image;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        ColoredBox(
+          color: context.colors.scrim.withValues(alpha: 0.55),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: context.colors.surface,
+                borderRadius: BorderRadius.circular(AppConstants.radius),
+              ),
+              child: Text(
+                'Sold out',
+                style: context.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: context.colors.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -182,26 +219,71 @@ class CourseByline extends StatelessWidget {
   }
 }
 
-/// The yellow "Bestseller" pill Udemy shows on standout courses. Driven by
-/// [CourseModel.isFeatured].
-class CourseBestsellerBadge extends StatelessWidget {
-  const CourseBestsellerBadge({super.key});
+/// One of the admin's marketing pills — "Bestseller", "Hot & New" or
+/// "Value for money" — in the colour family that label owns.
+///
+/// Which label a course wears is the backend's call (`labels[]` /
+/// `labelOverride`); this widget only draws it. It used to be a hardcoded
+/// "Bestseller" gated on [CourseModel.isFeatured], which printed the wrong
+/// word on a course the admin had labelled "Value for money" and no word at
+/// all on the courses that really were bestsellers.
+class CourseLabelBadge extends StatelessWidget {
+  const CourseLabelBadge({super.key, required this.label});
+
+  final CourseLabel label;
+
+  (Color, Color) get _colours => switch (label) {
+    CourseLabel.bestSeller => (
+      AppColors.bestsellerBackground,
+      AppColors.bestsellerText,
+    ),
+    CourseLabel.hotNew => (AppColors.hotNewBackground, AppColors.hotNewText),
+    CourseLabel.valueForMoney => (
+      AppColors.valueForMoneyBackground,
+      AppColors.valueForMoneyText,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
+    final (background, foreground) = _colours;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.bestsellerBackground,
+        color: background,
         borderRadius: BorderRadius.circular(AppConstants.radius),
       ),
       child: Text(
-        'Bestseller',
+        label.display,
         style: context.textTheme.labelSmall?.copyWith(
-          color: AppColors.bestsellerText,
+          color: foreground,
           fontWeight: FontWeight.w700,
         ),
       ),
+    );
+  }
+}
+
+/// Every badge the course carries, wrapping onto a second line if it has to.
+/// For the course-detail page only — cards show [CourseModel.primaryLabel]
+/// alone, because they sit in fixed-height rails that a second row of pills
+/// would overflow.
+///
+/// Renders nothing when the course is unlabelled, so the caller can place it
+/// unconditionally.
+class CourseLabelBadges extends StatelessWidget {
+  const CourseLabelBadges({super.key, required this.course});
+
+  final CourseModel course;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = course.displayLabels;
+    if (labels.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: AppConstants.spacingSm,
+      runSpacing: AppConstants.spacingSm,
+      children: [for (final label in labels) CourseLabelBadge(label: label)],
     );
   }
 }

@@ -130,17 +130,81 @@ class CourseDetailState {
       !hasPurchased &&
       (course?.myEnrollmentStatus.isPendingVerification ?? false);
 
-  /// The cohort has started and the backend takes no more students
-  /// (`enrollmentOpen: false`) — the CTA says so instead of opening a checkout
-  /// the intent call would refuse.
+  /// Why someone on the outside can't enroll right now, or null when they can.
   ///
-  /// Only true for someone still on the outside: a student who already owns
-  /// the course, or has a payment in flight, keeps their own CTA. Closing the
-  /// door doesn't affect the people already through it.
+  /// **Never non-null for an insider.** A student who owns the course, or has
+  /// a payment in flight, keeps their own CTA — none of these reasons affect
+  /// the people already through the door, and a finished cohort or a full room
+  /// doesn't revoke anyone's access.
+  ///
+  /// Ordered by whose decision it is. The admin pulling the course
+  /// ([CourseModel.isHiddenFromApp]) outranks everything; then a full room,
+  /// which is the more specific and more actionable thing to say than the
+  /// generic "closed"; then the cohort having started.
+  CourseUnavailableReason? get unavailableReason {
+    final course = this.course;
+    if (course == null) return null;
+    if (hasPurchased || isPaymentPending || isPendingVerification) return null;
+    if (course.isHiddenFromApp) return CourseUnavailableReason.withdrawn;
+    if (course.isSoldOut) return CourseUnavailableReason.soldOut;
+    if (!course.enrollmentOpen) return CourseUnavailableReason.enrollmentClosed;
+    return null;
+  }
+
+  /// Anything at all stopping an outsider from enrolling.
+  bool get canEnroll => unavailableReason == null;
+
+  /// The cohort has started and the backend takes no more students
+  /// (`enrollmentOpen: false`) — "too late", not "sold out".
   bool get isEnrollmentClosed =>
-      course != null &&
-      !course!.enrollmentOpen &&
-      !hasPurchased &&
-      !isPaymentPending &&
-      !isPendingVerification;
+      unavailableReason == CourseUnavailableReason.enrollmentClosed;
+
+  /// Every seat is taken. Distinct from [isEnrollmentClosed]: this one can
+  /// change back if someone drops, and it is the reason the course is also
+  /// gone from every rail and search result.
+  bool get isSoldOut => unavailableReason == CourseUnavailableReason.soldOut;
+}
+
+/// Why a course can't be enrolled in. See
+/// [CourseDetailState.unavailableReason].
+enum CourseUnavailableReason {
+  /// The admin pulled the course from the app (`isHiddenFromApp`). Reachable
+  /// only by someone who already had the link — it is filtered out of every
+  /// list the app draws.
+  withdrawn,
+
+  /// `seatsLeft` has run out against a configured `totalSeats`.
+  soldOut,
+
+  /// The cohort has already started (`enrollmentOpen: false`).
+  enrollmentClosed;
+
+  /// The short word for the sticky bar, where the price would otherwise be.
+  String get barValue => switch (this) {
+    CourseUnavailableReason.withdrawn => 'Unavailable',
+    CourseUnavailableReason.soldOut => 'Sold out',
+    CourseUnavailableReason.enrollmentClosed => 'Closed',
+  };
+
+  /// What the muted button reads.
+  String get ctaLabel => switch (this) {
+    CourseUnavailableReason.withdrawn => 'Not available',
+    CourseUnavailableReason.soldOut => 'Sold out',
+    CourseUnavailableReason.enrollmentClosed => 'Enrollment closed',
+  };
+
+  /// The snackbar shown when someone taps the muted button — the only thing
+  /// that explains why it is inert, which is why the button is muted rather
+  /// than disabled (a disabled button swallows the tap).
+  String get explanation => switch (this) {
+    CourseUnavailableReason.withdrawn =>
+      'This course is no longer available in the app. '
+          'Please contact us if you were expecting to join it.',
+    CourseUnavailableReason.soldOut =>
+      'This course is full — every seat has been taken. '
+          'Watch for the next batch.',
+    CourseUnavailableReason.enrollmentClosed =>
+      'Enrollment for this course is closed — it has already started. '
+          'Watch for the next batch.',
+  };
 }
