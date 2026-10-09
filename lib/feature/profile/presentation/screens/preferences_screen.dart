@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../home/index.dart';
 import '../../cubit/index.dart';
 
 /// Lets the student pick the categories that drive their recommendations,
@@ -72,6 +73,9 @@ class _PreferencesViewState extends State<_PreferencesView> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (failure == null) {
+      // Home's interest chips and rails are built from the showcase, not from
+      // ProfileCubit — refetch it (unawaited) so they match on return.
+      locator<HomeCubit>().refreshForPreferences();
       context.showSnackBar('Preferences saved');
       _finish();
     } else {

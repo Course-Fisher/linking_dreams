@@ -4,24 +4,13 @@ import '../services/index.dart';
 
 part 'home_state.dart';
 
-/// Orchestrates the Home dashboard. Each section (banners, categories, the
-/// showcase rails) is fetched independently and always lands in
-/// [HomeState.data] as its own [Result] — one section failing doesn't fail the
-/// whole dashboard, and each has its own retry.
 class HomeCubit extends AppCubit<HomeState> {
   HomeCubit(this._service) : super(const HomeState());
 
   final HomeService _service;
 
-  /// Drops the dashboard back to `initial` so the next [ensureLoaded] refetches.
-  /// Called on sign-out: this cubit is a singleton, and the showcase is
-  /// personalised, so the next account must not inherit the previous one's feed.
   void reset() => safeEmit(const HomeState());
 
-  /// Loads the dashboard only the first time. Idempotent, so it's safe to call
-  /// on every navigation-shell rebuild — mirrors [WishlistCubit.ensureLoaded].
-  /// This is what lets the Home and Explore tabs share one fetched dataset
-  /// (categories included) instead of each hitting `/categories` separately.
   Future<void> ensureLoaded() async {
     if (state.status != HomeStatus.initial) return;
     await loadDashboard();
@@ -51,10 +40,6 @@ class HomeCubit extends AppCubit<HomeState> {
     );
   }
 
-  /// Picks a category chip (null for "all") and re-fetches the showcase for
-  /// it: the backend builds "Popular in PTE" / "Top courses in PTE" from
-  /// `categoryId`, so a chip change is a server round-trip, not a local filter.
-  /// Tapping the selected chip again clears it.
   Future<void> selectCategory(int? categoryId) async {
     final next = categoryId == state.selectedCategoryId ? null : categoryId;
     safeEmit(
@@ -84,6 +69,18 @@ class HomeCubit extends AppCubit<HomeState> {
       categoryId: state.selectedCategoryId,
     );
     if (isClosed) return;
+    safeEmit(state.copyWith(isShowcaseLoading: false));
+    _updateSection(showcase: result);
+  }
+
+  Future<void> refreshForPreferences() async {
+    if (state.status == HomeStatus.initial) return;
+    final categoryId = state.selectedCategoryId;
+    safeEmit(state.copyWith(isShowcaseLoading: true));
+    final result = await _service.fetchShowcase(categoryId: categoryId);
+    if (isClosed) return;
+    // A chip tapped meanwhile owns the showcase (and the loading flag) now.
+    if (state.selectedCategoryId != categoryId) return;
     safeEmit(state.copyWith(isShowcaseLoading: false));
     _updateSection(showcase: result);
   }
