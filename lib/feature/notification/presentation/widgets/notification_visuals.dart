@@ -35,6 +35,7 @@ extension NotificationVisuals on NotificationType {
     NotificationType.moduleQuery => Icons.forum_rounded,
     NotificationType.forumReply ||
     NotificationType.forumThread => Icons.chat_bubble_outline_rounded,
+    NotificationType.chatMessage => Icons.chat_rounded,
     NotificationType.forumReported => Icons.flag_rounded,
     NotificationType.forumModerated => Icons.gavel_rounded,
     NotificationType.modulePublished ||

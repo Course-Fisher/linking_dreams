@@ -7,13 +7,23 @@ class FileRef {
     required this.url,
     this.id,
     this.name,
+    this.mimeType,
     this.cloudinaryPublicId,
   });
 
   final String? id;
   final String url;
   final String? name;
+
+  /// The file's MIME type (`image/png`). Always sent on announcement files;
+  /// may be absent elsewhere.
+  final String? mimeType;
   final String? cloudinaryPublicId;
+
+  /// Whether this file should be shown inline as a picture rather than listed
+  /// as a download.
+  bool get isImage =>
+      mimeType?.trim().toLowerCase().startsWith('image/') ?? false;
 
   /// A friendly label: the given [name], else the URL's last path segment.
   String get displayName {
@@ -28,6 +38,7 @@ class FileRef {
       id: json['id']?.toString(),
       url: json['url'] as String? ?? '',
       name: json['name'] as String?,
+      mimeType: json['mimeType'] as String?,
       cloudinaryPublicId: json['cloudinaryPublicId'] as String?,
     );
   }

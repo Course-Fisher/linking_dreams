@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -5,8 +7,11 @@ import 'package:intl/intl.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../auth/cubit/index.dart';
+import '../../../chat/services/index.dart';
 import '../../../home/models/index.dart';
 import '../../../home/presentation/widgets/module_slot_card.dart';
+import '../../../notification/cubit/index.dart';
 import '../../../wallet/index.dart';
 import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
@@ -278,7 +283,14 @@ class _LearnView extends StatelessWidget {
 /// single control, and a lone widget sidesteps the duplicate-hero-tag clash two
 /// FABs on one route would cause. Colour, corner shape and elevation come from
 /// [FloatingActionButtonThemeData] so this still looks like the app's FAB.
-class _LearnActionsFab extends StatelessWidget {
+///
+/// Also owns the chat icon's unread badge (`GET /courses/:id/chat/unread`).
+/// The count is re-read when a `chat_message` notification for this course
+/// arrives, when the app comes back to the front, on coming back from the chat
+/// itself, and on a slow poll — the server sends at most one chat notification
+/// per course until it's read, so the second and third unread message would
+/// otherwise never move the number.
+class _LearnActionsFab extends StatefulWidget {
   const _LearnActionsFab({required this.courseId, required this.courseTitle});
 
   final int courseId;
@@ -286,11 +298,74 @@ class _LearnActionsFab extends StatelessWidget {
 
   static const double _side = 56;
 
-  void _open(BuildContext context, String route) => context.pushNamed(
-    route,
-    pathParameters: {'courseId': '$courseId'},
-    extra: courseTitle,
-  );
+  @override
+  State<_LearnActionsFab> createState() => _LearnActionsFabState();
+}
+
+class _LearnActionsFabState extends State<_LearnActionsFab> {
+  static const Duration _pollInterval = Duration(seconds: 30);
+
+  int _unread = 0;
+
+  /// True while a route pushed from here (chat, discussions) covers the
+  /// player — nobody can see the badge, and the chat is marking itself read.
+  bool _covered = false;
+
+  StreamSubscription<int>? _chatSubscription;
+  Timer? _pollTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  int get courseId => widget.courseId;
+
+  @override
+  void initState() {
+    super.initState();
+    _chatSubscription = locator<NotificationCubit>().onChatMessage.listen((
+      course,
+    ) {
+      if (course == courseId) _refreshUnread();
+    });
+    _pollTimer = Timer.periodic(_pollInterval, (_) => _refreshUnread());
+    _lifecycle = AppLifecycleListener(onResume: _refreshUnread);
+    _refreshUnread();
+  }
+
+  @override
+  void dispose() {
+    _chatSubscription?.cancel();
+    _pollTimer?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshUnread() async {
+    if (_covered || !locator<AuthCubit>().state.isAuthenticated) return;
+    final result = await locator<ChatService>().unreadCount(courseId);
+    // Covered since the request left: the chat has the thread open, so
+    // whatever this says is already stale.
+    if (!mounted || _covered) return;
+    final count = result.dataOrNull;
+    if (count != null && count != _unread) setState(() => _unread = count);
+  }
+
+  Future<void> _open(BuildContext context, String route) async {
+    final isChat = route == AppRoutes.courseChat;
+    _covered = true;
+    // Opening the chat reads it — drop the badge now rather than when the
+    // student comes back.
+    if (isChat && _unread != 0) setState(() => _unread = 0);
+    await context.pushNamed(
+      route,
+      pathParameters: {'courseId': '$courseId'},
+      extra: widget.courseTitle,
+    );
+    _covered = false;
+    if (!mounted) return;
+    unawaited(_refreshUnread());
+    // Marking the chat read clears its notification server-side; bring the
+    // bell's count back in step.
+    if (isChat) unawaited(locator<NotificationCubit>().reconcile());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -324,6 +399,7 @@ class _LearnActionsFab extends StatelessWidget {
               icon: Icons.chat_bubble_outline_rounded,
               tooltip: 'Course chat',
               color: foreground,
+              badgeCount: _unread,
               onTap: () => _open(context, AppRoutes.courseChat),
             ),
           ],
@@ -341,6 +417,7 @@ class _FabAction extends StatelessWidget {
     required this.tooltip,
     required this.color,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -348,15 +425,56 @@ class _FabAction extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
+  /// Unread count drawn on the icon's corner. Nothing is drawn at zero.
+  final int badgeCount;
+
+  /// Counts above this render as "99+" so the badge can't outgrow the icon.
+  static const int _maxBadgeCount = 99;
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Tooltip(
-      message: tooltip,
+      message: badgeCount > 0 ? '$tooltip, $badgeCount unread' : tooltip,
       child: InkWell(
         onTap: onTap,
         child: SizedBox.square(
           dimension: _LearnActionsFab._side,
-          child: Icon(icon, size: 23, color: color),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 23, color: color),
+              if (badgeCount > 0)
+                Positioned(
+                  top: 9,
+                  right: 7,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      // The pill itself is the primary colour, so the badge
+                      // inverts it to stay readable on top.
+                      color: colors.onPrimary,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      badgeCount > _maxBadgeCount
+                          ? '$_maxBadgeCount+'
+                          : '$badgeCount',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -1463,20 +1581,6 @@ class _LiveClassHeader extends StatelessWidget {
           LearnPlayer(
             videoUrl: state.selectedVideoUrl,
             placeholder: const SizedBox.shrink(),
-          ),
-        // Notices sit above the class, inside the daily section and ahead of
-        // everything else on it — "the teacher is absent today" is worthless
-        // if the student has to find it. They scroll away with the header
-        // rather than pinning, so they never cost the notes list a row.
-        for (final notice in state.noticeModules)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              0,
-            ),
-            child: FadeSlideIn(child: ModuleSlotCard(module: notice)),
           ),
         FadeSlideIn(
           delay: const Duration(milliseconds: 70),

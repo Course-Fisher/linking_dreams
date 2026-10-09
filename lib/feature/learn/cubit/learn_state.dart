@@ -121,20 +121,12 @@ class LearnState {
   final int? selectedSectionId;
   final int? selectedLessonId;
 
-  /// Notices (`type: "notification"`) — course-wide messages like "the
-  /// teacher is absent today".
-  ///
-  /// They're pinned above the class card rather than given a chip of their
-  /// own: a notice is news the student needs on arrival, not a destination to
-  /// go hunting for between D4 and D5.
-  List<CourseModuleModel> get noticeModules =>
-      modules.where((m) => m.type == ModuleType.notification).toList();
-
-  /// What the day strip shows — everything except notices, which are pinned
-  /// above it instead. Day numbering is unaffected: [moduleTabLabels] counts
-  /// only non-slot modules, so dropping a notice never renumbers a D-chip.
-  List<CourseModuleModel> get dayStripModules =>
-      modules.where((m) => m.type != ModuleType.notification).toList();
+  /// What the day strip shows: the whole feed, in the server's order. Every
+  /// non-class item — a notice (`type: "notification"`) included — is a row of
+  /// its own at its `order` position between the classes, never drawn inside
+  /// a class. Day numbering is unaffected: [moduleTabLabels] counts only
+  /// non-slot modules, so a notice between D7 and D8 never renumbers a D-chip.
+  List<CourseModuleModel> get dayStripModules => modules;
 
   bool get hasModules => modules.isNotEmpty;
   bool get hasCurriculum => sections.isNotEmpty;

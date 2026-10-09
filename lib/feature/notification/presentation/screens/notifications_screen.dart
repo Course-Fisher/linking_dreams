@@ -82,11 +82,12 @@ class _NotificationsViewState extends State<_NotificationsView> {
   }
 
   /// Opening a notification marks it read and follows the server's computed
-  /// `deepLink`/`target`. A notification with no destination just marks itself
-  /// read — the user is already looking at the list it would fall back to.
+  /// `deepLink`/`target`. One with no destination — an admin broadcast, say —
+  /// opens as a popup instead: its image, its full message, and Close.
   void _open(NotificationModel notification) {
     context.read<NotificationCubit>().markAsRead(notification.id);
-    NotificationDeepLink.open(notification);
+    if (NotificationDeepLink.open(notification)) return;
+    NotificationPopup.show(context, id: notification.id, initial: notification);
   }
 
   /// A stable key per visual state so the switcher cross-fades skeleton →

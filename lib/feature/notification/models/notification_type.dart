@@ -35,6 +35,10 @@ enum NotificationType {
   classReminder('class_reminder'),
   classCancelled('class_cancelled'),
 
+  /// Someone posted in a course chat the student belongs to. At most one
+  /// unread per course; marking the chat read clears it server-side.
+  chatMessage('chat_message'),
+
   /// Admin promotional/discount broadcast. Its target is a course when the
   /// admin scoped the promo to one, and null otherwise — never assume either
   /// from the type alone.
@@ -101,6 +105,7 @@ enum NotificationType {
     NotificationType.forumReply,
     NotificationType.classReminder,
     NotificationType.classCancelled,
+    NotificationType.chatMessage,
     NotificationType.promotion,
     NotificationType.review,
   };

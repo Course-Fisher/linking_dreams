@@ -72,7 +72,7 @@ abstract final class NotificationDeepLink {
   }) {
     if (target == null) {
       return 'No target — the server sent neither `target` nor `deepLink`, so '
-          'this notification has no destination. Tapping it only marks it read.';
+          'this notification has no destination. Tapping it opens the popup.';
     }
     final destination = _resolve(target, type: type, relatedId: relatedId);
     if (destination != null) {
@@ -267,6 +267,16 @@ abstract final class NotificationDeepLink {
         return _Destination(
           AppRoutes.forumThread,
           pathParameters: {'id': '$id'},
+        );
+
+      // The course's chat room. `target.id` is the course id, restated in
+      // `courseId`; either one is enough.
+      case NotificationTargetType.chat:
+        final course = courseId ?? id;
+        if (course == null) return null;
+        return _Destination(
+          AppRoutes.courseChat,
+          pathParameters: {'courseId': '$course'},
         );
 
       case NotificationTargetType.profile:

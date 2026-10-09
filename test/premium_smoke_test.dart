@@ -842,11 +842,12 @@ class _FakeLearnService implements LearnService {
     // yet. Nothing to select, so nothing to fetch content for.
     if (courseId == 22) return const Result.success([]);
     // Course 24: a notice riding in the feed alongside one class. The notice
-    // is pinned above the class card, never given a chip in the day strip.
+    // is a row of its own in the day strip, never drawn inside the class.
+    // (Its id is kept clear of `_moduleDetails`, whose 28 is a payment card.)
     if (courseId == 24) {
       return Result.success([
         CourseModuleModel.fromJson({
-          'id': 28,
+          'id': 928,
           'title': 'Our Teacher will be absent today',
           'description':
               'Hey students, due to a personal reason the teacher '
@@ -2403,7 +2404,7 @@ void main() {
     expect(state.dayModules.map((m) => m.title), ['JS', 'CSS', 'HTML']);
   });
 
-  test('LearnState pins notices above the day strip instead of in it', () {
+  test('LearnState gives a notice its own row in the day strip', () {
     CourseModuleModel module(int id, {String? type}) =>
         CourseModuleModel.fromJson({
           'id': id,
@@ -2415,18 +2416,23 @@ void main() {
     final state = LearnState(
       status: LearnStatus.success,
       modules: [
-        module(28, type: 'notification'),
         module(27, type: 'offer'),
         module(16),
+        module(28, type: 'notification'),
         module(15),
       ],
     );
 
-    expect(state.noticeModules.map((m) => m.id), [28]);
-    expect(state.dayStripModules.map((m) => m.id), [27, 16, 15]);
-    // Dropping the notice must not renumber the days — labels count only
-    // non-slot modules, so D1/D2 stay put.
-    expect(moduleTabLabels(state.dayStripModules), ['Offer', 'D1', 'D2']);
+    // The notice keeps its place between the classes...
+    expect(state.dayStripModules.map((m) => m.id), [27, 16, 28, 15]);
+    // ...without being numbered as a day — D1/D2 stay continuous around it.
+    expect(moduleTabLabels(state.dayStripModules), [
+      'Offer',
+      'D1',
+      'Notice',
+      'D2',
+    ]);
+    expect(state.dayModules.map((m) => m.id), [16, 15]);
   });
 
   test('CourseDetailState gates content on login and Explore on purchase', () {
@@ -3354,9 +3360,10 @@ void main() {
   // A course with no published classes has nothing to select, so nothing ever
   // calls `ModuleContentCubit.load` — the sub-tabs used to shimmer forever on
   // the cubit's untouched `idle` state.
-  // The reviewer's report: a notice was showing on the public course page and
-  // nowhere useful inside the course. It belongs in the daily section.
-  testWidgets('a notice is pinned inside the course, not on the course page', (
+  // The reviewer's report (5 Oct 2026): a notice created between two days was
+  // showing on top of every class. It is one row of its own in the day strip,
+  // and its content shows only when that row is opened.
+  testWidgets('a notice is its own row in the day strip, not inside a class', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -3373,16 +3380,25 @@ void main() {
     expect(find.text('Our Teacher will be absent today'), findsNothing);
     expect(tester.takeException(), isNull);
 
-    // Inside the course: pinned above the class card, and not masquerading as
-    // a day chip in the strip.
+    // Inside the course: a chip in the strip, and nothing drawn over the class
+    // the screen opened on.
     await tester.pumpWidget(
       _host(const LearnScreen(courseId: 24, courseTitle: 'PTE Academic')),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Notice'), findsOneWidget, reason: 'day-strip chip');
+    expect(find.text('Our Teacher will be absent today'), findsNothing);
+    expect(find.text('NOTICE'), findsNothing);
+
+    // Opening the row shows the notice on its own.
+    await tester.ensureVisible(find.text('Notice'));
+    await tester.tap(find.text('Notice'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Our Teacher will be absent today'), findsOneWidget);
     expect(find.text('NOTICE'), findsOneWidget);
-    expect(find.text('Notice'), findsNothing, reason: 'no day-strip chip');
     expect(tester.takeException(), isNull);
   });
 
