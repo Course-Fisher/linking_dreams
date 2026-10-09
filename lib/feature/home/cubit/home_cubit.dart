@@ -23,7 +23,7 @@ part 'home_state.dart';
 ///
 /// Editing interests is the other half of the same invariant and *cannot* be
 /// observed from here — the account doesn't change. `PreferencesScreen` calls
-/// [loadDashboard] after a successful save; anything new that writes
+/// [refreshForPreferences] after a successful save; anything new that writes
 /// `PUT /students/me/preferences` has to do the same.
 class HomeCubit extends AppCubit<HomeState> {
   HomeCubit(this._service, this._auth) : super(const HomeState()) {
@@ -97,10 +97,6 @@ class HomeCubit extends AppCubit<HomeState> {
     );
   }
 
-  /// Picks a category chip (null for "all") and re-fetches the showcase for
-  /// it: the backend builds "Popular in PTE" / "Top courses in PTE" from
-  /// `categoryId`, so a chip change is a server round-trip, not a local filter.
-  /// Tapping the selected chip again clears it.
   Future<void> selectCategory(int? categoryId) async {
     final next = categoryId == state.selectedCategoryId ? null : categoryId;
     safeEmit(
@@ -130,6 +126,18 @@ class HomeCubit extends AppCubit<HomeState> {
       categoryId: state.selectedCategoryId,
     );
     if (isClosed) return;
+    safeEmit(state.copyWith(isShowcaseLoading: false));
+    _updateSection(showcase: result);
+  }
+
+  Future<void> refreshForPreferences() async {
+    if (state.status == HomeStatus.initial) return;
+    final categoryId = state.selectedCategoryId;
+    safeEmit(state.copyWith(isShowcaseLoading: true));
+    final result = await _service.fetchShowcase(categoryId: categoryId);
+    if (isClosed) return;
+    // A chip tapped meanwhile owns the showcase (and the loading flag) now.
+    if (state.selectedCategoryId != categoryId) return;
     safeEmit(state.copyWith(isShowcaseLoading: false));
     _updateSection(showcase: result);
   }

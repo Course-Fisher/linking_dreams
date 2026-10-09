@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 import '../widgets/index.dart';
+import 'invoice_preview_screen.dart';
 
 /// Read-only view of one payment/order — where every payment notification lands
 /// (`transaction_initiated`, `transaction_completed`, `refund_approved`,
@@ -361,8 +361,9 @@ class _CourseCard extends StatelessWidget {
   }
 }
 
-/// "Download invoice" — fetches the PDF and hands it to the system share
-/// sheet, which is where "save to Files" / "open in a PDF reader" live.
+/// "Download invoice" — fetches the PDF and opens it in
+/// [InvoicePreviewScreen], where the student can read it, save it to the
+/// device or share it.
 ///
 /// The invoice is served behind the session token, so it can't simply be
 /// opened as a link in the browser the way a signed image URL can.
@@ -380,11 +381,6 @@ class _InvoiceDownloadButtonState extends State<_InvoiceDownloadButton> {
 
   Future<void> _download() async {
     if (_busy) return;
-    // Read before the await: iPad anchors its share popover to these bounds.
-    final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : null;
     setState(() => _busy = true);
     final result = await context
         .read<TransactionDetailCubit>()
@@ -403,28 +399,14 @@ class _InvoiceDownloadButtonState extends State<_InvoiceDownloadButton> {
       );
       return;
     }
-    final name = 'invoice-${widget.transactionId}.pdf';
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile.fromData(bytes, mimeType: 'application/pdf', name: name),
-          ],
-          fileNameOverrides: [name],
-          sharePositionOrigin: origin,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => InvoicePreviewScreen(
+          bytes: bytes,
+          fileName: 'invoice-${widget.transactionId}.pdf',
         ),
-      );
-    } catch (e, st) {
-      AppLogger.e(
-        'Invoice share failed',
-        name: 'WALLET',
-        error: e,
-        stackTrace: st,
-      );
-      if (mounted) {
-        context.showSnackBar("Couldn't open the invoice", isError: true);
-      }
-    }
+      ),
+    );
   }
 
   @override
