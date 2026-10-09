@@ -6367,15 +6367,130 @@ void main() {
       modules: modules,
     );
     expect(detail.promoModules.map((m) => m.id), [41]);
-    expect(
-      detail.promoModules.any((m) => m.type == ModuleType.offer),
-      isFalse,
-    );
+    expect(detail.promoModules.any((m) => m.type == ModuleType.offer), isFalse);
 
     // Inside the course it gets its own tab in the day strip, where the
     // student can actually respond to it.
     final learn = LearnState(status: LearnStatus.success, modules: modules);
     expect(learn.dayStripModules.map((m) => m.id), containsAll([40, 42]));
     expect(moduleTabLabels(learn.dayStripModules).first, 'Offer');
+  });
+
+  test('"Your progress" is corrected against the classes already held', () {
+    CourseModuleModel klass(int id, {String status = 'completed'}) =>
+        CourseModuleModel.fromJson({
+          'id': id,
+          'title': 'D$id',
+          'status': status,
+          'isUnlocked': true,
+        });
+    final classes = [
+      klass(1),
+      klass(2),
+      klass(3),
+      klass(4),
+      klass(5),
+      klass(6, status: 'scheduled'),
+      // A slot card is not a class and must not be counted as one.
+      CourseModuleModel.fromJson({
+        'id': 7,
+        'title': 'Refer a friend',
+        'type': 'offer',
+        'isUnlocked': true,
+      }),
+    ];
+
+    // The reported symptom: five classes marked completed in `/modules`, and
+    // `/courses/:id/progress` answering 0 of 0. The strip used to hide (total
+    // 0) or read "0 of 6" under a day strip showing five finished classes.
+    final behind = LearnState(
+      status: LearnStatus.success,
+      modules: classes,
+      progress: CourseProgressModel.fromJson(const {
+        'totalModules': 0,
+        'completedModules': 0,
+        'progressPercent': 0,
+      }),
+    );
+    expect(behind.displayProgress?.totalModules, 6);
+    expect(behind.displayProgress?.completedModules, 5);
+    expect(behind.displayProgress?.fraction, closeTo(5 / 6, 0.001));
+
+    // Only ever corrected *upwards* — a backend tracking something richer
+    // than the app can see (attendance, partial credit) always wins.
+    final ahead = LearnState(
+      status: LearnStatus.success,
+      modules: classes,
+      progress: CourseProgressModel.fromJson(const {
+        'totalModules': 11,
+        'completedModules': 9,
+        'progressPercent': 82,
+      }),
+    );
+    expect(ahead.displayProgress?.totalModules, 11);
+    expect(ahead.displayProgress?.completedModules, 9);
+    expect(ahead.displayProgress?.progressPercent, 82);
+
+    // Nothing to show at all stays nothing — the strip hides.
+    expect(
+      const LearnState(status: LearnStatus.success).displayProgress,
+      isNull,
+    );
+  });
+
+  test('search results put the course you typed for first', () {
+    // The live shape of `search=design`: the backend substring-matches the
+    // description, so PTE Academic comes back because its description says
+    // "designed", and it can arrive *above* the Graphic Design course.
+    _FakeHomeService.searchResults = [
+      _courseJson(101, 'PTE Academic'),
+      _courseJson(102, 'Entrance Preparation')
+        ..['category'] = {'id': 9, 'slug': 'design', 'title': 'Design'},
+      _courseJson(103, 'Graphic Design with AI'),
+      _courseJson(104, 'Design'),
+      _courseJson(105, 'Designing for Mobile'),
+    ];
+    addTearDown(() => _FakeHomeService.searchResults = null);
+
+    final cubit = SearchCubit(_FakeHomeService());
+    addTearDown(cubit.close);
+    return cubit.loadInitial(query: 'design').then((_) {
+      expect(cubit.state.results.map((c) => c.id), [
+        104, // exact title
+        105, // title starts with it
+        103, // title contains it
+        102, // category
+        101, // description only — last, not dropped
+      ]);
+    });
+  });
+
+  testWidgets('the search field carries a magnifier and a clear button', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _FakeHomeService.searchResults = [_courseJson(106, 'PTE Academic')];
+    addTearDown(() => _FakeHomeService.searchResults = null);
+
+    await tester.pumpWidget(_host(const SearchScreen()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+    // Nothing typed yet — nothing to clear.
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'pte');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // Holding backspace through a long query used to be the only way back.
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('pte'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

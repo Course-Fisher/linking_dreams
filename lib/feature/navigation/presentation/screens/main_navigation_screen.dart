@@ -204,10 +204,13 @@ class _FloatingNavBarState extends State<_FloatingNavBar> {
       label: 'Home',
     ),
     // A magnifying glass, not a compass: the tab is where search lives, and
-    // the compass read as "map" to people looking for it.
+    // the compass read as "map" to people looking for it. The *selected*
+    // state is the same glass — `saved_search` adds a little clock to it and
+    // reads as "search history", so the icon appeared to change meaning the
+    // moment you tapped it. Selection is already shown by the pill.
     (
       icon: Icons.search_rounded,
-      selectedIcon: Icons.saved_search_rounded,
+      selectedIcon: Icons.search_rounded,
       label: 'Explore',
     ),
     (

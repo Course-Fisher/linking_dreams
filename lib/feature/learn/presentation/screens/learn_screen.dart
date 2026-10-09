@@ -211,7 +211,10 @@ class _LearnView extends StatelessWidget {
       child: BlocSelector<LearnCubit, LearnState, _LearnChrome>(
         selector: (state) => (
           title: state.courseTitle.isNotEmpty ? state.courseTitle : courseTitle,
-          progress: state.progress,
+          // `displayProgress`, not the raw `progress`: the endpoint has been
+          // seen reporting 0 for a cohort whose classes are already marked
+          // completed in the same payload.
+          progress: state.displayProgress,
         ),
         builder: (context, chrome) {
           return Scaffold(

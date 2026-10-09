@@ -64,12 +64,60 @@ class SearchCubit extends AppCubit<SearchState> {
         // with no seat left, must not be findable here either.
         success: (data) => state.copyWith(
           status: SearchStatus.success,
-          results: data.browsable,
+          results: _ranked(data.browsable, query),
         ),
         failure: (failure) =>
             state.copyWith(status: SearchStatus.failure, failure: failure),
       ),
     );
+  }
+
+  /// [courses] ordered by how well they actually match [query].
+  ///
+  /// `GET /courses?search=` is a plain substring match spread across the
+  /// title, the description, the category and the teacher, and it cannot
+  /// rank. Verified live: `search=design` returns **six of the seven**
+  /// courses, because PTE Academic's description contains the word
+  /// "designed" — so the course a student actually typed for can arrive
+  /// below four it has nothing to do with.
+  ///
+  /// Bucketed, not `List.sort`: Dart's sort isn't stable, and a result list
+  /// that reshuffles between two identical searches is a visible bug.
+  /// Weak matches are ranked last rather than dropped — a description is a
+  /// legitimate place to find a course, it just isn't the best one.
+  static List<CourseModel> _ranked(List<CourseModel> courses, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return courses;
+    final exact = <CourseModel>[];
+    final titleStarts = <CourseModel>[];
+    final titleContains = <CourseModel>[];
+    final category = <CourseModel>[];
+    final teacher = <CourseModel>[];
+    final rest = <CourseModel>[];
+    for (final course in courses) {
+      final title = course.title.trim().toLowerCase();
+      if (title == q) {
+        exact.add(course);
+      } else if (title.startsWith(q)) {
+        titleStarts.add(course);
+      } else if (title.contains(q)) {
+        titleContains.add(course);
+      } else if ((course.category?.title ?? '').toLowerCase().contains(q)) {
+        category.add(course);
+      } else if ((course.teacher?.name ?? '').toLowerCase().contains(q)) {
+        teacher.add(course);
+      } else {
+        rest.add(course);
+      }
+    }
+    return [
+      ...exact,
+      ...titleStarts,
+      ...titleContains,
+      ...category,
+      ...teacher,
+      ...rest,
+    ];
   }
 
   @override

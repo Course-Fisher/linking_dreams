@@ -56,14 +56,35 @@ class _SearchViewState extends State<_SearchView> {
     return BaseScaffoldWrapper(
       appBar: AppBar(
         titleSpacing: 0,
-        title: TextField(
-          controller: _controller,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          onChanged: cubit.onQueryChanged,
-          decoration: const InputDecoration(
-            hintText: 'Search courses',
-            border: InputBorder.none,
+        title: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) => TextField(
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: cubit.onQueryChanged,
+            decoration: InputDecoration(
+              hintText: 'Search courses',
+              border: InputBorder.none,
+              // The glass belongs on the field being typed into, not only on
+              // the tab that led here.
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: context.colors.onSurfaceVariant,
+              ),
+              // Clearing by holding backspace through a long query was the
+              // only way back to the full list.
+              suffixIcon: value.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _controller.clear();
+                        cubit.onQueryChanged('');
+                      },
+                    ),
+            ),
           ),
         ),
       ),

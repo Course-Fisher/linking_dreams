@@ -101,6 +101,51 @@ class LearnState {
   List<CourseModuleModel> get dayModules =>
       modules.where((m) => !m.isSlot).toList();
 
+  /// What the "Your progress" strip should state.
+  ///
+  /// `GET /courses/:id/progress` is the source, **corrected upwards** against
+  /// the classes already on screen. The endpoint has been seen answering
+  /// `0 of 0` for a cohort with five classes already marked `completed` in the
+  /// very same `/modules` feed — and a strip that reads "0 of 11" under a day
+  /// strip showing five finished classes is worse than no strip at all.
+  ///
+  /// Only ever corrects *upwards*, so a backend that tracks something richer
+  /// than the app can see (attendance, partial credit) always wins. The
+  /// percentage follows the same rule: derived from the corrected counts, or
+  /// the server's own figure when that is higher.
+  ///
+  /// **This is a display repair, not progress tracking.** `ModuleStatus
+  /// .completed` is the *class's* lifecycle — the session has happened — not a
+  /// per-student completion mark, and the app has no way to set one: every
+  /// progress endpoint it knows is a `GET`. Per-student completion has to come
+  /// from the backend, which already has `/courses/:id/attendance/me` to build
+  /// it from.
+  CourseProgressModel? get displayProgress {
+    final reported = progress;
+    final classes = dayModules;
+    if (reported == null && classes.isEmpty) return null;
+
+    final total = _largest(reported?.totalModules, classes.length);
+    if (total == 0) return null;
+    final held = classes.where((m) => m.isCompleted).length;
+    final completed = _largest(
+      reported?.completedModules,
+      held,
+    ).clamp(0, total);
+    final derivedPercent = completed / total * 100;
+    final percent = _largestNum(reported?.progressPercent, derivedPercent);
+    return CourseProgressModel(
+      courseId: reported?.courseId ?? courseId,
+      totalModules: total,
+      completedModules: completed,
+      progressPercent: percent,
+    );
+  }
+
+  static int _largest(int? a, int b) => (a ?? 0) > b ? a! : b;
+
+  static num _largestNum(num? a, num b) => (a ?? 0) > b ? a! : b;
+
   /// Whether the tab currently open is a slot card rather than a class.
   bool get isSlotSelected => selectedModule?.isSlot ?? false;
 
