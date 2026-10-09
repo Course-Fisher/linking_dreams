@@ -1,7 +1,7 @@
 name: course_fisher
 description: "Course Fisher — student app for course discovery, enrolment, eSewa checkout and lecture playback."
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
-version: 1.0.3+8
+version: 1.1.0+9
 
 environment:
   sdk: ^3.12.2
