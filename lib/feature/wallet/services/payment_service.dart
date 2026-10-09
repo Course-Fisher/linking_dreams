@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 
@@ -66,4 +68,8 @@ abstract interface class PaymentService {
   /// (`transaction_initiated`, `refund_approved`, `refund_rejected`) — the id
   /// arrives as `target.id` on the notification row.
   Future<Result<PaymentTransactionModel>> fetchTransaction(int id);
+
+  /// `GET /transactions/:id/invoice` — the invoice PDF, as bytes. Only served
+  /// for approved payments (`invoiceAvailable`); anything else answers `400`.
+  Future<Result<Uint8List>> downloadInvoice(int id);
 }

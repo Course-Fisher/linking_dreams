@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../../core/index.dart';
 import '../../home/models/index.dart';
 import '../models/index.dart';
@@ -271,10 +273,21 @@ class LearnCubit extends AppCubit<LearnState> {
 
   void setMode(LearnMode mode) => safeEmit(state.copyWith(mode: mode));
 
-  /// Submits [notes] for [assignmentId]; on success folds the returned
-  /// submission into the map so the tab reflects it. Returns whether it worked.
-  Future<bool> submitAssignment(int assignmentId, String notes) async {
-    final result = await _service.submitAssignment(assignmentId, notes: notes);
+  /// Submits [notes], [links] and [files] for [assignmentId]; on success folds
+  /// the returned submission into the map so the tab reflects it. Returns
+  /// whether it worked.
+  Future<bool> submitAssignment(
+    int assignmentId, {
+    String notes = '',
+    List<String> links = const [],
+    List<File> files = const [],
+  }) async {
+    final result = await _service.submitAssignment(
+      assignmentId,
+      notes: notes,
+      links: links,
+      files: files,
+    );
     if (isClosed) return false;
     return result.when(
       success: (submission) {

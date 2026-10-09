@@ -24,6 +24,7 @@ class PaymentSlotSection extends StatelessWidget {
     required this.bundle,
     required this.onPay,
     this.isBusy = false,
+    this.inReview = false,
     this.hasLockedClasses = false,
   });
 
@@ -37,6 +38,10 @@ class PaymentSlotSection extends StatelessWidget {
   /// A checkout is already in flight (gateway opening, status verifying), so
   /// the button holds rather than starting a second one.
   final bool isBusy;
+
+  /// The next installment's payment proof is already with an admin — show
+  /// that instead of asking for the money again.
+  final bool inReview;
 
   /// Whether any class is still shut. Only consulted once everything is paid
   /// for, to tell "you're done" apart from "access hasn't landed yet".
@@ -104,7 +109,9 @@ class PaymentSlotSection extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppConstants.spacingMd),
-        if (target == null)
+        if (inReview)
+          const _InReviewPanel()
+        else if (target == null)
           _PaidUpPanel(hasLockedClasses: hasLockedClasses)
         else ...[
           _PricePanel(bundle: target),
@@ -185,6 +192,53 @@ class _PricePanel extends StatelessWidget {
             style: context.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: colors.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Proof is in and an admin is on it. Nothing to pay, nothing to press.
+class _InReviewPanel extends StatelessWidget {
+  const _InReviewPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    const tint = AppColors.ratingStar;
+    return Container(
+      padding: const EdgeInsets.all(AppConstants.spacingMd),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        border: Border.all(color: tint.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.hourglass_top_rounded, size: 22, color: tint),
+          const SizedBox(width: AppConstants.spacingMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Your payment is in review',
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  "We'll notify you once an admin approves it and your "
+                  'classes unlock.',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

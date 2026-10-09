@@ -20,7 +20,14 @@ class AssignmentSubmissionModel {
     this.files = const [],
     this.metadata = const {},
     this.assignment,
+    this.text,
+    this.links = const [],
   });
+
+  final String? text;
+
+  /// Links the student attached (`links[]`).
+  final List<String> links;
 
   final int id;
   final int assignmentId;
@@ -37,7 +44,11 @@ class AssignmentSubmissionModel {
   final ModuleAssignmentModel? assignment;
 
   bool get isGraded => status == 'graded';
-  String? get notes => metadata['notes'] as String?;
+
+  /// The written part of the submission — `text` on the new multipart shape,
+  /// `metadata.notes` on the old one.
+  String? get notes => text ?? metadata['notes'] as String?;
+
   String? get feedback => metadata['feedback'] as String?;
 
   factory AssignmentSubmissionModel.fromJson(Map<String, dynamic> json) {
@@ -50,6 +61,13 @@ class AssignmentSubmissionModel {
       submittedAt: DateTime.tryParse(json['submittedAt'] as String? ?? ''),
       files: FileRef.listFromJson(json['files']),
       metadata: (json['metadata'] as Map?)?.cast<String, dynamic>() ?? const {},
+      text: (json['text'] ?? json['notes'])?.toString(),
+      links:
+          (json['links'] as List<dynamic>?)
+              ?.map((e) => e?.toString() ?? '')
+              .where((e) => e.trim().isNotEmpty)
+              .toList() ??
+          const [],
       assignment: json['assignment'] is Map<String, dynamic>
           ? ModuleAssignmentModel.fromJson(
               json['assignment'] as Map<String, dynamic>,

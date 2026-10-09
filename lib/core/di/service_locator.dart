@@ -24,6 +24,8 @@ import '../../feature/notification/services/index.dart';
 import '../../feature/onboarding/index.dart';
 import '../../feature/profile/cubit/index.dart';
 import '../../feature/profile/services/index.dart';
+import '../../feature/support/cubit/index.dart';
+import '../../feature/support/services/index.dart';
 import '../../feature/wallet/cubit/index.dart';
 import '../../feature/wallet/services/index.dart';
 import '../../feature/wishlist/cubit/index.dart';
@@ -307,6 +309,18 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     // Factory: one short-lived cubit per settings screen.
     ..registerFactory<NotificationPreferencesCubit>(
       () => NotificationPreferencesCubit(locator<NotificationService>()),
+    );
+
+  // Help & support — public FAQs + contact channels, fetched per visit.
+  locator
+    ..registerLazySingleton<SupportService>(
+      () => SupportServiceImpl(locator<ApiClient>()),
+    )
+    ..registerFactory<SupportCubit>(
+      () => SupportCubit(locator<SupportService>()),
+    )
+    ..registerFactory<CertificatesCubit>(
+      () => CertificatesCubit(locator<LearningService>()),
     );
 
   // Profile — the cubit is a singleton so the Profile tab, Edit Profile and

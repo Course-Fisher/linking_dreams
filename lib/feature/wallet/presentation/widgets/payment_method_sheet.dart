@@ -126,7 +126,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
     // than on a card the student already owns.
     final opening =
         _firstBuyable((b) => b.priceValue == 0) ??
-        (widget.allowFullCourse ? null : _firstBuyable((_) => true));
+        (_showFullCourseCard ? null : _firstBuyable((_) => true));
     _selectedBundle = opening;
     _purchaseOption = opening == null
         ? _PurchaseOption.full
@@ -136,9 +136,28 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   /// The first bundle matching [test] that the student doesn't already own.
   CourseBundleModel? _firstBuyable(bool Function(CourseBundleModel) test) {
     for (final bundle in widget.bundles) {
-      if (!bundle.isOwned && test(bundle)) return bundle;
+      if (!bundle.isOwned && !bundle.isInReview && test(bundle)) return bundle;
     }
     return null;
+  }
+
+  /// Whether the synthetic "Full course" card is worth drawing. With a free
+  /// trial plus exactly one paid bundle, that paid bundle *is* the purchase —
+  /// a second card for the same thing is the "3–4 confusing options" the
+  /// feedback was about.
+  bool get _showFullCourseCard {
+    if (!widget.allowFullCourse) return false;
+    final hasTrial = widget.bundles.any((b) => b.isFreeTrial);
+    final paid = widget.bundles.where((b) => !b.isFreeTrial).length;
+    return !(hasTrial && paid == 1);
+  }
+
+  /// The plan card title for [bundle]: the trial is "Free trial", and the one
+  /// paid bundle opposite it reads as the whole course.
+  String _bundleTitle(CourseBundleModel bundle) {
+    if (bundle.isFreeTrial) return 'Free trial';
+    if (!_showFullCourseCard && widget.allowFullCourse) return 'Full course';
+    return bundle.displayTitle;
   }
 
   /// Whether there is anything left to buy. False only in the player-opened
@@ -301,7 +320,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (widget.allowFullCourse)
+                          if (_showFullCourseCard)
                             _PlanCard(
                               title: 'Full course',
                               subtitle:
@@ -318,22 +337,26 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                               }),
                             ),
                           for (final (i, bundle) in widget.bundles.indexed) ...[
-                            if (i > 0 || widget.allowFullCourse)
+                            if (i > 0 || _showFullCourseCard)
                               const SizedBox(height: AppConstants.spacingSm),
                             _PlanCard(
-                              title: bundle.displayTitle,
+                              title: _bundleTitle(bundle),
                               subtitle:
-                                  '${bundle.moduleIds.length} module${bundle.moduleIds.length > 1 ? 's' : ''}',
+                                  '${bundle.moduleIds.length} class${bundle.moduleIds.length > 1 ? 'es' : ''}',
                               price: bundle.priceValue,
                               // An installment the student has already paid for
                               // is still worth listing — it's how they see
                               // where their access ends — but it isn't for
-                              // sale, so it can't be selected.
+                              // sale, so it can't be selected. Same for one
+                              // whose proof an admin is still checking.
                               isOwned: bundle.isOwned,
+                              isInReview: bundle.isInReview,
                               badge: bundle.isOwned
                                   ? 'Owned'
-                                  : bundle.priceValue == 0
-                                  ? 'Free trial'
+                                  : bundle.isInReview
+                                  ? 'In review'
+                                  : bundle.isFreeTrial
+                                  ? 'No payment'
                                   : null,
                               badgeIsPositive: true,
                               isSelected:
@@ -557,6 +580,7 @@ class _PlanCard extends StatelessWidget {
     this.badge,
     this.badgeIsPositive = false,
     this.isOwned = false,
+    this.isInReview = false,
     required this.isSelected,
     required this.onTap,
   });
@@ -575,6 +599,10 @@ class _PlanCard extends StatelessWidget {
   /// to see where their access already reaches — but it stops behaving like an
   /// option: no tap, no radio, a tick and muted copy instead.
   final bool isOwned;
+
+  /// Proof is uploaded and with an admin — not owned yet, but not for sale
+  /// again either.
+  final bool isInReview;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -584,14 +612,18 @@ class _PlanCard extends StatelessWidget {
     final success = AppColors.successColor(context);
     final accent = isOwned
         ? success
+        : isInReview
+        ? AppColors.ratingStar
         : badgeIsPositive
         ? success
         : colors.primary;
-    // Owned cards never read as selected, whatever the parent thinks.
-    final selected = isSelected && !isOwned;
+    // Owned and in-review cards never read as selected, whatever the parent
+    // thinks.
+    final locked = isOwned || isInReview;
+    final selected = isSelected && !locked;
     final muted = colors.onSurfaceVariant;
     return Material(
-      color: isOwned
+      color: locked
           ? colors.onSurface.withValues(alpha: 0.03)
           : selected
           ? colors.primary.withValues(alpha: 0.06)
@@ -599,7 +631,7 @@ class _PlanCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(_cardRadius),
       child: InkWell(
         borderRadius: BorderRadius.circular(_cardRadius),
-        onTap: isOwned ? null : onTap,
+        onTap: locked ? null : onTap,
         child: Container(
           padding: const EdgeInsets.all(AppConstants.spacingMd),
           decoration: BoxDecoration(
@@ -614,12 +646,16 @@ class _PlanCard extends StatelessWidget {
               Icon(
                 isOwned
                     ? Icons.check_circle_rounded
+                    : isInReview
+                    ? Icons.hourglass_top_rounded
                     : selected
                     ? Icons.radio_button_checked_rounded
                     : Icons.radio_button_off_rounded,
                 size: 22,
                 color: isOwned
                     ? success
+                    : isInReview
+                    ? AppColors.ratingStar
                     : selected
                     ? colors.primary
                     : muted,
@@ -638,7 +674,7 @@ class _PlanCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: context.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: isOwned ? muted : colors.onSurface,
+                              color: locked ? muted : colors.onSurface,
                             ),
                           ),
                         ),
@@ -666,7 +702,7 @@ class _PlanCard extends StatelessWidget {
                     'Rs. ${price.toStringAsFixed(0)}',
                     style: context.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: isOwned
+                      color: locked
                           ? muted
                           : selected
                           ? colors.primary

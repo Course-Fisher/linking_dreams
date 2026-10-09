@@ -4,8 +4,8 @@ import '../services/index.dart';
 
 part 'home_state.dart';
 
-/// Orchestrates the Home dashboard. Each section (banners, categories,
-/// recommended, popular) is fetched independently and always lands in
+/// Orchestrates the Home dashboard. Each section (banners, categories, the
+/// showcase rails) is fetched independently and always lands in
 /// [HomeState.data] as its own [Result] — one section failing doesn't fail the
 /// whole dashboard, and each has its own retry.
 class HomeCubit extends AppCubit<HomeState> {
@@ -14,7 +14,7 @@ class HomeCubit extends AppCubit<HomeState> {
   final HomeService _service;
 
   /// Drops the dashboard back to `initial` so the next [ensureLoaded] refetches.
-  /// Called on sign-out: this cubit is a singleton, and `recommended` is
+  /// Called on sign-out: this cubit is a singleton, and the showcase is
   /// personalised, so the next account must not inherit the previous one's feed.
   void reset() => safeEmit(const HomeState());
 
@@ -34,22 +34,38 @@ class HomeCubit extends AppCubit<HomeState> {
     // them in sequence below still runs concurrently.
     final bannersFuture = _service.fetchBanners();
     final categoriesFuture = _service.fetchCategories();
-    final featuredFuture = _service.fetchFeatured();
-    final recommendedFuture = _service.fetchRecommended();
-    final popularFuture = _service.fetchPopular();
+    final showcaseFuture = _service.fetchShowcase(
+      categoryId: state.selectedCategoryId,
+    );
 
     safeEmit(
-      HomeState(
+      state.copyWith(
         status: HomeStatus.success,
+        isShowcaseLoading: false,
         data: HomeData(
           banners: await bannersFuture,
           categories: await categoriesFuture,
-          featured: await featuredFuture,
-          recommended: await recommendedFuture,
-          popular: await popularFuture,
+          showcase: await showcaseFuture,
         ),
       ),
     );
+  }
+
+  /// Picks a category chip (null for "all") and re-fetches the showcase for
+  /// it: the backend builds "Popular in PTE" / "Top courses in PTE" from
+  /// `categoryId`, so a chip change is a server round-trip, not a local filter.
+  /// Tapping the selected chip again clears it.
+  Future<void> selectCategory(int? categoryId) async {
+    final next = categoryId == state.selectedCategoryId ? null : categoryId;
+    safeEmit(
+      state.copyWith(selectedCategoryId: () => next, isShowcaseLoading: true),
+    );
+    final result = await _service.fetchShowcase(categoryId: next);
+    if (isClosed) return;
+    // A slower earlier fetch must not overwrite a newer choice.
+    if (state.selectedCategoryId != next) return;
+    safeEmit(state.copyWith(isShowcaseLoading: false));
+    _updateSection(showcase: result);
   }
 
   Future<void> retryBanners() async {
@@ -62,27 +78,20 @@ class HomeCubit extends AppCubit<HomeState> {
     _updateSection(categories: result);
   }
 
-  Future<void> retryFeatured() async {
-    final result = await _service.fetchFeatured();
-    _updateSection(featured: result);
-  }
-
-  Future<void> retryRecommended() async {
-    final result = await _service.fetchRecommended();
-    _updateSection(recommended: result);
-  }
-
-  Future<void> retryPopular() async {
-    final result = await _service.fetchPopular();
-    _updateSection(popular: result);
+  Future<void> retryShowcase() async {
+    safeEmit(state.copyWith(isShowcaseLoading: true));
+    final result = await _service.fetchShowcase(
+      categoryId: state.selectedCategoryId,
+    );
+    if (isClosed) return;
+    safeEmit(state.copyWith(isShowcaseLoading: false));
+    _updateSection(showcase: result);
   }
 
   void _updateSection({
     Result<List<BannerModel>>? banners,
     Result<List<CategoryModel>>? categories,
-    Result<List<CourseModel>>? featured,
-    Result<List<CourseModel>>? recommended,
-    Result<List<CourseModel>>? popular,
+    Result<ShowcaseModel>? showcase,
   }) {
     final data = state.data;
     if (data == null) return;
@@ -91,9 +100,7 @@ class HomeCubit extends AppCubit<HomeState> {
         data: data.copyWith(
           banners: banners,
           categories: categories,
-          featured: featured,
-          recommended: recommended,
-          popular: popular,
+          showcase: showcase,
         ),
       ),
     );

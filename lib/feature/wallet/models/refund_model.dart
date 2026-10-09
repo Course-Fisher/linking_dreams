@@ -45,6 +45,7 @@ class RefundModel {
     this.reason,
     this.amount,
     this.adminRemarks,
+    this.proofImage,
     this.createdAt,
     this.reviewedAt,
   });
@@ -66,6 +67,10 @@ class RefundModel {
   /// The reviewer's note — why it was approved or rejected. Present only once
   /// a decision has been made, and only when staff wrote one.
   final String? adminRemarks;
+
+  /// Staff's proof that the refund was paid out (a transfer screenshot).
+  /// A **signed, time-limited** URL — re-fetch rather than caching it.
+  final String? proofImage;
 
   final DateTime? createdAt;
 
@@ -110,6 +115,7 @@ class RefundModel {
                   json['decisionReason'] ??
                   json['rejectionReason'])
               ?.toString(),
+      proofImage: (json['proofImage'] ?? json['proof_image'])?.toString(),
       createdAt: _parseDate(json['createdAt'] ?? json['created_at']),
       reviewedAt: _parseDate(
         json['reviewedAt'] ?? json['reviewed_at'] ?? json['decidedAt'],

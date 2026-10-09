@@ -280,6 +280,20 @@ abstract final class AppRouter {
         name: AppRoutes.changePassword,
         builder: (context, state) => const ChangePasswordScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.helpSupportPath,
+        name: AppRoutes.helpSupport,
+        builder: (context, state) => const HelpSupportScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.certificatesPath,
+        name: AppRoutes.certificates,
+        builder: (context, state) => CertificatesScreen(
+          highlightCourseId: int.tryParse(
+            state.uri.queryParameters['courseId'] ?? '',
+          ),
+        ),
+      ),
       // Notifications live outside the tab shell: the bell, a push tap and the
       // Profile menu all push them on top of whatever tab is showing.
       GoRoute(
@@ -465,7 +479,8 @@ abstract final class AppRouter {
     // Profile — so let it through before the auth branches below. Same for the
     // video player: free-preview lectures must play for guests too.
     if (location == AppRoutes.webViewPath ||
-        location == AppRoutes.videoPlayerPath) {
+        location == AppRoutes.videoPlayerPath ||
+        location == AppRoutes.helpSupportPath) {
       return null;
     }
 

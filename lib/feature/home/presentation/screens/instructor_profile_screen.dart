@@ -144,11 +144,59 @@ class _ProfileContent extends StatelessWidget {
             ],
           ),
         ],
+        _Highlights(instructor: i),
         if (i.bio != null && i.bio!.trim().isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingLg),
           _SectionTitle('About me'),
           const SizedBox(height: AppConstants.spacingSm),
           _ExpandableBio(text: i.bio!.trim()),
+        ],
+        if (i.teachingLevels.isNotEmpty || i.teachingLanguages.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('Teaches'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _ChipGroup(label: 'Levels', items: i.teachingLevels),
+          _ChipGroup(label: 'Languages', items: i.teachingLanguages),
+        ],
+        if (i.academics.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('Education'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _Timeline(
+            icon: Icons.school_outlined,
+            entries: [
+              for (final a in i.academics)
+                (
+                  title: a.title,
+                  subtitle: a.subtitle,
+                  trailing: a.graduationYear,
+                  description: null,
+                ),
+            ],
+          ),
+        ],
+        if (i.experience.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('Work experience'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _Timeline(
+            icon: Icons.work_outline_rounded,
+            entries: [
+              for (final e in i.experience)
+                (
+                  title: e.title ?? e.organization!,
+                  subtitle: e.title == null ? null : e.organization,
+                  trailing: e.period,
+                  description: e.description,
+                ),
+            ],
+          ),
+        ],
+        if (i.previousCompanies.isNotEmpty) ...[
+          const SizedBox(height: AppConstants.spacingLg),
+          _SectionTitle('Previously worked at'),
+          const SizedBox(height: AppConstants.spacingSm),
+          _ChipGroup(items: i.previousCompanies, icon: Icons.apartment_rounded),
         ],
         if (courses.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingLg),
@@ -164,6 +212,241 @@ class _ProfileContent extends StatelessWidget {
             ),
         ],
         const SizedBox(height: AppConstants.spacingLg),
+      ],
+    );
+  }
+}
+
+/// Quick facts under the stats: current role, experience, highest degree and
+/// location. Each line hides itself when the profile doesn't say.
+class _Highlights extends StatelessWidget {
+  const _Highlights({required this.instructor});
+
+  final InstructorModel instructor;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = instructor;
+    final years = i.yearsOfExperience;
+    final rows = <({IconData icon, String text})>[
+      if (i.currentRole != null)
+        (icon: Icons.badge_outlined, text: i.currentRole!),
+      if (years != null && years > 0)
+        (
+          icon: Icons.workspace_premium_outlined,
+          text: '$years+ year${years == 1 ? '' : 's'} of experience',
+        ),
+      if (qualificationLabel(i.highestQualification) case final degree?)
+        (icon: Icons.school_outlined, text: degree),
+      if (i.location != null)
+        (icon: Icons.location_on_outlined, text: i.location!),
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppConstants.spacingMd),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(AppConstants.radius),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (n, r) in rows.indexed) ...[
+              if (n > 0) const SizedBox(height: AppConstants.spacingSm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(r.icon, size: 18, color: colors.primary),
+                  const SizedBox(width: AppConstants.spacingSm),
+                  Expanded(
+                    child: Text(
+                      r.text,
+                      style: context.textTheme.bodyMedium?.copyWith(
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A wrap of pills, optionally under a small caption ("Levels").
+class _ChipGroup extends StatelessWidget {
+  const _ChipGroup({required this.items, this.label, this.icon});
+
+  final List<String> items;
+  final String? label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppConstants.spacingSm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label != null) ...[
+            Text(
+              label!,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingXs),
+          ],
+          Wrap(
+            spacing: AppConstants.spacingSm,
+            runSpacing: AppConstants.spacingSm,
+            children: [
+              for (final item in items)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 14, color: colors.primary),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          item,
+                          style: context.textTheme.labelLarge?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+typedef _TimelineEntry = ({
+  String title,
+  String? subtitle,
+  String? trailing,
+  String? description,
+});
+
+/// Education / experience entries joined by a thin rail, newest first.
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.icon, required this.entries});
+
+  final IconData icon;
+  final List<_TimelineEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      children: [
+        for (final (n, e) in entries.indexed)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radius,
+                        ),
+                      ),
+                      child: Icon(icon, size: 20, color: colors.primary),
+                    ),
+                    if (n < entries.length - 1)
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          color: colors.outlineVariant,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: n < entries.length - 1
+                          ? AppConstants.spacingMd
+                          : 0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.title,
+                          style: context.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (e.subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            e.subtitle!,
+                            style: context.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (e.trailing != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            e.trailing!,
+                            style: context.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (e.description != null) ...[
+                          const SizedBox(height: AppConstants.spacingXs),
+                          Text(
+                            e.description!,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

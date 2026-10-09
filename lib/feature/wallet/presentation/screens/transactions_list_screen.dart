@@ -125,10 +125,14 @@ class _TransactionTile extends StatelessWidget {
             AppColors.successColor(context),
             'Completed',
           )
+        : transaction.isRejected
+        ? (Icons.money_off_rounded, colors.error, 'Rejected')
         : transaction.isFailed
         ? (Icons.money_off_rounded, colors.error, 'Failed')
         : transaction.isAwaitingReview
-        ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Awaiting review')
+        ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'In review')
+        : transaction.isAwaitingProof
+        ? (Icons.upload_file_rounded, AppColors.ratingText, 'Awaiting proof')
         : transaction.isRefunded
         ? (
             Icons.assignment_return_rounded,

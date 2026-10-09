@@ -37,17 +37,42 @@ class CourseThumbnail extends StatelessWidget {
   }
 }
 
-/// Rounded label for [CourseModel.level] (e.g. "Beginner"), meant to sit as an
-/// overlay on top of a [CourseThumbnail].
+/// Rounded label for [CourseModel.level] (e.g. "Beginner").
+///
+/// Drawn as a tinted chip in the card body by default — it used to overlay
+/// the thumbnail, where it covered the artwork's own text. [onImage] keeps
+/// the dark glass variant for the few places that still want it over a photo.
 class CourseLevelBadge extends StatelessWidget {
-  const CourseLevelBadge({super.key, required this.level});
+  const CourseLevelBadge({
+    super.key,
+    required this.level,
+    this.onImage = false,
+  });
 
   final CourseLevel level;
+  final bool onImage;
 
   @override
   Widget build(BuildContext context) {
     if (level == CourseLevel.unknown) return const SizedBox.shrink();
     final label = level.name[0].toUpperCase() + level.name.substring(1);
+    if (!onImage) {
+      final colors = context.colors;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(AppConstants.radius + 2),
+        ),
+        child: Text(
+          label,
+          style: context.textTheme.labelSmall?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppConstants.radius + 2),
       child: Container(

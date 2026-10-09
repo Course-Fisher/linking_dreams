@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // The resolution half of "a `transaction_completed` notification names the
 // course, not the order": the screen is handed a *candidate* id and has to end
 // up on the right payment — or on a clean error — without ever showing an
@@ -7,6 +9,10 @@ import 'package:course_fisher/feature/wallet/index.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakePaymentService implements PaymentService {
+  @override
+  Future<Result<Uint8List>> downloadInvoice(int id) async =>
+      const Result.failure(Failure.unknown('not in this fake'));
+
   _FakePaymentService({this.byId = const {}, this.mine = const []});
 
   /// What `GET /transactions/:id` returns; a miss 404s.
@@ -146,8 +152,10 @@ void main() {
 
       expect(cubit.state.status, TransactionDetailStatus.success);
       expect(cubit.state.transaction?.id, 55);
-      // No recovery lookup — the candidate checked out.
-      expect(service.listCalls, 0);
+      // No recovery lookup — the candidate checked out. The one list call is
+      // the follow-up for `canRequestRefund`/`refundStatus`, which only
+      // `GET /transactions` carries.
+      expect(service.listCalls, 1);
     },
   );
 
@@ -175,7 +183,8 @@ void main() {
 
     expect(cubit.state.transaction?.id, 88);
     expect(service.fetchByIdCalls, 1);
-    expect(service.listCalls, 1);
+    // The recovery lookup, plus the refund-fields follow-up.
+    expect(service.listCalls, 2);
   });
 
   test(
@@ -250,7 +259,8 @@ void main() {
       await cubit.load(transactionId: 55);
 
       expect(cubit.state.transaction?.id, 55);
-      expect(service.listCalls, 0);
+      // Only the refund-fields follow-up — no recovery lookup.
+      expect(service.listCalls, 1);
     },
   );
 
@@ -271,7 +281,8 @@ void main() {
     // Addressed by course, so the refresh re-runs the course lookup rather than
     // switching to a by-id fetch the caller never asked for: #88 was this
     // cubit's own conclusion, and a refresh is entitled to reach a new one.
-    expect(service.listCalls, 2);
+    // Two loads × (course lookup + refund-fields follow-up).
+    expect(service.listCalls, 4);
     expect(service.fetchByIdCalls, 0);
   });
 }

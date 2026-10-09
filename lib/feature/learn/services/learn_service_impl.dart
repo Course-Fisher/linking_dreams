@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+
 import '../../../core/index.dart';
 import '../../home/models/index.dart';
 import '../models/index.dart';
@@ -133,16 +137,39 @@ class LearnServiceImpl implements LearnService {
   Future<Result<AssignmentSubmissionModel>> submitAssignment(
     int assignmentId, {
     String notes = '',
-    List<FileRef> files = const [],
-  }) {
+    List<String> links = const [],
+    List<File> files = const [],
+  }) async {
+    final form = FormData();
+    if (notes.isNotEmpty) form.fields.add(MapEntry('text', notes));
+    for (final link in links) {
+      form.fields.add(MapEntry('links[]', link));
+    }
+    for (final file in files) {
+      form.files.add(
+        MapEntry(
+          'files[]',
+          await MultipartFile.fromFile(
+            file.path,
+            filename: file.uri.pathSegments.last,
+            contentType: MultipartFile.lookupMediaType(file.path),
+          ),
+        ),
+      );
+    }
     return _apiClient.post<AssignmentSubmissionModel>(
       ApiEndpoints.moduleAssignmentSubmissions(assignmentId),
-      data: {
-        'files': files.map((f) => f.toJson()).toList(),
-        'metadata': {'notes': notes},
+      data: form,
+      parser: (json) {
+        // Tolerate a `{ submission: {...} }` / `{ data: {...} }` envelope.
+        final map = json as Map<String, dynamic>;
+        final row = map['submission'] is Map<String, dynamic>
+            ? map['submission'] as Map<String, dynamic>
+            : map['data'] is Map<String, dynamic>
+            ? map['data'] as Map<String, dynamic>
+            : map;
+        return AssignmentSubmissionModel.fromJson(row);
       },
-      parser: (json) =>
-          AssignmentSubmissionModel.fromJson(json as Map<String, dynamic>),
     );
   }
 }

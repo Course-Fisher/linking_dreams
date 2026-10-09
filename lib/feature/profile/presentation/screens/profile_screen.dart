@@ -10,6 +10,7 @@ import '../../../notification/index.dart';
 import '../../../wishlist/index.dart';
 import '../../cubit/index.dart';
 import '../widgets/index.dart';
+import 'edit_profile_screen.dart';
 
 /// The Profile tab — login-only. Guests see a sign-in gate; signed-in users
 /// get their account, stats and settings.
@@ -171,8 +172,19 @@ class _LogoutDialogState extends State<_LogoutDialog> {
 class _ProfileView extends StatelessWidget {
   const _ProfileView();
 
-  void _comingSoon(BuildContext context, String label) =>
-      context.showSnackBar('$label is coming soon');
+  Future<void> _changePhoto(BuildContext context) async {
+    final cubit = context.read<ProfileCubit>();
+    final file = await pickProfilePhoto(context);
+    if (file == null || !context.mounted) return;
+    context.showSnackBar('Uploading photo…');
+    final failure = await cubit.uploadAvatar(file);
+    if (!context.mounted) return;
+    if (failure == null) {
+      context.showSnackBar('Photo updated');
+    } else {
+      context.showFailureSnackBar(failure);
+    }
+  }
 
   Future<void> _confirmLogout(BuildContext context) =>
       showLogoutConfirmation(context, onConfirm: _signOut);
@@ -255,6 +267,7 @@ class _ProfileView extends StatelessWidget {
                     key: const ValueKey('profile-success'),
                     student: state.profile!,
                     onEdit: () => context.pushNamed(AppRoutes.editProfile),
+                    onChangePhoto: () => _changePhoto(context),
                   ),
                 },
               );
@@ -333,7 +346,8 @@ class _ProfileView extends StatelessWidget {
               ProfileMenuTile(
                 icon: Icons.workspace_premium_outlined,
                 title: 'Certificates',
-                onTap: () => _comingSoon(context, 'Certificates'),
+                subtitle: 'Courses you have completed',
+                onTap: () => context.pushNamed(AppRoutes.certificates),
               ),
             ],
           ),
@@ -350,7 +364,8 @@ class _ProfileView extends StatelessWidget {
               ProfileMenuTile(
                 icon: Icons.help_outline_rounded,
                 title: 'Help & support',
-                onTap: () => _comingSoon(context, 'Help & support'),
+                subtitle: 'FAQs and how to reach us',
+                onTap: () => context.pushNamed(AppRoutes.helpSupport),
               ),
               ProfileMenuTile(
                 icon: Icons.info_outline_rounded,

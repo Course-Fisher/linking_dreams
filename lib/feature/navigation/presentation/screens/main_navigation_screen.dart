@@ -98,10 +98,11 @@ class MainNavigationScreen extends StatelessWidget {
 /// Routes a tapped push notification to whatever it points at.
 ///
 /// The payload's `data` block carries the server-computed `deepLink`, so a tap
-/// lands on the actual course/module/thread rather than a generic inbox. When
-/// the notification has no destination — or names one this build has no screen
-/// for — it falls back to the notifications list, which the cubit has already
-/// re-fetched by the time this fires.
+/// lands on the actual course/module/thread rather than a generic inbox. A
+/// notification with no destination opens as a popup (its image and message);
+/// only one of an unknown type, or with no id to load, falls back to the
+/// notifications list, which the cubit has already re-fetched by the time this
+/// fires.
 ///
 /// Covers all three delivery states: foreground and background taps arrive on
 /// [NotificationCubit.onPushOpened], while the tap that launched the app from a
@@ -138,6 +139,16 @@ class _PushTapListenerState extends State<_PushTapListener> {
   void _handle(PushMessage message) {
     if (!mounted) return;
     if (NotificationDeepLink.openPush(message.data)) return;
+
+    // Nowhere to navigate: show the notification itself — image, message,
+    // Close — loaded by the id the push carries. A type this build doesn't
+    // know stays a plain item and falls through to the list below.
+    final id = message.notificationId;
+    final type = NotificationType.fromWire(message.data['type']?.toString());
+    if (id != null && type != NotificationType.unknown) {
+      NotificationPopup.show(context, id: id);
+      return;
+    }
 
     // No destination — open the list, unless it's already on screen.
     if (NotificationDeepLink.currentLocation == AppRoutes.notificationsPath) {
@@ -181,9 +192,11 @@ class _FloatingNavBarState extends State<_FloatingNavBar> {
       selectedIcon: Icons.home_rounded,
       label: 'Home',
     ),
+    // A magnifying glass, not a compass: the tab is where search lives, and
+    // the compass read as "map" to people looking for it.
     (
-      icon: Icons.explore_outlined,
-      selectedIcon: Icons.explore_rounded,
+      icon: Icons.search_rounded,
+      selectedIcon: Icons.saved_search_rounded,
       label: 'Explore',
     ),
     (

@@ -72,8 +72,18 @@ class CourseDetailState {
   /// which stamped "Unlocks with your enrollment" on the card even for a
   /// student who *is* enrolled. They keep their own chip in the day strip
   /// inside the course, which is where they belong.
+  ///
+  /// Offers are excluded too: they're a thing an enrolled student acts on from
+  /// the day-wise list, and the backend only sends them to enrolled students
+  /// anyway — on the course page they'd be a promo for people who can't
+  /// answer it.
   List<CourseModuleModel> get promoModules => modules
-      .where((m) => m.isSlot && m.type != ModuleType.notification)
+      .where(
+        (m) =>
+            m.isSlot &&
+            m.type != ModuleType.notification &&
+            m.type != ModuleType.offer,
+      )
       .toList();
 
   /// Course content (sections/lessons) is accessible once signed in.
@@ -94,7 +104,7 @@ class CourseDetailState {
   /// left to buy, so any live enrollment is full ownership whatever
   /// `accessType` the backend stamped on it.
   bool get hasPurchased {
-    if (course?.myEnrollmentStatus.grantsAccess ?? false) return true;
+    if (course?.myEnrollmentStatus.isEnrolled ?? false) return true;
     final e = enrollment;
     // The row's own `status`, not `isCompleted` — that getter also fires on
     // 100% progress, which a `refunded` enrollment can still carry.

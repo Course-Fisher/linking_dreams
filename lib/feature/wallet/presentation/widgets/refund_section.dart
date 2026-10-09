@@ -7,8 +7,8 @@ import '../../cubit/index.dart';
 import '../../models/index.dart';
 import 'refund_request_sheet.dart';
 
-/// The refund block on the payment screen — one card that is either an offer
-/// or a status, never both.
+/// The refund block on the payment screen — an offer or a status, and both
+/// only when a rejected request can be filed again.
 ///
 /// * No request filed and the order qualifies → the rules, plus the button
 ///   that opens [RefundRequestSheet].
@@ -16,7 +16,9 @@ import 'refund_request_sheet.dart';
 ///   sentence saying which of them it missed. Shown rather than hidden: "why
 ///   can't I ask for my money back" is a support ticket if it goes unanswered.
 /// * A request already filed → where it stands, what was written, and the
-///   reviewer's note once there is one.
+///   reviewer's note and payout proof once there are any.
+/// * That request was rejected and the order still qualifies → the status,
+///   then the offer again underneath it.
 ///
 /// Hidden entirely for an order that was never paid — there's no refund
 /// conversation to have about money that never moved.
@@ -31,9 +33,16 @@ class RefundSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filed = refund;
-    if (filed == null && !transaction.isCompleted) {
+    final canRequest = transaction.canRequestRefund ?? false;
+    if (filed == null && !transaction.isCompleted && !canRequest) {
       return const SizedBox.shrink();
     }
+    // A rejected request isn't the end of the conversation — the student may
+    // file another, as long as the order still qualifies.
+    final canReapply =
+        filed != null &&
+        filed.isRejected &&
+        RefundPolicy.evaluate(transaction: transaction).isEligible;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -41,9 +50,11 @@ class RefundSection extends StatelessWidget {
         const _SectionLabel('Refund'),
         const SizedBox(height: AppConstants.spacingSm),
         if (filed != null)
-          _RefundStatusCard(refund: filed)
-        else
-          _RefundRequestCard(transaction: transaction),
+          _RefundStatusCard(refund: filed, canReapply: canReapply),
+        if (filed != null && canReapply)
+          const SizedBox(height: AppConstants.spacingSm),
+        if (filed == null || canReapply)
+          _RefundRequestCard(transaction: transaction, isReapply: canReapply),
       ],
     );
   }
@@ -52,9 +63,12 @@ class RefundSection extends StatelessWidget {
 /// The offer: what the rules are, whether this order meets them, and the way
 /// in when it does.
 class _RefundRequestCard extends StatelessWidget {
-  const _RefundRequestCard({required this.transaction});
+  const _RefundRequestCard({required this.transaction, this.isReapply = false});
 
   final PaymentTransactionModel transaction;
+
+  /// A rejected request sits above this card — word the offer as a second go.
+  final bool isReapply;
 
   Future<void> _open(BuildContext context) async {
     final cubit = context.read<TransactionDetailCubit>();
@@ -81,7 +95,9 @@ class _RefundRequestCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              eligible
+              isReapply
+                  ? 'Want to request again?'
+                  : eligible
                   ? 'Changed your mind about this course?'
                   : 'Refunds for this order',
               style: context.textTheme.titleSmall?.copyWith(
@@ -119,7 +135,7 @@ class _RefundRequestCard extends StatelessWidget {
               ],
               const SizedBox(height: AppConstants.spacingMd),
               CustomButton.outlined(
-                text: 'Request a refund',
+                text: isReapply ? 'Request a refund again' : 'Request a refund',
                 icon: const Icon(Icons.assignment_return_rounded, size: 18),
                 onPressed: () => _open(context),
               ),
@@ -133,9 +149,12 @@ class _RefundRequestCard extends StatelessWidget {
 
 /// The status: filed, and then whatever the reviewers decided.
 class _RefundStatusCard extends StatelessWidget {
-  const _RefundStatusCard({required this.refund});
+  const _RefundStatusCard({required this.refund, this.canReapply = false});
 
   final RefundModel refund;
+
+  /// The rejected request can be filed again from the card below.
+  final bool canReapply;
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +171,11 @@ class _RefundStatusCard extends StatelessWidget {
       RefundStatus.rejected => (
         Icons.money_off_rounded,
         colors.error,
-        'This request wasn\'t approved. Contact support if you\'d like it '
-            'looked at again.',
+        canReapply
+            ? 'This request wasn\'t approved. You can request again below '
+                  'with more detail.'
+            : 'This request wasn\'t approved. Contact support if you\'d like '
+                  'it looked at again.',
       ),
       _ => (
         Icons.hourglass_top_rounded,
@@ -223,6 +245,23 @@ class _RefundStatusCard extends StatelessWidget {
               _LabelledText(
                 label: 'Response from our team',
                 text: refund.adminRemarks!.trim(),
+              ),
+            ],
+            // Staff's evidence that the money went back — the student's record
+            // if the payout is ever disputed.
+            if (refund.proofImage?.trim().isNotEmpty ?? false) ...[
+              const SizedBox(height: AppConstants.spacingMd),
+              Text(
+                'Refund proof',
+                style: context.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppConstants.spacingSm),
+              BillImagePreview(
+                title: 'Refund proof',
+                url: refund.proofImage!.trim(),
               ),
             ],
           ],

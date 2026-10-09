@@ -64,3 +64,24 @@ String? googleDriveEmbedUrl(String? url) {
   if (id == null) return null;
   return 'https://drive.google.com/file/d/$id/preview';
 }
+
+/// The numeric id of a Vimeo page or player link (`vimeo.com/123`,
+/// `player.vimeo.com/video/123`), or null for anything else.
+String? vimeoVideoId(String? url) {
+  final value = url?.trim();
+  if (value == null || value.isEmpty) return null;
+  final uri = Uri.tryParse(value.contains('://') ? value : 'https://$value');
+  if (uri == null || !uri.host.toLowerCase().endsWith('vimeo.com')) return null;
+  for (final segment in uri.pathSegments.reversed) {
+    if (RegExp(r'^\d+$').hasMatch(segment)) return segment;
+  }
+  return null;
+}
+
+bool isVimeoLink(String? url) => vimeoVideoId(url) != null;
+
+/// The embeddable player URL for a Vimeo link, or null when it isn't one.
+String? vimeoEmbedUrl(String? url) {
+  final id = vimeoVideoId(url);
+  return id == null ? null : 'https://player.vimeo.com/video/$id?autoplay=1';
+}

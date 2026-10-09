@@ -66,6 +66,12 @@ class NotificationCubit extends AppCubit<NotificationState> {
       StreamController<PushMessage>.broadcast();
   Stream<PushMessage> get onPushOpened => _pushOpened.stream;
 
+  /// Emits the course id whenever a `chat_message` notification arrives live
+  /// (SSE, or a foreground push), so the chat badge inside that course can
+  /// re-count without waiting for its next poll.
+  final StreamController<int> _chatMessages = StreamController<int>.broadcast();
+  Stream<int> get onChatMessage => _chatMessages.stream;
+
   /// The tap that launched the app from a terminated state, held until someone
   /// asks for it.
   ///
@@ -188,8 +194,14 @@ class NotificationCubit extends AppCubit<NotificationState> {
 
     // A foreground push duplicates what SSE already delivered — only act on it
     // when the stream is down, as a safety net for the badge.
-    _foregroundSubscription = _push.onForegroundMessage.listen((_) {
-      if (!_stream.isConnected) unawaited(reconcile());
+    _foregroundSubscription = _push.onForegroundMessage.listen((message) {
+      if (_stream.isConnected) return;
+      unawaited(reconcile());
+      // SSE would have announced this itself; with it down, the push is the
+      // only word the chat badge gets.
+      if (message.data['type'] == NotificationType.chatMessage.wire) {
+        _announceChatMessage(message.target);
+      }
     });
 
     // Tapping a push from the background.
@@ -359,7 +371,19 @@ class NotificationCubit extends AppCubit<NotificationState> {
 
   // ── Live arrivals ─────────────────────────────────────────────────────────
 
+  void _announceChatMessage(NotificationTarget? target) {
+    // A chat target's own id *is* the course.
+    final courseId = target?.courseId ?? target?.id;
+    if (courseId != null && !_chatMessages.isClosed) {
+      _chatMessages.add(courseId);
+    }
+  }
+
   void _onStreamNotification(NotificationModel notification) {
+    if (notification.type == NotificationType.chatMessage) {
+      _announceChatMessage(notification.target);
+    }
+
     // Always bump the badge — the notification exists whether or not the
     // current filter happens to show it.
     final unread = notification.isRead
@@ -407,7 +431,15 @@ class NotificationCubit extends AppCubit<NotificationState> {
   /// rolling both back if the server refuses.
   Future<void> markAsRead(int id) async {
     final index = state.items.indexWhere((item) => item.id == id);
-    if (index == -1 || state.items[index].isRead) return;
+    if (index == -1) {
+      // Not on a loaded page (opened from a push, or filtered out) — there is
+      // no row to flip, but it still has to stop counting towards the badge.
+      if (!_isAuthenticated) return;
+      final result = await _service.markAsRead(id);
+      if (result.isSuccess) await refreshUnreadCount();
+      return;
+    }
+    if (state.items[index].isRead) return;
 
     final previousItems = state.items;
     final previousCount = state.unreadCount;
@@ -479,6 +511,7 @@ class NotificationCubit extends AppCubit<NotificationState> {
     await _authSubscription?.cancel();
     await _endSession();
     await _pushOpened.close();
+    await _chatMessages.close();
     return super.close();
   }
 }

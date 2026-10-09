@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:course_fisher/feature/home/index.dart';
+import 'package:flutter/material.dart';
 
 import '../../../../core/index.dart';
 import 'wishlist_heart_button.dart';
@@ -43,11 +43,6 @@ class WishlistCourseCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   CourseThumbnail(url: course.thumbnail),
-                  Positioned(
-                    left: 6,
-                    top: 6,
-                    child: CourseLevelBadge(level: course.level),
-                  ),
                   Positioned(
                     right: 6,
                     top: 6,

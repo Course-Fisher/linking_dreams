@@ -113,6 +113,29 @@ void main() {
       expect(target.isResolvable, isFalse);
     });
 
+    // The 5 Oct 2026 contract: `chat_message` arrives on the `coursefisher`
+    // scheme, pointing at a course's chat room by course id.
+    test('reads a coursefisher:// chat link, and can open it', () {
+      final target = NotificationTarget.tryParseDeepLink(
+        'coursefisher://chat/12?courseId=12',
+      );
+
+      expect(target!.type, NotificationTargetType.chat);
+      expect(target.id, 12);
+      expect(target.courseId, 12);
+      expect(NotificationDeepLink.canOpen(target), isTrue);
+
+      final row = NotificationModel.fromJson(
+        _row(
+          id: 7,
+          type: 'chat_message',
+          target: {'type': 'chat', 'id': 12, 'courseId': 12},
+        ),
+      );
+      expect(row.type, NotificationType.chatMessage);
+      expect(NotificationDeepLink.canOpen(row.target), isTrue);
+    });
+
     test('rejects another app\'s scheme, and junk', () {
       expect(
         NotificationTarget.tryParseDeepLink('https://example.com/course/12'),

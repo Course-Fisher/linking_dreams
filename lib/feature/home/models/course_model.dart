@@ -5,6 +5,7 @@ import '../../../core/utils/logger.dart';
 import 'category_model.dart';
 import 'course_section_summary.dart';
 import 'instructor_model.dart';
+import 'pending_payment_model.dart';
 import 'teacher_model.dart';
 
 enum CourseLevel { beginner, intermediate, advanced, unknown }
@@ -15,11 +16,12 @@ enum CourseType { online, offline, private, unknown }
 /// preview endpoint's `myEnrollmentStatus`.
 ///
 /// * [active] — purchased/enrolled, content and the "Explore" extras unlock.
-/// * [completed] — the student finished the course. Still grants access
-///   (`docs/student_api.md` §6: "Access is granted while the enrollment status
-///   is `active` or `completed`"), so it must unlock exactly like [active].
-///   Leaving it out of this enum was how a finished student got shown
-///   "Enroll for free" and then the server's "Already enrolled in this course".
+/// * [completed] — enrolled and finished. Still an owner: everything [active]
+///   unlocks stays unlocked, reviewing included (`docs/student_api.md` §6 —
+///   "access is granted while the enrollment status is `active` **or**
+///   `completed`"). Leaving it out of this enum was how a finished student got
+///   shown "Enroll for free" and then the server's "Already enrolled in this
+///   course".
 /// * [paymentPending] — an order exists but the gateway hasn't confirmed yet;
 ///   don't unlock, and surface a "payment processing" CTA instead of "Enroll".
 /// * [pendingVerification] — a manual/QR payment proof was submitted and is
@@ -41,9 +43,10 @@ enum MyEnrollmentStatus {
   bool get isPendingVerification =>
       this == MyEnrollmentStatus.pendingVerification;
 
-  /// The student owns the course — the only question the CTA and the "Explore"
-  /// extras actually need answered.
-  bool get grantsAccess => isActive || isCompleted;
+  /// Enrolled, whether still in progress or finished — mirrors the enrollment
+  /// history, where access is granted while `active`/`completed`. This, not
+  /// [isActive], is the question the CTA and the "Explore" extras are asking.
+  bool get isEnrolled => isActive || isCompleted;
 }
 
 MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) {
@@ -89,6 +92,41 @@ CourseType _typeFromJson(String? value) => switch (value) {
   'private' => CourseType.private,
   _ => CourseType.unknown,
 };
+
+/// `freeTrial` on a course: whether it can be started without paying, and how
+/// many classes the trial opens.
+class CourseFreeTrial {
+  const CourseFreeTrial({required this.available, this.classCount});
+
+  final bool available;
+  final int? classCount;
+
+  static CourseFreeTrial? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    return CourseFreeTrial(
+      available: json['available'] as bool? ?? false,
+      classCount: (json['classCount'] as num?)?.toInt(),
+    );
+  }
+}
+
+/// `courseIncludes` as a flat list of lines. Tolerates plain strings and
+/// `{ label | title | text }` objects, and drops blanks.
+List<String>? _includesFromJson(Object? json) {
+  if (json is! List) return null;
+  final lines = <String>[];
+  for (final item in json) {
+    final text = switch (item) {
+      final String s => s,
+      final Map<dynamic, dynamic> m =>
+        (m['label'] ?? m['title'] ?? m['text'] ?? m['name'])?.toString(),
+      _ => null,
+    };
+    final trimmed = text?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) lines.add(trimmed);
+  }
+  return lines;
+}
 
 /// A course as returned by `GET /courses`, `/courses/recommended` and
 /// `/courses/:id` (list/recommended shape — `sections` is detail-only).
@@ -138,6 +176,14 @@ class CourseModel {
     this.endDate,
     this.durationValue,
     this.durationUnit,
+    this.effectivePriceRaw,
+    this.originalPriceRaw,
+    this.hasDiscountRaw,
+    this.freeTrial,
+    this.pendingPayment,
+    this.promotionalVideoKind,
+    this.shareUrl,
+    this.courseIncludes,
   });
 
   final int id;
@@ -252,17 +298,49 @@ class CourseModel {
   final int? durationValue;
   final String? durationUnit;
 
+  /// The server's own pricing verdict (`effectivePrice`, `originalPrice`,
+  /// `hasDiscount`) — what the student actually pays, already accounting for
+  /// any running discount. Read them through [displayPrice], [originalPrice]
+  /// and [hasDiscount], which fall back to [price]/[discountedPrice] on a
+  /// payload that predates these fields.
+  final String? effectivePriceRaw;
+  final String? originalPriceRaw;
+  final bool? hasDiscountRaw;
+
+  /// Whether the course can be started for free, and how many classes that
+  /// covers. Null on a payload that doesn't say.
+  final CourseFreeTrial? freeTrial;
+
+  /// The caller's open manual payment for this course, or null when there is
+  /// none.
+  final PendingPaymentModel? pendingPayment;
+
+  /// What [promotionalVideo] points at: `youtube`, `vimeo` or `file`. Null
+  /// when the backend didn't classify it — fall back to sniffing the URL.
+  final String? promotionalVideoKind;
+
+  /// The public link to this course, for the share sheet.
+  final String? shareUrl;
+
+  /// "This course includes" bullet points, as the admin wrote them.
+  final List<String>? courseIncludes;
+
+  /// Whether a free trial is on offer for this course.
+  bool get hasFreeTrial => freeTrial?.available ?? false;
+
   /// [description] with its HTML markup stripped, ready for a plain `Text`.
   /// The API returns rich text (`<p>…</p>`), and the app has no HTML renderer.
   String get descriptionText => stripHtml(description);
 
   /// The price to show front-and-centre: the discounted price when present,
   /// else the base price.
-  double? get displayPrice => double.tryParse(discountedPrice ?? price ?? '');
+  double? get displayPrice =>
+      double.tryParse(effectivePriceRaw ?? discountedPrice ?? price ?? '');
 
-  double? get originalPrice => double.tryParse(price ?? '');
+  double? get originalPrice => double.tryParse(originalPriceRaw ?? price ?? '');
 
-  bool get hasDiscount => discountedPrice != null && discountedPrice != price;
+  bool get hasDiscount =>
+      hasDiscountRaw ?? (discountedPrice != null && discountedPrice != price);
 
   /// Discount as a whole-number percentage (e.g. 34 for "34% off"), or null
   /// when there's no discount / not enough price data to compute it.
@@ -386,7 +464,13 @@ class CourseModel {
       price: json['price'] as String?,
       discountedPrice: json['discountedPrice'] as String?,
       thumbnail: json['thumbnail'] as String?,
-      promotionalVideo: json['promotionalVideo'] as String?,
+      promotionalVideo: _firstNonEmpty(json, const [
+        'promotionalVideo',
+        'promotional_video',
+        'promotionalVideoUrl',
+        'promoVideo',
+        'previewVideo',
+      ]),
       category: json['category'] is Map<String, dynamic>
           ? CategoryModel.fromJson(json['category'] as Map<String, dynamic>)
           : null,
@@ -470,6 +554,16 @@ class CourseModel {
         json['durationValue'] ?? json['duration_value'] ?? json['duration'],
       ),
       durationUnit: (json['durationUnit'] ?? json['duration_unit']) as String?,
+      effectivePriceRaw: json['effectivePrice']?.toString(),
+      originalPriceRaw: json['originalPrice']?.toString(),
+      hasDiscountRaw: json['hasDiscount'] as bool?,
+      freeTrial: CourseFreeTrial.fromJson(json['freeTrial']),
+      pendingPayment: PendingPaymentModel.fromJson(json['pendingPayment']),
+      promotionalVideoKind: (json['promotionalVideoKind'] as String?)
+          ?.trim()
+          .toLowerCase(),
+      shareUrl: _firstNonEmpty(json, const ['shareUrl', 'share_url']),
+      courseIncludes: _includesFromJson(json['courseIncludes']),
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??
@@ -578,23 +672,75 @@ String? _formatHour(String? value) {
 /// is what the course-preview endpoint returns for `whatYouWillLearn` and
 /// `requirements`). Returns null when there's nothing usable.
 List<String>? _stringListFromJson(Object? value) {
+  final List<String> raw;
   if (value is List) {
-    final items = value
-        .map((e) => e?.toString().trim() ?? '')
-        .where((e) => e.isNotEmpty)
-        .toList();
-    return items.isEmpty ? null : items;
-  }
-  if (value is String) {
+    raw = value.map((e) => e?.toString() ?? '').toList();
+  } else if (value is String) {
     // Prefer real <li> items; otherwise fall back to newline-separated text.
-    final listItems = htmlListItems(value);
-    if (listItems != null) return listItems;
-    final lines = stripHtml(
-      value,
-    ).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    return lines.isEmpty ? null : lines;
+    raw = htmlListItems(value) ?? stripHtml(value).split('\n');
+  } else {
+    return null;
   }
-  return null;
+  final seen = <String>{};
+  final items = raw
+      .expand(_splitListItem)
+      .map(_cleanListItem)
+      .where((e) => e.isNotEmpty && seen.add(e.toLowerCase()))
+      .toList();
+  return items.isEmpty ? null : items;
+}
+
+/// Glyphs authors paste in as bullets, stripped from the start of an item.
+/// (`-` and `=` are added to the class separately: inside `[...]` a bare `-`
+/// would read as a range.)
+const _bulletGlyphs = '•●○◦·▪▫■□►▶▸➤➢→⇒✓✔✅☑✗✘★☆❖◆◇♦–—*+~>';
+
+final _leadingMarker = RegExp(
+  '^(?:'
+  // Glyph bullets, e.g. "• ", "- ", "✔", "->".
+  '[${RegExp.escape(_bulletGlyphs)}=\\-]+\\s*'
+  // Checkboxes, e.g. "[ ] ", "[x] ".
+  r'|\[[ xX✓]?\]\s*'
+  // Numbers, e.g. "1. ", "2) ", "(3) ", "4 - ". A space is required after the
+  // marker so "3D modelling" and "2024 trends" survive.
+  r'|\(?\d{1,3}\s*[.):\-]\s+'
+  // Letters and roman numerals, e.g. "a) ", "B. ", "iv) ".
+  r'|\(?(?:[a-zA-Z]|[ivxIVX]{1,4})[.)]\s+'
+  ')',
+);
+
+/// Markdown emphasis wrapping a whole item, e.g. "**Learn X**".
+final _wrappingEmphasis = RegExp(r'^(\*{1,2}|_{1,2})(.+)\1$');
+
+final _inlineBullet = RegExp('\\s*[•●○◦▪■►▶▸➤➢✓✔✅☑]\\s*');
+
+/// Splits an item that carries several points on one line or across lines
+/// ("• Build apps • Ship them") into one item per point.
+Iterable<String> _splitListItem(String item) sync* {
+  for (final line in item.split(RegExp(r'[\r\n]+'))) {
+    if (_inlineBullet.allMatches(line).length >= 2) {
+      yield* line.split(_inlineBullet);
+    } else {
+      yield line;
+    }
+  }
+}
+
+/// Strips any leading bullets, numbering and markdown emphasis so the UI can
+/// draw exactly one marker of its own.
+String _cleanListItem(String item) {
+  var text = item.replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Markers can stack ("1. • Learn", "- **Learn**"), so peel until nothing
+  // changes. Emphasis goes first, or its opening `*` would read as a bullet.
+  while (true) {
+    final emphasis = _wrappingEmphasis.firstMatch(text);
+    final next = (emphasis != null ? emphasis.group(2)! : text)
+        .replaceFirst(_leadingMarker, '')
+        .trim();
+    if (next == text) break;
+    text = next;
+  }
+  return text;
 }
 
 /// Parses a `{ "5": 57, "4": 33, … }` star→percentage map into `Map<int,double>`.

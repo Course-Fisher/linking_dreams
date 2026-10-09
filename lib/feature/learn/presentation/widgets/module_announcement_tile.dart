@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/index.dart';
 import '../../models/index.dart';
+import 'learn_file_row.dart';
 
 class ModuleAnnouncementTile extends StatelessWidget {
   const ModuleAnnouncementTile({super.key, required this.announcement});
@@ -56,6 +57,16 @@ class ModuleAnnouncementTile extends StatelessWidget {
               style: context.textTheme.bodyMedium?.copyWith(height: 1.45),
             ),
           ],
+          // Pictures the teacher attached are part of the announcement, so
+          // they're drawn in it; anything else is a file to open.
+          for (final image in announcement.images) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            _InlineImage(file: image),
+          ],
+          if (announcement.downloads.isNotEmpty) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            for (final file in announcement.downloads) LearnFileRow(file: file),
+          ],
           if (announcement.url != null) ...[
             const SizedBox(height: AppConstants.spacingXs),
             InkWell(
@@ -77,6 +88,90 @@ class ModuleAnnouncementTile extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// An attached picture at the card's full width, at its own aspect ratio.
+/// Tapping opens it full-screen, zoomable — a schedule or a timetable is
+/// rarely readable at card width.
+class _InlineImage extends StatelessWidget {
+  const _InlineImage({required this.file});
+
+  final FileRef file;
+
+  void _openFullScreen(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Center(
+                  child: Image.network(
+                    file.url,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (_, child, progress) => progress == null
+                        ? child
+                        : const Center(child: CircularProgressIndicator()),
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white70,
+                      size: 40,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      image: true,
+      label: file.displayName,
+      child: GestureDetector(
+        onTap: () => _openFullScreen(context),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppConstants.radius),
+          child: Image.network(
+            file.url,
+            width: double.infinity,
+            fit: BoxFit.fitWidth,
+            loadingBuilder: (_, child, progress) => progress == null
+                ? child
+                : const ShimmerBox(width: double.infinity, height: 180),
+            // A picture that won't load is still a file the student can open.
+            errorBuilder: (_, _, _) => ColoredBox(
+              color: colors.surfaceContainerHigh,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppConstants.spacingSm,
+                ),
+                child: LearnFileRow(file: file),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

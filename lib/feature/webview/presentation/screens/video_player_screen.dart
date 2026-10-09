@@ -20,6 +20,7 @@ class VideoPlayerArgs {
 ///
 /// - YouTube links → in-app IFrame player (via `youtube_player_flutter`)
 /// - Google Drive links → WebView embed of the Drive preview URL
+/// - Vimeo links → WebView embed of the Vimeo player
 /// - Anything else → external app / browser
 ///
 /// Safe to call with whatever `videoUrl` the backend sent.
@@ -30,8 +31,9 @@ Future<void> openVideoPlayer(
 }) async {
   final isYT = isYouTubeLink(url);
   final isDrive = isDriveLink(url);
+  final isVimeo = isVimeoLink(url);
 
-  if (!isYT && !isDrive) {
+  if (!isYT && !isDrive && !isVimeo) {
     final opened = await openExternalUrl(url);
     if (!opened && context.mounted) {
       context.showSnackBar("Couldn't open this video", isError: true);
@@ -88,7 +90,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ),
       );
     } else {
-      final embedUrl = googleDriveEmbedUrl(widget.url);
+      final embedUrl =
+          googleDriveEmbedUrl(widget.url) ?? vimeoEmbedUrl(widget.url);
       if (embedUrl != null) {
         _webController = WebViewController()
           ..setJavaScriptMode(JavaScriptMode.unrestricted)

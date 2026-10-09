@@ -6,10 +6,18 @@ import '../../models/index.dart';
 /// The gradient hero at the top of the Profile tab: avatar, name, email, an
 /// account-type badge and an inline Edit action.
 class ProfileHeader extends StatelessWidget {
-  const ProfileHeader({super.key, required this.student, this.onEdit});
+  const ProfileHeader({
+    super.key,
+    required this.student,
+    this.onEdit,
+    this.onChangePhoto,
+  });
 
   final StudentModel student;
   final VoidCallback? onEdit;
+
+  /// Opens the photo picker. The avatar gets a small camera badge when set.
+  final VoidCallback? onChangePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +49,7 @@ class ProfileHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              _Avatar(student: student),
+              _Avatar(student: student, onTap: onChangePhoto),
               const SizedBox(width: AppConstants.spacingMd),
               Expanded(
                 child: Column(
@@ -210,12 +218,45 @@ class _Bar extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  const _Avatar({required this.student});
+  const _Avatar({required this.student, this.onTap});
 
   final StudentModel student;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final image = _image(context);
+    if (onTap == null) return image;
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          image,
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: context.colors.primary, width: 1.5),
+              ),
+              child: Icon(
+                Icons.photo_camera_rounded,
+                size: 13,
+                color: context.colors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _image(BuildContext context) {
     return AdaptiveImage(
       imageUrl: student.avatarUrl,
       width: 64,

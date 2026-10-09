@@ -1,3 +1,5 @@
+import 'pending_payment_model.dart';
+
 /// An installment bundle for a course — a group of modules that can be
 /// purchased together at a specific price. Returned by
 /// `GET /courses/:id/modules/bundles`.
@@ -20,6 +22,7 @@ class CourseBundleModel {
     this.ownedModuleIds = const [],
     this.pricePaid,
     this.purchasedAt,
+    this.pendingPayment,
     this.createdAt,
     this.updatedAt,
   });
@@ -51,6 +54,17 @@ class CourseBundleModel {
   final String? pricePaid;
   final DateTime? purchasedAt;
 
+  /// The student's open manual payment covering this bundle — only its order
+  /// id and state. Null when nothing is pending for it.
+  final PendingPaymentModel? pendingPayment;
+
+  /// Proof is uploaded and with an admin — not for sale again until that
+  /// resolves.
+  bool get isInReview => !isOwned && (pendingPayment?.isInReview ?? false);
+
+  /// The Rs. 0 bundle: the course's free trial.
+  bool get isFreeTrial => priceValue == 0;
+
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -61,7 +75,11 @@ class CourseBundleModel {
 
   bool get hasTitle => title != null && title!.trim().isNotEmpty;
 
-  String get displayTitle => hasTitle ? title! : 'Installment ${order + 1}';
+  String get displayTitle => isFreeTrial
+      ? 'Free trial'
+      : hasTitle
+      ? title!
+      : 'Installment ${order + 1}';
 
   /// Already bought — nothing left to sell. Read through the server's
   /// [isUnlocked] first; [purchasedAt] is the fallback for a payload that
@@ -96,6 +114,7 @@ class CourseBundleModel {
       ownedModuleIds: ids('ownedModuleIds'),
       pricePaid: json['pricePaid']?.toString(),
       purchasedAt: DateTime.tryParse(json['purchasedAt'] as String? ?? ''),
+      pendingPayment: PendingPaymentModel.fromJson(json['pendingPayment']),
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
     );
@@ -113,6 +132,7 @@ class CourseBundleModel {
     List<int>? ownedModuleIds,
     String? pricePaid,
     DateTime? purchasedAt,
+    PendingPaymentModel? pendingPayment,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -128,6 +148,7 @@ class CourseBundleModel {
       ownedModuleIds: ownedModuleIds ?? this.ownedModuleIds,
       pricePaid: pricePaid ?? this.pricePaid,
       purchasedAt: purchasedAt ?? this.purchasedAt,
+      pendingPayment: pendingPayment ?? this.pendingPayment,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

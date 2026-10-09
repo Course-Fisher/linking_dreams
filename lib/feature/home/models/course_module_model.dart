@@ -290,6 +290,12 @@ class CourseModuleModel {
     this.isAdminCreated = false,
     this.isUnlocked = false,
     this.hasResponded,
+    this.canJoin,
+    this.liveState,
+    this.completedNote,
+    this.isPhysical = false,
+    this.location,
+    this.reportingTime,
   });
 
   final int id;
@@ -343,6 +349,44 @@ class CourseModuleModel {
   /// Whether the student has already acknowledged/claimed this `offer` card.
   /// Null for regular (non-offer) modules.
   final bool? hasResponded;
+
+  /// The server's verdict on whether the class can be joined right now: true
+  /// only once the teacher has started it and it has a link. Null on a payload
+  /// that predates the field — see [isJoinable].
+  final bool? canJoin;
+
+  /// Where the live class stands (`completed` once it's over). Kept as the raw
+  /// string: only `completed` is acted on.
+  final String? liveState;
+
+  /// What to say in place of Join once the class is over ("Live class is
+  /// already completed").
+  final String? completedNote;
+
+  /// A class of a physical course — there is nothing to join online, only a
+  /// place and a time to turn up.
+  final bool isPhysical;
+  final String? location;
+
+  /// Free text ("08:45"), shown as written.
+  final String? reportingTime;
+
+  /// The live session has finished.
+  bool get isLiveCompleted =>
+      liveState?.trim().toLowerCase() == 'completed' || isCompleted;
+
+  /// Whether Join should be offered. [canJoin] decides whenever the backend
+  /// sent it; an older payload falls back to "has a link and isn't over".
+  bool get isJoinable =>
+      hasLiveClass && (canJoin ?? !isLiveCompleted) && !isPhysical;
+
+  /// The line to show once the class is over.
+  String get completedNoteText {
+    final note = completedNote?.trim();
+    return note == null || note.isEmpty
+        ? 'Live class is already completed'
+        : note;
+  }
 
   /// A card rather than an actual day of content — shown as a banner,
   /// excluded from "DN" tab numbering, and never auto-opened by the player.
@@ -442,6 +486,12 @@ class CourseModuleModel {
     isAdminCreated: detail.isAdminCreated,
     isUnlocked: isUnlocked,
     hasResponded: detail.hasResponded ?? hasResponded,
+    canJoin: detail.canJoin ?? canJoin,
+    liveState: detail.liveState ?? liveState,
+    completedNote: detail.completedNote ?? completedNote,
+    isPhysical: detail.isPhysical || isPhysical,
+    location: detail.location ?? location,
+    reportingTime: detail.reportingTime ?? reportingTime,
   );
 
   CourseModuleModel copyWith({bool? isUnlocked, bool? hasResponded}) {
@@ -465,6 +515,12 @@ class CourseModuleModel {
       isAdminCreated: isAdminCreated,
       isUnlocked: isUnlocked ?? this.isUnlocked,
       hasResponded: hasResponded ?? this.hasResponded,
+      canJoin: canJoin,
+      liveState: liveState,
+      completedNote: completedNote,
+      isPhysical: isPhysical,
+      location: location,
+      reportingTime: reportingTime,
     );
   }
 
@@ -490,6 +546,18 @@ class CourseModuleModel {
       isAdminCreated: json['isAdminCreated'] as bool? ?? false,
       isUnlocked: json['isUnlocked'] as bool? ?? true,
       hasResponded: json['hasResponded'] as bool?,
+      canJoin: json['canJoin'] as bool?,
+      liveState: json['liveState'] as String?,
+      completedNote: json['completedNote'] as String?,
+      isPhysical: json['isPhysical'] as bool? ?? false,
+      location: _blankToNull(json['location']),
+      reportingTime: _blankToNull(json['reportingTime']),
     );
   }
+}
+
+/// A trimmed string, or null when the value is absent or blank.
+String? _blankToNull(Object? value) {
+  final text = value?.toString().trim();
+  return text == null || text.isEmpty ? null : text;
 }

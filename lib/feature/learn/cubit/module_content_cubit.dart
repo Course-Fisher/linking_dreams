@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
@@ -121,10 +123,17 @@ class ModuleContentCubit extends AppCubit<ModuleContentState> {
   /// saved submission (null when the POST failed) — callers holding their own
   /// cache of the content need it to update their copy too.
   Future<AssignmentSubmissionModel?> submitAssignment(
-    int assignmentId,
-    String notes,
-  ) async {
-    final result = await _service.submitAssignment(assignmentId, notes: notes);
+    int assignmentId, {
+    String notes = '',
+    List<String> links = const [],
+    List<File> files = const [],
+  }) async {
+    final result = await _service.submitAssignment(
+      assignmentId,
+      notes: notes,
+      links: links,
+      files: files,
+    );
     return result.when(
       success: (submission) {
         safeEmit(

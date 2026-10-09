@@ -33,6 +33,9 @@ enum NotificationTargetType {
   assignment('assignment'),
   qaQuestion('qa_question'),
   forumThread('forum_thread'),
+
+  /// A course's chat room. `id` is the **course** id.
+  chat('chat'),
   profile('profile'),
   unknown('unknown');
 
@@ -98,7 +101,14 @@ class NotificationTarget {
   /// `linking_dreams://`. The parser tolerates both rather than betting on
   /// which one the backend actually mints, and the underscored form stays
   /// accepted for links minted before the rename.
-  static const List<String> schemes = ['linkingdreams', 'linking_dreams'];
+  ///
+  /// `coursefisher` is what the backend mints for newer types (`chat_message`
+  /// arrives as `coursefisher://chat/12?courseId=12`).
+  static const List<String> schemes = [
+    'linkingdreams',
+    'linking_dreams',
+    'coursefisher',
+  ];
 
   /// Whether this target names a screen this build can actually open. False for
   /// [NotificationTargetType.unknown] and for a target with no id (other than

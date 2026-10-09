@@ -16,6 +16,7 @@ enum NotificationType {
   enrollment('enrollment'),
   transactionInitiated('transaction_initiated'),
   transactionCompleted('transaction_completed'),
+  transactionRejected('transaction_rejected'),
   refundApproved('refund_approved'),
   refundRejected('refund_rejected'),
   coursePublished('course_published'),
@@ -33,6 +34,10 @@ enum NotificationType {
   forumReply('forum_reply'),
   classReminder('class_reminder'),
   classCancelled('class_cancelled'),
+
+  /// Someone posted in a course chat the student belongs to. At most one
+  /// unread per course; marking the chat read clears it server-side.
+  chatMessage('chat_message'),
 
   /// Admin promotional/discount broadcast. Its target is a course when the
   /// admin scoped the promo to one, and null otherwise — never assume either
@@ -82,6 +87,7 @@ enum NotificationType {
     NotificationType.enrollment,
     NotificationType.transactionInitiated,
     NotificationType.transactionCompleted,
+    NotificationType.transactionRejected,
     NotificationType.refundApproved,
     NotificationType.refundRejected,
     NotificationType.coursePublished,
@@ -99,6 +105,7 @@ enum NotificationType {
     NotificationType.forumReply,
     NotificationType.classReminder,
     NotificationType.classCancelled,
+    NotificationType.chatMessage,
     NotificationType.promotion,
     NotificationType.review,
   };
@@ -170,6 +177,7 @@ enum NotificationPreferenceKey {
     {
       NotificationType.transactionInitiated,
       NotificationType.transactionCompleted,
+      NotificationType.transactionRejected,
       NotificationType.refundApproved,
       NotificationType.refundRejected,
     },

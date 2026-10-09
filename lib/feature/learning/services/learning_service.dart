@@ -15,4 +15,7 @@ abstract interface class LearningService {
   /// doesn't admit to an enrollment that `POST /enrollments/intent` then
   /// rejects as a duplicate.
   Future<Result<EnrollmentModel?>> fetchCourseEnrollment(int courseId);
+
+  /// `GET /certificates` — every certificate issued to the signed-in student.
+  Future<Result<List<CertificateModel>>> fetchCertificates();
 }

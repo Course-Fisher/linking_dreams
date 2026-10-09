@@ -41,8 +41,13 @@ abstract final class ApiEndpoints {
   // ── Profile & preferences ──────────────────────────────────────────────────
   static const String studentsMe = '/students/me';
   static const String studentsMePreferences = '/students/me/preferences';
+  static const String studentsMeAvatar = '/students/me/avatar';
   static const String me = '/students/me';
   static const String preferences = '/students/me/preferences';
+
+  // ── Help & support ──────────────────────────────────────────────────────────
+  static const String faqs = '/faqs';
+  static const String settingsContact = '/settings/contact';
 
   // ── Advertisements ──────────────────────────────────────────────────────────
   // Distinct from `/banners` above: a separate, actually-populated promo
@@ -60,19 +65,11 @@ abstract final class ApiEndpoints {
   // ── Courses ──────────────────────────────────────────────────────────────────
   static const String courses = '/courses';
   static const String coursesRecommended = '/courses/recommended';
+  static const String coursesShowcase = '/courses/showcase';
   static const String recommendedCourses = '/courses/recommended';
-
-  /// Course detail is served by the **preview** endpoint — it carries the full
-  /// marketing payload (sections + lessons, instructors, rating breakdown) plus
-  /// `myEnrollmentStatus` for the signed-in caller.
   static String courseDetail(int id) => '/courses/$id/preview';
   static String coursePreview(Object id) => '/courses/$id/preview';
-
-  /// "Students also bought" — related courses moved out of the detail payload.
   static String courseRelated(Object id) => '/courses/$id/related';
-
-  /// The course curriculum — a flat, display-ordered list of cohort modules
-  /// (live/recorded classes plus promo `offer` cards), each with `isUnlocked`.
   static String courseModules(Object id) => '/courses/$id/modules';
 
   /// Installment bundles for a course — the purchasable groups of modules,

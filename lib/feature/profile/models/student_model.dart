@@ -13,6 +13,11 @@ class StudentModel {
     this.bio,
     this.accountType,
     this.avatarUrl,
+    this.whatsappNumber,
+    this.academic,
+    this.dateOfBirth,
+    this.address,
+    this.isProfileComplete,
   });
 
   final String id;
@@ -22,6 +27,23 @@ class StudentModel {
   final String? bio;
   final String? accountType;
   final String? avatarUrl;
+
+  /// Optional — the phone number is the required one.
+  final String? whatsappNumber;
+
+  /// Highest qualification / what they're studying, as free text.
+  final String? academic;
+  final DateTime? dateOfBirth;
+  final String? address;
+
+  /// The backend's own verdict on whether the required fields are filled.
+  /// Null on a payload that predates it.
+  final bool? isProfileComplete;
+
+  /// Whether the required profile fields are in. Trusts the server when it
+  /// says; otherwise the one hard requirement is a phone number.
+  bool get isComplete =>
+      isProfileComplete ?? (phoneNumber?.trim().isNotEmpty ?? false);
 
   /// Uppercase initials for the avatar fallback (e.g. "Asha Sharma" → "AS").
   String get initials {
@@ -65,19 +87,50 @@ class StudentModel {
       phoneNumber: data['phoneNumber'] as String?,
       bio: data['bio'] as String?,
       accountType: data['accountType'] as String?,
-      avatarUrl: data['image'] as String? ?? data['avatarUrl'] as String?,
+      avatarUrl:
+          data['image'] as String? ??
+          data['avatarUrl'] as String? ??
+          data['avatar'] as String?,
+      whatsappNumber:
+          (data['whatsappNumber'] ??
+                  data['whatsapp'] ??
+                  data['whatsapp_number'])
+              as String?,
+      academic: data['academic'] as String?,
+      dateOfBirth: DateTime.tryParse(
+        (data['dateOfBirth'] ?? data['date_of_birth'] ?? data['dob'])
+                ?.toString() ??
+            '',
+      ),
+      address: data['address'] as String?,
+      isProfileComplete:
+          (data['isProfileComplete'] ?? data['is_profile_complete']) as bool?,
     );
   }
 
-  StudentModel copyWith({String? phoneNumber, String? bio}) {
+  StudentModel copyWith({
+    String? name,
+    String? phoneNumber,
+    String? bio,
+    String? avatarUrl,
+    String? whatsappNumber,
+    String? academic,
+    DateTime? dateOfBirth,
+    String? address,
+  }) {
     return StudentModel(
       id: id,
-      name: name,
+      name: name ?? this.name,
       email: email,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       bio: bio ?? this.bio,
       accountType: accountType,
-      avatarUrl: avatarUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      whatsappNumber: whatsappNumber ?? this.whatsappNumber,
+      academic: academic ?? this.academic,
+      dateOfBirth: dateOfBirth ?? this.dateOfBirth,
+      address: address ?? this.address,
+      isProfileComplete: isProfileComplete,
     );
   }
 }

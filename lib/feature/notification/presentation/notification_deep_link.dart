@@ -72,7 +72,7 @@ abstract final class NotificationDeepLink {
   }) {
     if (target == null) {
       return 'No target — the server sent neither `target` nor `deepLink`, so '
-          'this notification has no destination. Tapping it only marks it read.';
+          'this notification has no destination. Tapping it opens the popup.';
     }
     final destination = _resolve(target, type: type, relatedId: relatedId);
     if (destination != null) {
@@ -269,6 +269,16 @@ abstract final class NotificationDeepLink {
           pathParameters: {'id': '$id'},
         );
 
+      // The course's chat room. `target.id` is the course id, restated in
+      // `courseId`; either one is enough.
+      case NotificationTargetType.chat:
+        final course = courseId ?? id;
+        if (course == null) return null;
+        return _Destination(
+          AppRoutes.courseChat,
+          pathParameters: {'courseId': '$course'},
+        );
+
       case NotificationTargetType.profile:
         // Needs no id — the profile is always the caller's own.
         return const _Destination(AppRoutes.profile, isTab: true);
@@ -277,13 +287,16 @@ abstract final class NotificationDeepLink {
       case NotificationTargetType.qaQuestion:
         return _course(courseId);
 
-      // No certificate viewer yet. My Learning is where a finished course and
-      // its certificate are found.
+      // The certificates list, opening the named course's certificate on
+      // arrival when the target says which.
       case NotificationTargetType.certificate:
-        return _course(courseId) ??
-            const _Destination(AppRoutes.myLearning, isTab: true);
+        return _Destination(
+          AppRoutes.certificates,
+          queryParameters: {if (courseId != null) 'courseId': '$courseId'},
+        );
 
-      // `transaction_initiated` / `refund_approved` / `refund_rejected`.
+      // `transaction_initiated` / `transaction_rejected` / `refund_approved` /
+      // `refund_rejected`.
       // `target.id` is the order id; per the screen-mapping doc courseId is
       // always null for this target, so the id is the only way in.
       case NotificationTargetType.transaction:

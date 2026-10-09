@@ -79,13 +79,35 @@ class _CourseDetailView extends StatelessWidget {
 
 // ─── Success layout ─────────────────────────────────────────────────────────
 
-class _CourseDetailContent extends StatelessWidget {
+class _CourseDetailContent extends StatefulWidget {
   const _CourseDetailContent({super.key, required this.state});
 
   final CourseDetailState state;
 
   @override
+  State<_CourseDetailContent> createState() => _CourseDetailContentState();
+}
+
+class _CourseDetailContentState extends State<_CourseDetailContent> {
+  /// The promo video playing inline, or null while the thumbnail hero shows.
+  String? _previewUrl;
+
+  void _playPreview(CourseModel course) {
+    final url = course.promotionalVideo?.trim();
+    if (url == null || url.isEmpty) {
+      context.showSnackBar('No preview available');
+      return;
+    }
+    if (!CoursePreviewPlayer.canPlayInline(url)) {
+      openVideoPlayer(context, url: url, title: course.title);
+      return;
+    }
+    setState(() => _previewUrl = url);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final course = state.course!;
     return Scaffold(
       backgroundColor: context.colors.surface,
@@ -116,9 +138,12 @@ class _CourseDetailContent extends StatelessWidget {
             ),
             const SizedBox(width: AppConstants.spacingSm),
           ],
-          _GlassButton(
-            icon: Icons.share_outlined,
-            onTap: () => context.showSnackBar('Sharing coming soon'),
+          // Builder so the share sheet anchors to this button on iPad.
+          Builder(
+            builder: (buttonContext) => _GlassButton(
+              icon: Icons.share_outlined,
+              onTap: () => shareCourse(buttonContext, course),
+            ),
           ),
           const SizedBox(width: AppConstants.spacingSm),
           Padding(
@@ -131,28 +156,17 @@ class _CourseDetailContent extends StatelessWidget {
       // (custom glass app bar + pinned CTA), so the refresh wrapper is wired
       // by hand here. Refresh matters most on this screen: price, enrollment
       // status and reviews all change server-side while it's open.
-      body: RefreshIndicator(
-        // Ads refresh alongside the course: they are throttled on their own
-        // schedule, so a pull is the only way to force a re-check inside the
-        // window.
-        onRefresh: () => Future.wait([
-          context.read<CourseDetailCubit>().retry(),
-          locator<AdvertisementCubit>().loadForScreen(AdScreen.courseDetail),
-        ]),
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: FadeSlideIn(child: _Hero(course: course)),
+      body: Column(
+        children: [
+          if (_previewUrl != null)
+            CoursePreviewPlayer(
+              key: ValueKey(_previewUrl),
+              url: _previewUrl!,
+              title: course.title,
+              onClose: () => setState(() => _previewUrl = null),
             ),
-            SliverToBoxAdapter(
-              child: FadeSlideIn(
-                delay: const Duration(milliseconds: 70),
-                child: _Sheet(state: state),
-              ),
-            ),
-          ],
-        ),
+          Expanded(child: _buildScrollBody(context, state, course)),
+        ],
       ),
       // `bottomNavigationBar` is pinned to the scaffold's physical bottom, so
       // anything placed there hides under an open keyboard. `_BottomCta` brings
@@ -166,12 +180,51 @@ class _CourseDetailContent extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildScrollBody(
+    BuildContext context,
+    CourseDetailState state,
+    CourseModel course,
+  ) {
+    return RefreshIndicator(
+      // Ads refresh alongside the course: they are throttled on their own
+      // schedule, so a pull is the only way to force a re-check inside the
+      // window.
+      onRefresh: () => Future.wait([
+        context.read<CourseDetailCubit>().retry(),
+        locator<AdvertisementCubit>().loadForScreen(AdScreen.courseDetail),
+      ]),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          // While a preview plays, the player is pinned above the scroll
+          // view instead, so only the sheet scrolls under it.
+          if (_previewUrl == null)
+            SliverToBoxAdapter(
+              child: FadeSlideIn(
+                child: _Hero(
+                  course: course,
+                  onPlay: () => _playPreview(course),
+                ),
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: FadeSlideIn(
+              delay: const Duration(milliseconds: 70),
+              child: _Sheet(state: state),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero({required this.course});
+  const _Hero({required this.course, required this.onPlay});
 
   final CourseModel course;
+  final VoidCallback onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -194,39 +247,34 @@ class _Hero extends StatelessWidget {
               ),
             ),
           ),
-          // Udemy always surfaces a preview affordance over the thumbnail.
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _PlayButton(
-                  onTap: () => context.showSnackBar(
-                    course.promotionalVideo != null
-                        ? 'Preview coming soon'
-                        : 'No preview available',
-                  ),
-                ),
-                const SizedBox(height: AppConstants.spacingSm),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(AppConstants.radius),
-                  ),
-                  child: Text(
-                    'Preview this course',
-                    style: context.textTheme.labelLarge?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
+          // Only offer a preview when there's a promo video to play.
+          if (course.promotionalVideo?.trim().isNotEmpty ?? false)
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PlayButton(onTap: onPlay),
+                  const SizedBox(height: AppConstants.spacingSm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(AppConstants.radius),
+                    ),
+                    child: Text(
+                      'Preview this course',
+                      style: context.textTheme.labelLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -639,16 +687,31 @@ class _SaleBanner extends StatelessWidget {
 }
 
 /// "What you'll learn" checklist, in a bordered panel.
-class _WhatYouWillLearn extends StatelessWidget {
+class _WhatYouWillLearn extends StatefulWidget {
   const _WhatYouWillLearn({required this.course});
 
   final CourseModel course;
 
   @override
+  State<_WhatYouWillLearn> createState() => _WhatYouWillLearnState();
+}
+
+class _WhatYouWillLearnState extends State<_WhatYouWillLearn> {
+  /// Points shown while collapsed.
+  static const _collapsedCount = 4;
+
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
-    final items = course.whatYouWillLearn;
+    final items = widget.course.whatYouWillLearn;
     if (items == null || items.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
+    final collapsible = items.length > _collapsedCount + 1;
+    final visible = collapsible && !_expanded
+        ? items.take(_collapsedCount).toList()
+        : items;
+    final hidden = items.length - _collapsedCount;
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -665,27 +728,60 @@ class _WhatYouWillLearn extends StatelessWidget {
               border: Border.all(color: AppColors.courseBorder),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (i, item) in items.indexed) ...[
-                  if (i > 0) const SizedBox(height: AppConstants.spacingSm),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
                     children: [
-                      Icon(
-                        Icons.check_rounded,
-                        size: 18,
-                        color: colors.onSurface,
-                      ),
-                      const SizedBox(width: AppConstants.spacingSm),
-                      Expanded(
-                        child: Text(
-                          item,
-                          style: context.textTheme.bodyMedium?.copyWith(
-                            height: 1.35,
-                          ),
+                      for (final (i, item) in visible.indexed) ...[
+                        if (i > 0)
+                          const SizedBox(height: AppConstants.spacingSm),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.check_rounded,
+                              size: 18,
+                              color: colors.onSurface,
+                            ),
+                            const SizedBox(width: AppConstants.spacingSm),
+                            Expanded(
+                              child: Text(
+                                item,
+                                style: context.textTheme.bodyMedium?.copyWith(
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                      ],
                     ],
+                  ),
+                ),
+                if (collapsible) ...[
+                  const SizedBox(height: AppConstants.spacingSm),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: colors.primary,
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: AnimatedRotation(
+                      turns: _expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 220),
+                      child: const Icon(Icons.keyboard_arrow_down_rounded),
+                    ),
+                    label: Text(
+                      _expanded ? 'Show less' : 'Show $hidden more',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ],
@@ -706,6 +802,11 @@ class _CourseIncludes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <({IconData icon, String label})>[];
+    // The admin's own list (`courseIncludes`) leads; the derived counts below
+    // only fill in for a course that doesn't carry one.
+    for (final line in course.courseIncludes ?? const <String>[]) {
+      rows.add((icon: Icons.check_circle_outline_rounded, label: line));
+    }
     final duration = course.formattedDuration;
     if (duration != null) {
       rows.add((
@@ -759,17 +860,33 @@ class _CourseIncludes extends StatelessWidget {
   }
 }
 
-/// "Requirements" bullet list.
-class _Requirements extends StatelessWidget {
+/// "Requirements" bullet list — collapsed to the first few, like "What
+/// you'll learn", so a long prerequisites list doesn't push the curriculum
+/// off the page.
+class _Requirements extends StatefulWidget {
   const _Requirements({required this.course});
 
   final CourseModel course;
 
   @override
+  State<_Requirements> createState() => _RequirementsState();
+}
+
+class _RequirementsState extends State<_Requirements> {
+  static const _collapsedCount = 3;
+
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
-    final items = course.requirements;
-    if (items == null || items.isEmpty) return const SizedBox.shrink();
+    final all = widget.course.requirements;
+    if (all == null || all.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
+    final collapsible = all.length > _collapsedCount + 1;
+    final items = collapsible && !_expanded
+        ? all.take(_collapsedCount).toList()
+        : all;
+    final hidden = all.length - _collapsedCount;
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -804,6 +921,28 @@ class _Requirements extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (collapsible) ...[
+            const SizedBox(height: AppConstants.spacingXs),
+            TextButton.icon(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: colors.primary,
+              ),
+              iconAlignment: IconAlignment.end,
+              icon: AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+              label: Text(
+                _expanded ? 'Show less' : 'Show $hidden more',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ],
@@ -1037,8 +1176,6 @@ class _StudentFeedback extends StatelessWidget {
     final rating = course.avgRating;
     final ratingsCount = course.ratingsCount ?? course.reviewsCount;
     final hasFeedback = rating != null || (dist != null && dist.isNotEmpty);
-    // An unrated course still shows the section to enrolled students — it's
-    // the only place they can leave the first rating.
     if (!hasFeedback && !state.hasPurchased) {
       return const SizedBox.shrink();
     }
@@ -1064,9 +1201,6 @@ class _StudentFeedback extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppConstants.spacingMd),
-                // Stars beside the number, not just the words "course rating"
-                // — the figure alone makes the reader convert 3.0 into a shape
-                // in their head, and the histogram below is already all stars.
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -1102,10 +1236,6 @@ class _StudentFeedback extends StatelessWidget {
                 color: colors.onSurfaceVariant,
               ),
             ),
-          // "See all reviews" continues the histogram above it, so it sits
-          // directly under it as a quiet link — deliberately *not* brand pink
-          // and not bold. Next to the outlined Rate button (and the pinned
-          // "Go to course" bar) a third pink control just read as a twin.
           if (hasFeedback)
             Align(
               alignment: Alignment.centerLeft,
@@ -1140,18 +1270,12 @@ class _StudentFeedback extends StatelessWidget {
                 ),
               ),
             ),
-          // Writing a review needs an enrollment (`403` otherwise), so the CTA
-          // only appears once the student has one. It closes the section as
-          // its one action — bordered and brand-coloured against the quiet
-          // link above, so the two never read as a matching pair.
           if (state.hasPurchased) ...[
             const SizedBox(height: AppConstants.spacingSm),
             RateCourseButton(
               courseId: course.id,
               courseTitle: course.title,
               fullWidth: true,
-              // Captured up front: the callback fires after the sheet closes,
-              // when this element's context may be gone.
               onChanged: detailCubit.retry,
             ),
           ],
@@ -1254,9 +1378,6 @@ class _RatingBar extends StatelessWidget {
 
     if (!hasReviews) return row;
     return Semantics(
-      // Its own node, and the bar/stars/percent inside it excluded: read out
-      // piecemeal the row is three unrelated fragments, so the label says the
-      // whole thing once.
       container: true,
       excludeSemantics: true,
       button: true,
@@ -1724,6 +1845,21 @@ class _BottomCta extends StatelessWidget {
       _goToCourse(context);
       return;
     }
+    // `pendingPayment` is the backend's own word on an open manual order:
+    // proof still owed → straight back to the upload for that order; proof in
+    // → nothing to do but wait.
+    final pending = course.pendingPayment;
+    if (pending != null && pending.isInReview) {
+      context.showSnackBar(
+        'Your payment is in review. '
+        "We'll notify you once it's verified.",
+      );
+      return;
+    }
+    if (pending != null && pending.isAwaitingProof) {
+      context.read<ManualCheckoutCubit>().resumeProof(pending.transactionId);
+      return;
+    }
     // A manual/QR payment proof is with an admin — there's no gateway to poll,
     // so re-fetching wouldn't tell us anything new; just remind the student.
     if (state.isPendingVerification) {
@@ -1911,6 +2047,15 @@ class _BottomCta extends StatelessWidget {
     // the checkout sheet.
     final hasFreeOption =
         course.isFree || state.bundles.any((bundle) => bundle.priceValue == 0);
+    // A free trial is advertised as such, with the real price beside it so
+    // "free" never reads as the whole course being free.
+    final freeTrial = !course.isFree && course.hasFreeTrial;
+    final pending = course.pendingPayment;
+    final inReview =
+        !state.hasPurchased &&
+        (pending?.isInReview ?? state.isPendingVerification);
+    final awaitingProof =
+        !state.hasPurchased && (pending?.isAwaitingProof ?? false);
     // Excludes owners and payments in flight (see the getter), so this branch
     // can be read first without stealing their CTA.
     final closed = state.isEnrollmentClosed;
@@ -1959,9 +2104,10 @@ class _BottomCta extends StatelessWidget {
                           ? 'Enrollment'
                           : state.hasPurchased ||
                                 state.isPaymentPending ||
-                                state.isPendingVerification
+                                inReview ||
+                                awaitingProof
                           ? 'Status'
-                          : hasFreeOption
+                          : hasFreeOption && !freeTrial
                           ? 'Price'
                           : 'Total',
                       style: context.textTheme.labelSmall?.copyWith(
@@ -1987,9 +2133,17 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if (state.isPendingVerification)
+                    else if (inReview)
                       Text(
-                        'Under review',
+                        'In review',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.ratingStar,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (awaitingProof)
+                      Text(
+                        'Proof needed',
                         style: context.textTheme.titleMedium?.copyWith(
                           color: AppColors.ratingStar,
                           fontWeight: FontWeight.w800,
@@ -2003,7 +2157,7 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if (hasFreeOption || display == null)
+                    else if ((hasFreeOption && !freeTrial) || display == null)
                       Text(
                         'Free',
                         style: context.textTheme.titleMedium?.copyWith(
@@ -2096,10 +2250,14 @@ class _BottomCta extends StatelessWidget {
                                     ? 'Enrollment closed'
                                     : state.hasPurchased
                                     ? 'Go to course'
-                                    : state.isPendingVerification
-                                    ? 'Payment under review'
+                                    : inReview
+                                    ? 'Your payment is in review'
+                                    : awaitingProof
+                                    ? 'Upload payment proof'
                                     : state.isPaymentPending
                                     ? 'Check payment status'
+                                    : freeTrial
+                                    ? 'Start free trial'
                                     : hasFreeOption
                                     ? 'Enroll for free'
                                     : 'Enroll now',

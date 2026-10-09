@@ -150,4 +150,15 @@ abstract final class AppRoutes {
 
   static const String videoPlayer = 'video-player';
   static const String videoPlayerPath = '/video';
+
+  /// Help & support — FAQs and contact channels. Public endpoints, so
+  /// reachable by guests too.
+  static const String helpSupport = 'help-support';
+  static const String helpSupportPath = '/help';
+
+  /// The student's certificates (`GET /certificates`), and where a
+  /// `certificate`-targeted notification lands. `?courseId=` opens that
+  /// course's certificate on arrival.
+  static const String certificates = 'certificates';
+  static const String certificatesPath = '/certificates';
 }

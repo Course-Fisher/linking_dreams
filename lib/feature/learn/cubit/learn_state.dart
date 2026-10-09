@@ -53,20 +53,41 @@ class LearnState {
   /// Whether a locked class can actually be bought out of right now: there's a
   /// bundle covering it and the student doesn't already own that bundle. (An
   /// owned bundle over a still-locked module means the backend hasn't caught
-  /// up — selling it twice is the one thing not to do.)
+  /// up — selling it twice is the one thing not to do.) A bundle whose
+  /// payment is already in review isn't for sale either.
   bool canUnlock(int moduleId) {
     final bundle = bundleFor(moduleId);
-    return bundle != null && !bundle.isOwned;
+    return bundle != null && !bundle.isOwned && !bundle.isInReview;
+  }
+
+  /// The student's open payment covering [moduleId], when its proof is in and
+  /// an admin is reviewing it — the hero says so instead of asking for money
+  /// twice. Read off the bundle rows (`pendingPayment` is on each).
+  PendingPaymentModel? paymentInReviewFor(int moduleId) {
+    final bundle = bundleFor(moduleId);
+    final pending = bundle?.pendingPayment;
+    return pending != null && pending.isInReview ? pending : null;
+  }
+
+  /// The payment-slot card's own open order, when its proof is in review: the
+  /// next installment's `pendingPayment`.
+  PendingPaymentModel? get nextPaymentInReview {
+    for (final bundle in bundles) {
+      if (bundle.isOwned) continue;
+      final pending = bundle.pendingPayment;
+      if (pending != null && pending.isInReview) return pending;
+    }
+    return null;
   }
 
   /// The next installment still for sale — lowest `order` among the ones this
-  /// student doesn't own. What a `payment` card is asking them to buy: it
+  /// student doesn't own (and isn't waiting on an admin for). What a `payment` card is asking them to buy: it
   /// names no price of its own, so the course's own purchase ladder is the
   /// only place one can come from. Null once everything is paid for.
   CourseBundleModel? get nextPayableBundle {
     CourseBundleModel? next;
     for (final bundle in bundles) {
-      if (bundle.isOwned) continue;
+      if (bundle.isOwned || bundle.isInReview) continue;
       if (next == null || bundle.order < next.order) next = bundle;
     }
     return next;
@@ -100,20 +121,12 @@ class LearnState {
   final int? selectedSectionId;
   final int? selectedLessonId;
 
-  /// Notices (`type: "notification"`) — course-wide messages like "the
-  /// teacher is absent today".
-  ///
-  /// They're pinned above the class card rather than given a chip of their
-  /// own: a notice is news the student needs on arrival, not a destination to
-  /// go hunting for between D4 and D5.
-  List<CourseModuleModel> get noticeModules =>
-      modules.where((m) => m.type == ModuleType.notification).toList();
-
-  /// What the day strip shows — everything except notices, which are pinned
-  /// above it instead. Day numbering is unaffected: [moduleTabLabels] counts
-  /// only non-slot modules, so dropping a notice never renumbers a D-chip.
-  List<CourseModuleModel> get dayStripModules =>
-      modules.where((m) => m.type != ModuleType.notification).toList();
+  /// What the day strip shows: the whole feed, in the server's order. Every
+  /// non-class item — a notice (`type: "notification"`) included — is a row of
+  /// its own at its `order` position between the classes, never drawn inside
+  /// a class. Day numbering is unaffected: [moduleTabLabels] counts only
+  /// non-slot modules, so a notice between D7 and D8 never renumbers a D-chip.
+  List<CourseModuleModel> get dayStripModules => modules;
 
   bool get hasModules => modules.isNotEmpty;
   bool get hasCurriculum => sections.isNotEmpty;

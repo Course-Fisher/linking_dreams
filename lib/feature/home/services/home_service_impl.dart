@@ -54,6 +54,38 @@ class HomeServiceImpl implements HomeService {
   }
 
   @override
+  Future<Result<ShowcaseModel>> fetchShowcase({int? categoryId}) async {
+    final result = await _apiClient.get<ShowcaseModel>(
+      ApiEndpoints.coursesShowcase,
+      queryParameters: {'categoryId': ?categoryId},
+      parser: (json) {
+        final map = json as Map<String, dynamic>;
+        final body = map['data'] is Map<String, dynamic>
+            ? map['data'] as Map<String, dynamic>
+            : map;
+        return ShowcaseModel.fromJson(body);
+      },
+    );
+    // A backend that doesn't serve `/showcase` yet answers 404 — compose the
+    // same page from the rails it does serve rather than drawing nothing.
+    if (result case ResultFailure(
+      :final failure,
+    ) when failure is ServerFailure && failure.statusCode == 404) {
+      final recommended = fetchRecommended();
+      final popular = fetchPopular();
+      final featured = fetchFeatured();
+      return Result.success(
+        ShowcaseModel.legacy(
+          recommended: (await recommended).dataOrNull ?? const [],
+          popular: (await popular).dataOrNull ?? const [],
+          featured: (await featured).dataOrNull ?? const [],
+        ),
+      );
+    }
+    return result;
+  }
+
+  @override
   Future<Result<InstructorModel>> fetchInstructor(String id) {
     return _apiClient.get<InstructorModel>(
       ApiEndpoints.instructor(id),

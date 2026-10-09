@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -5,8 +7,11 @@ import 'package:intl/intl.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
+import '../../../auth/cubit/index.dart';
+import '../../../chat/services/index.dart';
 import '../../../home/models/index.dart';
 import '../../../home/presentation/widgets/module_slot_card.dart';
+import '../../../notification/cubit/index.dart';
 import '../../../wallet/index.dart';
 import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
@@ -286,7 +291,14 @@ class _LearnView extends StatelessWidget {
 /// single control, and a lone widget sidesteps the duplicate-hero-tag clash two
 /// FABs on one route would cause. Colour, corner shape and elevation come from
 /// [FloatingActionButtonThemeData] so this still looks like the app's FAB.
-class _LearnActionsFab extends StatelessWidget {
+///
+/// Also owns the chat icon's unread badge (`GET /courses/:id/chat/unread`).
+/// The count is re-read when a `chat_message` notification for this course
+/// arrives, when the app comes back to the front, on coming back from the chat
+/// itself, and on a slow poll — the server sends at most one chat notification
+/// per course until it's read, so the second and third unread message would
+/// otherwise never move the number.
+class _LearnActionsFab extends StatefulWidget {
   const _LearnActionsFab({required this.courseId, required this.courseTitle});
 
   final int courseId;
@@ -294,11 +306,74 @@ class _LearnActionsFab extends StatelessWidget {
 
   static const double _side = 56;
 
-  void _open(BuildContext context, String route) => context.pushNamed(
-    route,
-    pathParameters: {'courseId': '$courseId'},
-    extra: courseTitle,
-  );
+  @override
+  State<_LearnActionsFab> createState() => _LearnActionsFabState();
+}
+
+class _LearnActionsFabState extends State<_LearnActionsFab> {
+  static const Duration _pollInterval = Duration(seconds: 30);
+
+  int _unread = 0;
+
+  /// True while a route pushed from here (chat, discussions) covers the
+  /// player — nobody can see the badge, and the chat is marking itself read.
+  bool _covered = false;
+
+  StreamSubscription<int>? _chatSubscription;
+  Timer? _pollTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  int get courseId => widget.courseId;
+
+  @override
+  void initState() {
+    super.initState();
+    _chatSubscription = locator<NotificationCubit>().onChatMessage.listen((
+      course,
+    ) {
+      if (course == courseId) _refreshUnread();
+    });
+    _pollTimer = Timer.periodic(_pollInterval, (_) => _refreshUnread());
+    _lifecycle = AppLifecycleListener(onResume: _refreshUnread);
+    _refreshUnread();
+  }
+
+  @override
+  void dispose() {
+    _chatSubscription?.cancel();
+    _pollTimer?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshUnread() async {
+    if (_covered || !locator<AuthCubit>().state.isAuthenticated) return;
+    final result = await locator<ChatService>().unreadCount(courseId);
+    // Covered since the request left: the chat has the thread open, so
+    // whatever this says is already stale.
+    if (!mounted || _covered) return;
+    final count = result.dataOrNull;
+    if (count != null && count != _unread) setState(() => _unread = count);
+  }
+
+  Future<void> _open(BuildContext context, String route) async {
+    final isChat = route == AppRoutes.courseChat;
+    _covered = true;
+    // Opening the chat reads it — drop the badge now rather than when the
+    // student comes back.
+    if (isChat && _unread != 0) setState(() => _unread = 0);
+    await context.pushNamed(
+      route,
+      pathParameters: {'courseId': '$courseId'},
+      extra: widget.courseTitle,
+    );
+    _covered = false;
+    if (!mounted) return;
+    unawaited(_refreshUnread());
+    // Marking the chat read clears its notification server-side; bring the
+    // bell's count back in step.
+    if (isChat) unawaited(locator<NotificationCubit>().reconcile());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -332,6 +407,7 @@ class _LearnActionsFab extends StatelessWidget {
               icon: Icons.chat_bubble_outline_rounded,
               tooltip: 'Course chat',
               color: foreground,
+              badgeCount: _unread,
               onTap: () => _open(context, AppRoutes.courseChat),
             ),
           ],
@@ -349,6 +425,7 @@ class _FabAction extends StatelessWidget {
     required this.tooltip,
     required this.color,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -356,15 +433,56 @@ class _FabAction extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
+  /// Unread count drawn on the icon's corner. Nothing is drawn at zero.
+  final int badgeCount;
+
+  /// Counts above this render as "99+" so the badge can't outgrow the icon.
+  static const int _maxBadgeCount = 99;
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Tooltip(
-      message: tooltip,
+      message: badgeCount > 0 ? '$tooltip, $badgeCount unread' : tooltip,
       child: InkWell(
         onTap: onTap,
         child: SizedBox.square(
           dimension: _LearnActionsFab._side,
-          child: Icon(icon, size: 23, color: color),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, size: 23, color: color),
+              if (badgeCount > 0)
+                Positioned(
+                  top: 9,
+                  right: 7,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 18,
+                      minHeight: 18,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      // The pill itself is the primary colour, so the badge
+                      // inverts it to stay readable on top.
+                      color: colors.onPrimary,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      badgeCount > _maxBadgeCount
+                          ? '$_maxBadgeCount+'
+                          : '$badgeCount',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -542,6 +660,7 @@ class _PaymentSlot extends StatelessWidget {
       module: state.selectedModule!,
       bundle: bundle,
       isBusy: busy,
+      inReview: state.nextPaymentInReview != null,
       hasLockedClasses: state.hasLockedClasses,
       onPay: bundle == null ? null : () => _openUnlockSheet(context, state),
     );
@@ -1252,11 +1371,18 @@ class _LiveClassTabs extends StatelessWidget {
 
   void _openSubmit(BuildContext context, ModuleAssignmentModel assignment) {
     final learn = context.read<LearnCubit>();
+    final existing = learn.state.submissionFor(assignment.id);
     AssignmentSubmitSheet.show(
       context,
       assignment: assignment,
-      initialNotes: learn.state.submissionFor(assignment.id)?.notes ?? '',
-      onSubmit: (notes) => learn.submitAssignment(assignment.id, notes),
+      initialNotes: existing?.notes ?? '',
+      initialLinks: existing?.links ?? const [],
+      onSubmit: (draft) => learn.submitAssignment(
+        assignment.id,
+        notes: draft.notes,
+        links: draft.links,
+        files: draft.files,
+      ),
     );
   }
 }
@@ -1464,20 +1590,6 @@ class _LiveClassHeader extends StatelessWidget {
             videoUrl: state.selectedVideoUrl,
             placeholder: const SizedBox.shrink(),
           ),
-        // Notices sit above the class, inside the daily section and ahead of
-        // everything else on it — "the teacher is absent today" is worthless
-        // if the student has to find it. They scroll away with the header
-        // rather than pinning, so they never cost the notes list a row.
-        for (final notice in state.noticeModules)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              AppConstants.spacingMd,
-              0,
-            ),
-            child: FadeSlideIn(child: ModuleSlotCard(module: notice)),
-          ),
         FadeSlideIn(
           delay: const Duration(milliseconds: 70),
           // With the inline player disabled above, the hero card is what
@@ -1552,6 +1664,8 @@ class _ClassHero extends StatelessWidget {
           unlockBundle: module.isLocked && state.canUnlock(module.id)
               ? state.bundleFor(module.id)
               : null,
+          paymentInReview:
+              module.isLocked && state.paymentInReviewFor(module.id) != null,
           onUnlock: () => _openUnlockSheet(context, state),
         ),
       ),
@@ -1580,11 +1694,16 @@ class _HeroCard extends StatelessWidget {
     required this.module,
     required this.dayLabel,
     this.unlockBundle,
+    this.paymentInReview = false,
     required this.onUnlock,
   });
 
   final CourseModuleModel module;
   final String? dayLabel;
+
+  /// The payment that would unlock this class is with an admin — say so
+  /// instead of offering to sell it again.
+  final bool paymentInReview;
 
   /// The installment that would unlock this class, when it's locked and still
   /// purchasable. Null in every other case, and the hero falls back to a plain
@@ -1639,14 +1758,13 @@ class _HeroCard extends StatelessWidget {
               height: 1.25,
             ),
           ),
-          // When the class runs is the thing a student came here to check, so
-          // it gets a panel of its own rather than a caption under the title.
-          _ClassTimeStrip(module: module),
+          // Title and its description read as one block; the schedule panel
+          // sits under both rather than wedged between them.
           if (description != null && description.isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingSm),
+            const SizedBox(height: AppConstants.spacingXs),
             Text(
               stripHtml(description),
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
@@ -1654,10 +1772,14 @@ class _HeroCard extends StatelessWidget {
               ),
             ),
           ],
+          // When the class runs is the thing a student came here to check, so
+          // it gets a panel of its own rather than a caption under the title.
+          _ClassTimeStrip(module: module),
           _HeroActions(
             module: module,
             onJoin: () => _join(context),
             unlockBundle: unlockBundle,
+            paymentInReview: paymentInReview,
             onUnlock: onUnlock,
           ),
         ],
@@ -1798,17 +1920,27 @@ class _HeroActions extends StatelessWidget {
     required this.module,
     required this.onJoin,
     this.unlockBundle,
+    this.paymentInReview = false,
     required this.onUnlock,
   });
 
   final CourseModuleModel module;
   final VoidCallback onJoin;
   final CourseBundleModel? unlockBundle;
+  final bool paymentInReview;
   final VoidCallback onUnlock;
 
   @override
   Widget build(BuildContext context) {
     if (module.isLocked) {
+      if (paymentInReview) {
+        return const _HeroNote(
+          icon: Icons.hourglass_top_rounded,
+          title: 'Your payment is in review',
+          caption:
+              'This class unlocks as soon as an admin approves your payment.',
+        );
+      }
       final bundle = unlockBundle;
       // Nothing to sell — either the course sends no bundles or the one
       // covering this class is already bought and access hasn't landed yet.
@@ -1845,7 +1977,15 @@ class _HeroActions extends StatelessWidget {
       );
     }
 
-    if (module.hasLiveClass) {
+    // A physical class has nowhere to "join" — what the student needs is
+    // where to be and when to be there.
+    if (module.isPhysical && !module.hasRecording) {
+      return _PhysicalClassCard(module: module);
+    }
+
+    // The backend's `canJoin` is the gate: a link exists only once the teacher
+    // has started the class, and a finished class keeps its link but is over.
+    if (module.isJoinable) {
       return _HeroAction(
         child: CustomButton(
           text: module.isLive ? 'Join live class' : 'Join class',
@@ -1875,12 +2015,114 @@ class _HeroActions extends StatelessWidget {
       );
     }
 
+    if (module.isLiveCompleted) {
+      return _HeroNote(
+        icon: Icons.event_available_rounded,
+        title: module.completedNoteText,
+        caption: 'A recording shows up here if your instructor posts one.',
+      );
+    }
+
     return _HeroNote(
       icon: Icons.link_off_rounded,
       title: 'Join class link not available yet',
-      caption: module.isCompleted
-          ? 'No link or recording has been posted for this class.'
+      caption: module.canJoin == false && module.hasLiveClass
+          ? 'Join opens once your instructor starts the class.'
           : 'It shows up here the moment your instructor publishes it.',
+    );
+  }
+}
+
+/// Where and when to turn up for a physical class — drawn in place of the
+/// Join button, since there is no link to open.
+class _PhysicalClassCard extends StatelessWidget {
+  const _PhysicalClassCard({required this.module});
+
+  final CourseModuleModel module;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final location = module.location;
+    final reporting = module.reportingTime;
+    return _HeroAction(
+      child: Container(
+        padding: const EdgeInsets.all(AppConstants.spacingMd),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.22)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              module.isLiveCompleted
+                  ? module.completedNoteText
+                  : 'In-person class',
+              style: context.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            _PhysicalRow(
+              icon: Icons.place_rounded,
+              label: 'Location',
+              value: location ?? 'To be announced',
+            ),
+            const SizedBox(height: AppConstants.spacingXs),
+            _PhysicalRow(
+              icon: Icons.schedule_rounded,
+              label: 'Reporting time',
+              value: reporting ?? 'To be announced',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhysicalRow extends StatelessWidget {
+  const _PhysicalRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: colors.primary),
+        const SizedBox(width: AppConstants.spacingSm),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label: ',
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                TextSpan(
+                  text: value,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

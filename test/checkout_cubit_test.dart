@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 // Regression tests for the eSewa checkout flow.
 //
 // The key one guards a bug where `confirmPayment()` bailed on `state.isBusy`
@@ -9,6 +11,10 @@ import 'package:course_fisher/core/index.dart';
 import 'package:course_fisher/feature/wallet/index.dart';
 
 class _FakePaymentService implements PaymentService {
+  @override
+  Future<Result<Uint8List>> downloadInvoice(int id) async =>
+      const Result.failure(Failure.unknown('not in this fake'));
+
   _FakePaymentService({
     this.granted = true,
     this.intentConflict = false,

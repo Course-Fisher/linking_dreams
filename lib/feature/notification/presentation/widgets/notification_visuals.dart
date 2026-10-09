@@ -17,6 +17,7 @@ extension NotificationVisuals on NotificationType {
     NotificationType.enrollment => Icons.school_rounded,
     NotificationType.transactionInitiated => Icons.hourglass_top_rounded,
     NotificationType.transactionCompleted => Icons.receipt_long_rounded,
+    NotificationType.transactionRejected => Icons.money_off_rounded,
     NotificationType.refundRequested => Icons.assignment_return_rounded,
     NotificationType.refundApproved => Icons.price_check_rounded,
     NotificationType.refundRejected => Icons.money_off_rounded,
@@ -34,6 +35,7 @@ extension NotificationVisuals on NotificationType {
     NotificationType.moduleQuery => Icons.forum_rounded,
     NotificationType.forumReply ||
     NotificationType.forumThread => Icons.chat_bubble_outline_rounded,
+    NotificationType.chatMessage => Icons.chat_rounded,
     NotificationType.forumReported => Icons.flag_rounded,
     NotificationType.forumModerated => Icons.gavel_rounded,
     NotificationType.modulePublished ||
@@ -63,6 +65,7 @@ extension NotificationVisuals on NotificationType {
       NotificationType.payoutReleased => AppColors.successColor(context),
       // The two things a student needs to notice at a glance in a long list:
       // money that didn't come back, and a class that isn't happening.
+      NotificationType.transactionRejected ||
       NotificationType.refundRejected ||
       NotificationType.classCancelled ||
       NotificationType.courseRejected => colors.error,

@@ -81,6 +81,10 @@ class ModuleAssignmentTile extends StatelessWidget {
             const SizedBox(height: AppConstants.spacingXs),
             for (final file in assignment.files) LearnFileRow(file: file),
           ],
+          if (sub != null) ...[
+            const SizedBox(height: AppConstants.spacingSm),
+            _SubmittedNote(submission: sub),
+          ],
           if (sub != null && sub.isGraded) ...[
             const SizedBox(height: AppConstants.spacingSm),
             _GradedNote(assignment: assignment, submission: sub),
@@ -199,6 +203,79 @@ class _GradedNote extends StatelessWidget {
               style: context.textTheme.bodySmall,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// What the student handed in — the note, the links and the files — so a
+/// resubmit starts from something visible rather than a bare "Resubmit".
+class _SubmittedNote extends StatelessWidget {
+  const _SubmittedNote({required this.submission});
+
+  final AssignmentSubmissionModel submission;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final notes = submission.notes?.trim();
+    final hasNotes = notes != null && notes.isNotEmpty;
+    if (!hasNotes && submission.links.isEmpty && submission.files.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppConstants.spacingSm + 2),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppConstants.radius),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your submission',
+            style: context.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (hasNotes) ...[
+            const SizedBox(height: AppConstants.spacingXs),
+            Text(
+              notes,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.bodySmall?.copyWith(height: 1.4),
+            ),
+          ],
+          for (final link in submission.links)
+            Padding(
+              padding: const EdgeInsets.only(top: AppConstants.spacingXs),
+              child: InkWell(
+                onTap: () => openExternalUrl(link),
+                child: Row(
+                  children: [
+                    Icon(Icons.link_rounded, size: 16, color: colors.primary),
+                    const SizedBox(width: AppConstants.spacingXs),
+                    Expanded(
+                      child: Text(
+                        link,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          for (final file in submission.files) LearnFileRow(file: file),
         ],
       ),
     );

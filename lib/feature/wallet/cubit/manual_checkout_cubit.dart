@@ -172,6 +172,29 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
     );
   }
 
+  /// Re-opens the QR + upload step for an order the course already names
+  /// (`pendingPayment.transactionId` with `awaiting_proof`) — no new intent,
+  /// so there's no 409 to recover from.
+  Future<void> resumeProof(int transactionId) async {
+    if (state.isBusy) return;
+    safeEmit(
+      const ManualCheckoutState(status: ManualCheckoutStatus.processing),
+    );
+    final result = await _manualService.fetchTransaction(transactionId);
+    if (isClosed) return;
+    switch (result) {
+      case Success(:final data):
+        await _loadQrAndAwaitProof(data);
+      case ResultFailure(:final failure):
+        safeEmit(
+          ManualCheckoutState(
+            status: ManualCheckoutStatus.failure,
+            failure: failure,
+          ),
+        );
+    }
+  }
+
   /// Uploads the payment screenshot + phone number for the current order.
   /// Stays on [ManualCheckoutStatus.awaitingProof] on failure so the sheet can
   /// show the error and let the student retry without losing the QR.
