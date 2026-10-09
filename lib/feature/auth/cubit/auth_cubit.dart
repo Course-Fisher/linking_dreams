@@ -144,6 +144,27 @@ class AuthCubit extends AppCubit<AuthState> {
     await refreshSession();
   }
 
+  /// Folds a profile edit into the session user — name, photo, phone, bio —
+  /// so the Home greeting and avatar follow the edit without a re-fetch. The
+  /// cache is updated too, or the old name would come back at next launch.
+  void updateUser({
+    String? name,
+    String? image,
+    String? phoneNumber,
+    String? bio,
+  }) {
+    final user = state.user;
+    if (user == null) return;
+    final updated = user.copyWith(
+      name: name,
+      image: image,
+      phoneNumber: phoneNumber,
+      bio: bio,
+    );
+    safeEmit(state.copyWith(user: updated));
+    unawaited(_userCache.write(updated));
+  }
+
   Future<void> onSessionExpired() async {
     if (state.status == AuthStatus.unauthenticated) return;
     _sessionGeneration++;

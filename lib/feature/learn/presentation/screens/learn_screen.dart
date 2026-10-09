@@ -534,6 +534,7 @@ class _PaymentSlot extends StatelessWidget {
       module: state.selectedModule!,
       bundle: bundle,
       isBusy: busy,
+      inReview: state.nextPaymentInReview != null,
       hasLockedClasses: state.hasLockedClasses,
       onPay: bundle == null ? null : () => _openUnlockSheet(context, state),
     );
@@ -1244,11 +1245,18 @@ class _LiveClassTabs extends StatelessWidget {
 
   void _openSubmit(BuildContext context, ModuleAssignmentModel assignment) {
     final learn = context.read<LearnCubit>();
+    final existing = learn.state.submissionFor(assignment.id);
     AssignmentSubmitSheet.show(
       context,
       assignment: assignment,
-      initialNotes: learn.state.submissionFor(assignment.id)?.notes ?? '',
-      onSubmit: (notes) => learn.submitAssignment(assignment.id, notes),
+      initialNotes: existing?.notes ?? '',
+      initialLinks: existing?.links ?? const [],
+      onSubmit: (draft) => learn.submitAssignment(
+        assignment.id,
+        notes: draft.notes,
+        links: draft.links,
+        files: draft.files,
+      ),
     );
   }
 }
@@ -1544,6 +1552,8 @@ class _ClassHero extends StatelessWidget {
           unlockBundle: module.isLocked && state.canUnlock(module.id)
               ? state.bundleFor(module.id)
               : null,
+          paymentInReview:
+              module.isLocked && state.paymentInReviewFor(module.id) != null,
           onUnlock: () => _openUnlockSheet(context, state),
         ),
       ),
@@ -1572,11 +1582,16 @@ class _HeroCard extends StatelessWidget {
     required this.module,
     required this.dayLabel,
     this.unlockBundle,
+    this.paymentInReview = false,
     required this.onUnlock,
   });
 
   final CourseModuleModel module;
   final String? dayLabel;
+
+  /// The payment that would unlock this class is with an admin — say so
+  /// instead of offering to sell it again.
+  final bool paymentInReview;
 
   /// The installment that would unlock this class, when it's locked and still
   /// purchasable. Null in every other case, and the hero falls back to a plain
@@ -1631,14 +1646,13 @@ class _HeroCard extends StatelessWidget {
               height: 1.25,
             ),
           ),
-          // When the class runs is the thing a student came here to check, so
-          // it gets a panel of its own rather than a caption under the title.
-          _ClassTimeStrip(module: module),
+          // Title and its description read as one block; the schedule panel
+          // sits under both rather than wedged between them.
           if (description != null && description.isNotEmpty) ...[
-            const SizedBox(height: AppConstants.spacingSm),
+            const SizedBox(height: AppConstants.spacingXs),
             Text(
               stripHtml(description),
-              maxLines: 2,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
@@ -1646,10 +1660,14 @@ class _HeroCard extends StatelessWidget {
               ),
             ),
           ],
+          // When the class runs is the thing a student came here to check, so
+          // it gets a panel of its own rather than a caption under the title.
+          _ClassTimeStrip(module: module),
           _HeroActions(
             module: module,
             onJoin: () => _join(context),
             unlockBundle: unlockBundle,
+            paymentInReview: paymentInReview,
             onUnlock: onUnlock,
           ),
         ],
@@ -1790,17 +1808,27 @@ class _HeroActions extends StatelessWidget {
     required this.module,
     required this.onJoin,
     this.unlockBundle,
+    this.paymentInReview = false,
     required this.onUnlock,
   });
 
   final CourseModuleModel module;
   final VoidCallback onJoin;
   final CourseBundleModel? unlockBundle;
+  final bool paymentInReview;
   final VoidCallback onUnlock;
 
   @override
   Widget build(BuildContext context) {
     if (module.isLocked) {
+      if (paymentInReview) {
+        return const _HeroNote(
+          icon: Icons.hourglass_top_rounded,
+          title: 'Your payment is in review',
+          caption:
+              'This class unlocks as soon as an admin approves your payment.',
+        );
+      }
       final bundle = unlockBundle;
       // Nothing to sell — either the course sends no bundles or the one
       // covering this class is already bought and access hasn't landed yet.
@@ -1837,7 +1865,15 @@ class _HeroActions extends StatelessWidget {
       );
     }
 
-    if (module.hasLiveClass) {
+    // A physical class has nowhere to "join" — what the student needs is
+    // where to be and when to be there.
+    if (module.isPhysical && !module.hasRecording) {
+      return _PhysicalClassCard(module: module);
+    }
+
+    // The backend's `canJoin` is the gate: a link exists only once the teacher
+    // has started the class, and a finished class keeps its link but is over.
+    if (module.isJoinable) {
       return _HeroAction(
         child: CustomButton(
           text: module.isLive ? 'Join live class' : 'Join class',
@@ -1867,12 +1903,114 @@ class _HeroActions extends StatelessWidget {
       );
     }
 
+    if (module.isLiveCompleted) {
+      return _HeroNote(
+        icon: Icons.event_available_rounded,
+        title: module.completedNoteText,
+        caption: 'A recording shows up here if your instructor posts one.',
+      );
+    }
+
     return _HeroNote(
       icon: Icons.link_off_rounded,
       title: 'Join class link not available yet',
-      caption: module.isCompleted
-          ? 'No link or recording has been posted for this class.'
+      caption: module.canJoin == false && module.hasLiveClass
+          ? 'Join opens once your instructor starts the class.'
           : 'It shows up here the moment your instructor publishes it.',
+    );
+  }
+}
+
+/// Where and when to turn up for a physical class — drawn in place of the
+/// Join button, since there is no link to open.
+class _PhysicalClassCard extends StatelessWidget {
+  const _PhysicalClassCard({required this.module});
+
+  final CourseModuleModel module;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final location = module.location;
+    final reporting = module.reportingTime;
+    return _HeroAction(
+      child: Container(
+        padding: const EdgeInsets.all(AppConstants.spacingMd),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.22)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              module.isLiveCompleted
+                  ? module.completedNoteText
+                  : 'In-person class',
+              style: context.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spacingSm),
+            _PhysicalRow(
+              icon: Icons.place_rounded,
+              label: 'Location',
+              value: location ?? 'To be announced',
+            ),
+            const SizedBox(height: AppConstants.spacingXs),
+            _PhysicalRow(
+              icon: Icons.schedule_rounded,
+              label: 'Reporting time',
+              value: reporting ?? 'To be announced',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhysicalRow extends StatelessWidget {
+  const _PhysicalRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: colors.primary),
+        const SizedBox(width: AppConstants.spacingSm),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label: ',
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                TextSpan(
+                  text: value,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

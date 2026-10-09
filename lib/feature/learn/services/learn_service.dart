@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../../core/index.dart';
 import '../../home/models/index.dart';
 import '../models/index.dart';
@@ -62,11 +64,13 @@ abstract interface class LearnService {
   );
 
   /// `POST /module-assignments/:assignmentId/submissions` — create or overwrite
-  /// the student's submission. [notes] goes in `metadata.notes`; [files] is
-  /// optional (no upload infra yet, so usually empty).
+  /// the student's submission. Multipart: `text` (the notes), `links[]` and
+  /// `files[]` (PDF, Word, images — 10 MB each). Any of the three may be
+  /// empty, but the sheet refuses a submission with nothing in it.
   Future<Result<AssignmentSubmissionModel>> submitAssignment(
     int assignmentId, {
     String notes = '',
-    List<FileRef> files = const [],
+    List<String> links = const [],
+    List<File> files = const [],
   });
 }

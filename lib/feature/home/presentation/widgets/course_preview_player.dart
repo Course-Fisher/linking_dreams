@@ -30,7 +30,9 @@ class CoursePreviewPlayer extends StatefulWidget {
   final VoidCallback onClose;
 
   static bool canPlayInline(String? url) =>
-      youtubeVideoId(url) != null || googleDriveEmbedUrl(url) != null;
+      youtubeVideoId(url) != null ||
+      googleDriveEmbedUrl(url) != null ||
+      vimeoEmbedUrl(url) != null;
 
   @override
   State<CoursePreviewPlayer> createState() => _CoursePreviewPlayerState();
@@ -58,7 +60,8 @@ class _CoursePreviewPlayerState extends State<CoursePreviewPlayer> {
       );
       return;
     }
-    final embedUrl = googleDriveEmbedUrl(widget.url);
+    final embedUrl =
+        googleDriveEmbedUrl(widget.url) ?? vimeoEmbedUrl(widget.url);
     if (embedUrl != null) {
       _webController = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)

@@ -44,11 +44,6 @@ class CourseCard extends StatelessWidget {
                     ),
                     child: CourseThumbnail(url: course.thumbnail),
                   ),
-                  Positioned(
-                    left: 6,
-                    top: 6,
-                    child: CourseLevelBadge(level: course.level),
-                  ),
                   if (overlay != null)
                     Positioned(right: 6, top: 6, child: overlay!),
                 ],

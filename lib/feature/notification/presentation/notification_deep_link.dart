@@ -277,13 +277,16 @@ abstract final class NotificationDeepLink {
       case NotificationTargetType.qaQuestion:
         return _course(courseId);
 
-      // No certificate viewer yet. My Learning is where a finished course and
-      // its certificate are found.
+      // The certificates list, opening the named course's certificate on
+      // arrival when the target says which.
       case NotificationTargetType.certificate:
-        return _course(courseId) ??
-            const _Destination(AppRoutes.myLearning, isTab: true);
+        return _Destination(
+          AppRoutes.certificates,
+          queryParameters: {if (courseId != null) 'courseId': '$courseId'},
+        );
 
-      // `transaction_initiated` / `refund_approved` / `refund_rejected`.
+      // `transaction_initiated` / `transaction_rejected` / `refund_approved` /
+      // `refund_rejected`.
       // `target.id` is the order id; per the screen-mapping doc courseId is
       // always null for this target, so the id is the only way in.
       case NotificationTargetType.transaction:

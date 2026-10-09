@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import '../../../core/index.dart';
 import '../../auth/cubit/auth_cubit.dart';
@@ -94,17 +95,70 @@ class ProfileCubit extends AppCubit<ProfileState> {
 
   /// Applies an edited profile. Returns the [Failure] on error, or null on
   /// success (so the caller can show a snackbar / pop).
-  Future<Failure?> updateProfile({String? phoneNumber, String? bio}) async {
+  Future<Failure?> updateProfile({
+    String? name,
+    String? phoneNumber,
+    String? whatsappNumber,
+    String? bio,
+    String? academic,
+    DateTime? dateOfBirth,
+    String? address,
+  }) async {
     final result = await _service.updateProfile(
+      name: name,
       phoneNumber: phoneNumber,
+      whatsappNumber: whatsappNumber,
       bio: bio,
+      academic: academic,
+      dateOfBirth: dateOfBirth,
+      address: address,
     );
     return result.when(
       success: (profile) {
-        safeEmit(state.copyWith(profile: profile));
+        _applyProfile(profile);
         return null;
       },
       failure: (failure) => failure,
+    );
+  }
+
+  /// Uploads a new profile photo. Returns the [Failure] on error, or null.
+  Future<Failure?> uploadAvatar(File file) async {
+    final result = await _service.uploadAvatar(file);
+    return result.when(
+      success: (profile) {
+        _applyProfile(profile);
+        return null;
+      },
+      failure: (failure) => failure,
+    );
+  }
+
+  /// Folds a saved profile into this state *and* the session user, so the
+  /// Home greeting and anything else painted from `AuthUser` picks up the new
+  /// name/photo without waiting for the next `get-session`.
+  void _applyProfile(StudentModel profile) {
+    // A response that omits a field the student didn't touch must not blank
+    // it: merge over what's already held.
+    final current = state.profile;
+    final merged = current == null
+        ? profile
+        : current.copyWith(
+            name: profile.name.isEmpty ? null : profile.name,
+            phoneNumber: profile.phoneNumber,
+            bio: profile.bio,
+            avatarUrl: profile.avatarUrl,
+            whatsappNumber: profile.whatsappNumber,
+            academic: profile.academic,
+            dateOfBirth: profile.dateOfBirth,
+            address: profile.address,
+          );
+    safeEmit(state.copyWith(profile: merged));
+    _auth.updateUser(
+      name: merged.name,
+      image: merged.avatarUrl,
+      phoneNumber: merged.phoneNumber,
+      bio: merged.bio,
     );
   }
 

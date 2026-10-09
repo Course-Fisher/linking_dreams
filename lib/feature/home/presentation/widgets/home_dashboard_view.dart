@@ -10,6 +10,7 @@ import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
+import '../screens/search_screen.dart';
 import 'banner_carousel.dart';
 import 'category_chip_list.dart';
 import 'course_card.dart';
@@ -17,21 +18,16 @@ import 'course_rail.dart';
 import 'featured_course_card.dart';
 
 /// Premium Udemy-style Home dashboard: a gradient hero with greeting + search,
-/// a banner carousel, category filter chips, a "Recommended for you" rail and a
-/// "Popular courses" list — all sourced from a single [HomeData] load.
-class HomeDashboardView extends StatefulWidget {
+/// a banner carousel, category filter chips and the showcase rails
+/// ("Recommended for you", "Popular in PTE", …) — the rails come from
+/// `GET /courses/showcase`, named and ordered by the admin, and are re-fetched
+/// whenever a category chip changes.
+class HomeDashboardView extends StatelessWidget {
   const HomeDashboardView({super.key, required this.data});
 
   final HomeData data;
 
-  @override
-  State<HomeDashboardView> createState() => _HomeDashboardViewState();
-}
-
-class _HomeDashboardViewState extends State<HomeDashboardView> {
-  int? _selectedCategoryId;
-
-  void _openCourseDetail(int courseId) {
+  void _openCourseDetail(BuildContext context, int courseId) {
     context.pushNamed(
       AppRoutes.courseDetail,
       pathParameters: {'id': '$courseId'},
@@ -40,14 +36,15 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
 
   @override
   Widget build(BuildContext context) {
-    final data = widget.data;
     final cubit = context.read<HomeCubit>();
-    final popularList = data.popular.dataOrNull ?? const <CourseModel>[];
-    final filteredPopular = _selectedCategoryId == null
-        ? popularList
-        : popularList
-              .where((course) => course.category?.id == _selectedCategoryId)
-              .toList();
+    final selectedCategoryId = context.select(
+      (HomeCubit c) => c.state.selectedCategoryId,
+    );
+    final showcaseLoading = context.select(
+      (HomeCubit c) => c.state.isShowcaseLoading,
+    );
+    final interests =
+        data.showcase.dataOrNull?.interests ?? const <CategoryModel>[];
 
     return ListView(
       // Keep the drag available even when the dashboard is short enough not to
@@ -66,6 +63,18 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
             onEditInterests: () => context.pushNamed(AppRoutes.preferences),
           ),
         ),
+        // The interests the student picked, right under "What do you want to
+        // learn today?" — the showcase is built from them, so showing them is
+        // how the feed explains itself. Tapping one scopes the rails to it.
+        if (interests.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppConstants.spacingMd),
+            child: _InterestChips(
+              interests: interests,
+              selectedId: selectedCategoryId,
+              onSelected: cubit.selectCategory,
+            ),
+          ),
         // Every gap on this screen is a *leading* gap owned by the thing
         // below it, and a section that can vanish owns its own. A gap written
         // as a sibling of a collapsible section outlives it: `/banners` is
@@ -121,12 +130,10 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               const SizedBox(height: AppConstants.spacingMd),
               CategoryChipList(
                 categories: data,
-                selectedId: _selectedCategoryId,
-                onSelected: (id) => setState(
-                  () => _selectedCategoryId = _selectedCategoryId == id
-                      ? null
-                      : id,
-                ),
+                selectedId: selectedCategoryId,
+                // The chip is a server-side filter: "Popular in PTE" and "Top
+                // courses in PTE" are built by the backend from `categoryId`.
+                onSelected: cubit.selectCategory,
               ),
             ],
           ),
@@ -145,124 +152,47 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
           screen: AdScreen.home,
           placement: AdPlacement.inline,
         ),
-        // Recommended rail — hides itself entirely (header included) when
-        // there's nothing to recommend.
-        switch (data.recommended) {
-          Success(:final data) when data.isEmpty => const SizedBox.shrink(),
-          Success(:final data) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: AppConstants.spacingLg),
-              SectionHeader(
-                title: 'Recommended for you',
-                actionLabel: 'See all',
-                onAction: () => context.pushNamed(AppRoutes.search),
+        // The rails, as the backend sent them: its order, its titles. A rail
+        // with nothing in it hides itself, header included — except when a
+        // category is selected and *nothing* came back, where one line says so
+        // under the chips instead of the page going silently short.
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: showcaseLoading ? 0.45 : 1,
+          child: switch (data.showcase) {
+            ResultFailure(:final failure) => Padding(
+              padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+              child: SectionErrorView(
+                failure: failure,
+                onRetry: cubit.retryShowcase,
               ),
-              const SizedBox(height: AppConstants.spacingMd),
-              CourseRail(
-                itemCount: data.length,
-                itemBuilder: (context, index) {
-                  final course = data[index];
-                  return CourseCard(
-                    course: course,
-                    onTap: () => _openCourseDetail(course.id),
-                    overlay: WishlistHeartButton(course: course, size: 18),
-                  );
-                },
-              ),
-            ],
-          ),
-          ResultFailure(:final failure) => Padding(
-            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-            child: SectionErrorView(
-              failure: failure,
-              onRetry: cubit.retryRecommended,
             ),
-          ),
-        },
-        // Featured courses — large-photo rail of `isFeatured` courses. Hides
-        // itself entirely when there are none.
-        switch (data.featured) {
-          Success(:final data) when data.isEmpty => const SizedBox.shrink(),
-          Success(:final data) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: AppConstants.spacingLg),
-              SectionHeader(
-                title: 'Featured courses',
-                actionLabel: 'See all',
-                onAction: () => context.pushNamed(AppRoutes.search),
+            Success(:final data) when data.isEmpty => Padding(
+              padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+              child: Text(
+                selectedCategoryId == null
+                    ? 'No courses to show yet.'
+                    : 'No courses in this category yet.',
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(height: AppConstants.spacingMd),
-              CourseRail(
-                itemCount: data.length,
-                itemBuilder: (context, index) {
-                  final course = data[index];
-                  return FeaturedCourseCard(
-                    course: course,
-                    onTap: () => _openCourseDetail(course.id),
-                    overlay: WishlistHeartButton(course: course, size: 18),
-                  );
-                },
-              ),
-            ],
-          ),
-          ResultFailure(:final failure) => Padding(
-            padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-            child: SectionErrorView(
-              failure: failure,
-              onRetry: cubit.retryFeatured,
             ),
-          ),
-        },
-        const SizedBox(height: AppConstants.spacingLg),
-        SectionHeader(
-          title: _selectedCategoryId == null
-              ? 'Popular courses'
-              : 'Courses in this category',
-          actionLabel: 'See all',
-          onAction: () => context.pushNamed(AppRoutes.search),
+            Success(:final data) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final rail in data.rails)
+                  if (data.coursesFor(rail).isNotEmpty)
+                    _ShowcaseRailSection(
+                      rail: rail,
+                      courses: data.coursesFor(rail),
+                      categoryId: selectedCategoryId,
+                      onCourseTap: (id) => _openCourseDetail(context, id),
+                    ),
+              ],
+            ),
+          },
         ),
-        // One header-to-content gap, the same `spacingMd` every other section
-        // uses. It was `spacingXs` plus a per-branch padding, which handed the
-        // rail 12, the error card 4 and the empty line 28 — three different
-        // answers to one question, and none of them the house measurement.
-        const SizedBox(height: AppConstants.spacingMd),
-        switch (data.popular) {
-          ResultFailure(:final failure) => SectionErrorView(
-            failure: failure,
-            onRetry: cubit.retryPopular,
-          ),
-          Success() when filteredPopular.isEmpty => Padding(
-            // Trailing only — the gap above is the header's, like everywhere
-            // else. The section deliberately keeps its header here rather than
-            // hiding: the category chips filter it, so "nothing matched" is an
-            // answer and needs the heading to say which question it answers.
-            padding: const EdgeInsets.only(bottom: AppConstants.spacingLg),
-            child: Text(
-              'No courses to show yet.',
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          // A rail, not a vertical list. As a Column this section grew with
-          // the catalogue and pushed everything below it — the ad slot
-          // included — past the end of the page. Every course section on Home
-          // now scrolls sideways, so the page's own scroll stays short enough
-          // to take in.
-          Success() => CourseRail(
-            itemCount: filteredPopular.length,
-            itemBuilder: (context, index) {
-              final course = filteredPopular[index];
-              return CourseCard(
-                course: course,
-                onTap: () => _openCourseDetail(course.id),
-                overlay: WishlistHeartButton(course: course, size: 18),
-              );
-            },
-          ),
-        },
         // Closing slot. `placement` has three documented values and each needs
         // a home of its own: `adsFor` filters on exact placement, so a
         // `bottom`/`footer` ad with no strip to land in is fetched, kept, and
@@ -270,6 +200,112 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
         const AdvertisementStrip(
           screen: AdScreen.home,
           placement: AdPlacement.bottom,
+        ),
+      ],
+    );
+  }
+}
+
+/// One showcase rail: the backend's title, "See all" into search (scoped to
+/// the selected category, so it continues the same question), and the cards.
+/// The `featured` rail is the one drawn with the large-photo card.
+class _ShowcaseRailSection extends StatelessWidget {
+  const _ShowcaseRailSection({
+    required this.rail,
+    required this.courses,
+    required this.onCourseTap,
+    this.categoryId,
+  });
+
+  final ShowcaseRail rail;
+  final List<CourseModel> courses;
+  final int? categoryId;
+  final ValueChanged<int> onCourseTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppConstants.spacingLg),
+        SectionHeader(
+          title: rail.title,
+          actionLabel: 'See all',
+          onAction: () => context.pushNamed(
+            AppRoutes.search,
+            extra: SearchArgs(categoryId: categoryId),
+          ),
+        ),
+        const SizedBox(height: AppConstants.spacingMd),
+        CourseRail(
+          itemCount: courses.length,
+          itemBuilder: (context, index) {
+            final course = courses[index];
+            final overlay = WishlistHeartButton(course: course, size: 18);
+            return rail.isFeatured
+                ? FeaturedCourseCard(
+                    course: course,
+                    onTap: () => onCourseTap(course.id),
+                    overlay: overlay,
+                  )
+                : CourseCard(
+                    course: course,
+                    onTap: () => onCourseTap(course.id),
+                    overlay: overlay,
+                  );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// "Your interests" — the categories the student picked, as chips. A chip
+/// whose category has a real id scopes the rails to it, exactly like the
+/// category chips further down; one that arrived as a bare name is inert.
+class _InterestChips extends StatelessWidget {
+  const _InterestChips({
+    required this.interests,
+    required this.selectedId,
+    required this.onSelected,
+  });
+
+  final List<CategoryModel> interests;
+  final int? selectedId;
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Your interests',
+          style: context.textTheme.labelMedium?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: AppConstants.spacingSm),
+        Wrap(
+          spacing: AppConstants.spacingSm,
+          runSpacing: AppConstants.spacingSm,
+          children: [
+            for (final interest in interests)
+              ChoiceChip(
+                label: Text(interest.title),
+                selected: interest.id != 0 && interest.id == selectedId,
+                onSelected: interest.id == 0
+                    ? null
+                    : (_) => onSelected(interest.id),
+                labelStyle: context.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+          ],
         ),
       ],
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../../config/index.dart';
 import '../../../../core/index.dart';
@@ -171,6 +172,10 @@ class _TransactionBody extends StatelessWidget {
         const _SectionLabel('Payment details'),
         const SizedBox(height: AppConstants.spacingSm),
         _LedgerCard(rows: _ledgerRows),
+        if (transaction.invoiceAvailable) ...[
+          const SizedBox(height: AppConstants.spacingMd),
+          _InvoiceDownloadButton(transactionId: transaction.id),
+        ],
         // Manual (QR) checkout only — the student's uploaded proof and, once
         // staff attach one, the official invoice. Both are signed,
         // time-limited image URLs, previewable and downloadable in place.
@@ -356,6 +361,83 @@ class _CourseCard extends StatelessWidget {
   }
 }
 
+/// "Download invoice" — fetches the PDF and hands it to the system share
+/// sheet, which is where "save to Files" / "open in a PDF reader" live.
+///
+/// The invoice is served behind the session token, so it can't simply be
+/// opened as a link in the browser the way a signed image URL can.
+class _InvoiceDownloadButton extends StatefulWidget {
+  const _InvoiceDownloadButton({required this.transactionId});
+
+  final int transactionId;
+
+  @override
+  State<_InvoiceDownloadButton> createState() => _InvoiceDownloadButtonState();
+}
+
+class _InvoiceDownloadButtonState extends State<_InvoiceDownloadButton> {
+  bool _busy = false;
+
+  Future<void> _download() async {
+    if (_busy) return;
+    // Read before the await: iPad anchors its share popover to these bounds.
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box != null && box.hasSize
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
+    setState(() => _busy = true);
+    final result = await context
+        .read<TransactionDetailCubit>()
+        .downloadInvoice();
+    if (!mounted) return;
+    setState(() => _busy = false);
+
+    final bytes = result.dataOrNull;
+    if (bytes == null) {
+      context.showSnackBar(
+        result.when(
+          success: (_) => "Couldn't download the invoice",
+          failure: (f) => f.displayMessage,
+        ),
+        isError: true,
+      );
+      return;
+    }
+    final name = 'invoice-${widget.transactionId}.pdf';
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(bytes, mimeType: 'application/pdf', name: name),
+          ],
+          fileNameOverrides: [name],
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (e, st) {
+      AppLogger.e(
+        'Invoice share failed',
+        name: 'WALLET',
+        error: e,
+        stackTrace: st,
+      );
+      if (mounted) {
+        context.showSnackBar("Couldn't open the invoice", isError: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomButton.outlined(
+      text: 'Download invoice',
+      icon: const Icon(Icons.download_rounded, size: 18),
+      isLoading: _busy,
+      onPressed: _busy ? null : _download,
+    );
+  }
+}
+
 class _AttachmentLabel extends StatelessWidget {
   const _AttachmentLabel(this.label);
 
@@ -418,10 +500,16 @@ class _StatusHero extends StatelessWidget {
             AppColors.successColor(context),
             'Completed',
           )
+        // A rejected proof arrives as `status: failed` — say what actually
+        // happened rather than letting it read as a gateway failure.
+        : transaction.isRejected
+        ? (Icons.money_off_rounded, colors.error, 'Rejected')
         : transaction.isFailed
         ? (Icons.money_off_rounded, colors.error, 'Failed')
         : transaction.isAwaitingReview
-        ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Awaiting review')
+        ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'In review')
+        : transaction.isAwaitingProof
+        ? (Icons.upload_file_rounded, AppColors.ratingText, 'Awaiting proof')
         : transaction.isPending
         ? (Icons.hourglass_top_rounded, AppColors.ratingText, 'Pending')
         : transaction.isRefunded

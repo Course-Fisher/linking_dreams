@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import 'profile_service.dart';
@@ -17,12 +21,42 @@ class ProfileServiceImpl implements ProfileService {
 
   @override
   Future<Result<StudentModel>> updateProfile({
+    String? name,
     String? phoneNumber,
+    String? whatsappNumber,
     String? bio,
+    String? academic,
+    DateTime? dateOfBirth,
+    String? address,
   }) {
     return _apiClient.patch<StudentModel>(
       ApiEndpoints.studentsMe,
-      data: {'phoneNumber': ?phoneNumber, 'bio': ?bio},
+      data: {
+        'name': ?name,
+        'phoneNumber': ?phoneNumber,
+        'whatsappNumber': ?whatsappNumber,
+        'bio': ?bio,
+        'academic': ?academic,
+        if (dateOfBirth != null)
+          'dateOfBirth': dateOfBirth.toIso8601String().substring(0, 10),
+        'address': ?address,
+      },
+      parser: (json) => StudentModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  @override
+  Future<Result<StudentModel>> uploadAvatar(File file) async {
+    final form = FormData.fromMap({
+      'file': await MultipartFile.fromFile(
+        file.path,
+        filename: file.uri.pathSegments.last,
+        contentType: MultipartFile.lookupMediaType(file.path),
+      ),
+    });
+    return _apiClient.post<StudentModel>(
+      ApiEndpoints.studentsMeAvatar,
+      data: form,
       parser: (json) => StudentModel.fromJson(json as Map<String, dynamic>),
     );
   }

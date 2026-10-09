@@ -181,9 +181,11 @@ class _FloatingNavBarState extends State<_FloatingNavBar> {
       selectedIcon: Icons.home_rounded,
       label: 'Home',
     ),
+    // A magnifying glass, not a compass: the tab is where search lives, and
+    // the compass read as "map" to people looking for it.
     (
-      icon: Icons.explore_outlined,
-      selectedIcon: Icons.explore_rounded,
+      icon: Icons.search_rounded,
+      selectedIcon: Icons.saved_search_rounded,
       label: 'Explore',
     ),
     (

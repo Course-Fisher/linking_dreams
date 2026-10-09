@@ -18,6 +18,10 @@ class PaymentTransactionModel {
     this.invoiceImage,
     this.remarks,
     this.adminRemarks,
+    this.paymentState,
+    this.invoiceAvailable = false,
+    this.refundStatus,
+    this.canRequestRefund,
   });
 
   final int id;
@@ -66,6 +70,31 @@ class PaymentTransactionModel {
   /// (rejected). Not terminal: a fresh `intent` call starts a new attempt.
   final String? adminRemarks;
 
+  /// Where the payment itself stands: `awaiting_proof`, `in_review`,
+  /// `approved`, `rejected` or `refunded`. Finer than [status], which folds a
+  /// rejected proof into `failed` — prefer this for anything the student reads.
+  final String? paymentState;
+
+  /// The payment is approved and worth more than nothing, so
+  /// `GET /transactions/:id/invoice` will return a PDF (it answers `400`
+  /// otherwise).
+  final bool invoiceAvailable;
+
+  /// The latest refund request's status (`pending` / `approved` / `rejected`),
+  /// or null when none was filed. **List rows only** — `GET /transactions/:id`
+  /// doesn't send it.
+  final String? refundStatus;
+
+  /// Whether a refund can be requested right now — true again after a
+  /// rejected request. **List rows only**; null when the payload didn't say.
+  final bool? canRequestRefund;
+
+  /// An admin turned the payment proof down.
+  bool get isRejected => paymentState == 'rejected';
+
+  /// An order with no proof uploaded against it yet.
+  bool get isAwaitingProof => paymentState == 'awaiting_proof';
+
   bool get isPending => status == 'pending';
   bool get isCompleted => status == 'completed';
   bool get isFailed => status == 'failed';
@@ -76,7 +105,34 @@ class PaymentTransactionModel {
 
   /// Manual (QR) checkout only — proof was submitted and is awaiting admin
   /// review (still `pending`, but no longer just "waiting for the student").
-  bool get isAwaitingReview => isPending && paymentProofUrl != null;
+  bool get isAwaitingReview => paymentState == null
+      ? isPending && paymentProofUrl != null
+      : paymentState == 'in_review';
+
+  /// Folds the list-only fields of [row] (the same order, as `GET
+  /// /transactions` returned it) into this detail payload.
+  PaymentTransactionModel withListFields(PaymentTransactionModel row) =>
+      PaymentTransactionModel(
+        id: id,
+        status: status,
+        courseId: courseId,
+        courseTitle: courseTitle,
+        amount: amount,
+        originalAmount: originalAmount,
+        discountAmount: discountAmount,
+        createdAt: createdAt,
+        reviewedAt: reviewedAt,
+        paymentProofUrl: paymentProofUrl,
+        contactPhone: contactPhone,
+        billImage: billImage,
+        invoiceImage: invoiceImage,
+        remarks: remarks,
+        adminRemarks: adminRemarks,
+        paymentState: paymentState ?? row.paymentState,
+        invoiceAvailable: invoiceAvailable || row.invoiceAvailable,
+        refundStatus: row.refundStatus ?? refundStatus,
+        canRequestRefund: row.canRequestRefund ?? canRequestRefund,
+      );
 
   static int? _parseInt(dynamic v) {
     if (v is num) return v.toInt();
@@ -128,6 +184,18 @@ class PaymentTransactionModel {
                   json['cancellationReason'] ??
                   json['cancellation_reason'])
               ?.toString(),
+      paymentState: (json['paymentState'] ?? json['payment_state'])
+          ?.toString()
+          .trim()
+          .toLowerCase(),
+      invoiceAvailable:
+          (json['invoiceAvailable'] ?? json['invoice_available']) == true,
+      refundStatus: (json['refundStatus'] ?? json['refund_status'])
+          ?.toString()
+          .trim()
+          .toLowerCase(),
+      canRequestRefund:
+          (json['canRequestRefund'] ?? json['can_request_refund']) as bool?,
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import '../services/index.dart';
@@ -142,7 +144,26 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
         transaction: transaction,
       ),
     );
-    await _loadRefund(transaction);
+    await Future.wait([_loadRefund(transaction), _loadListFields(transaction)]);
+  }
+
+  /// `canRequestRefund` and `refundStatus` are only sent on `GET
+  /// /transactions`, not on the single-order endpoint this screen loads from —
+  /// so the order's own list row is looked up and folded in. Best effort: on
+  /// failure the refund card falls back to the client-side rules.
+  Future<void> _loadListFields(PaymentTransactionModel transaction) async {
+    if (transaction.canRequestRefund != null) return;
+    final result = await _service.fetchMyTransactions();
+    if (isClosed) return;
+    final rows = result.dataOrNull;
+    if (rows == null) return;
+    for (final row in rows) {
+      if (row.id != transaction.id) continue;
+      final current = state.transaction;
+      if (current == null || current.id != row.id) return;
+      safeEmit(state.copyWith(transaction: current.withListFields(row)));
+      return;
+    }
   }
 
   /// Looks up the refund request filed against this order, so the screen can
@@ -172,6 +193,17 @@ class TransactionDetailCubit extends AppCubit<TransactionDetailState> {
       );
     }
     safeEmit(state.copyWith(refund: refund, refundChecked: true));
+  }
+
+  /// The invoice PDF for the order on screen. Only worth calling when
+  /// [PaymentTransactionModel.invoiceAvailable] — the endpoint answers `400`
+  /// for anything that isn't an approved payment.
+  Future<Result<Uint8List>> downloadInvoice() async {
+    final id = state.transaction?.id;
+    if (id == null) {
+      return const Result.failure(Failure.notFound('Payment not found.'));
+    }
+    return _service.downloadInvoice(id);
   }
 
   /// Folds a just-filed request into the screen, so the refund card flips from

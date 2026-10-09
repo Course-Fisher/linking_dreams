@@ -53,20 +53,41 @@ class LearnState {
   /// Whether a locked class can actually be bought out of right now: there's a
   /// bundle covering it and the student doesn't already own that bundle. (An
   /// owned bundle over a still-locked module means the backend hasn't caught
-  /// up — selling it twice is the one thing not to do.)
+  /// up — selling it twice is the one thing not to do.) A bundle whose
+  /// payment is already in review isn't for sale either.
   bool canUnlock(int moduleId) {
     final bundle = bundleFor(moduleId);
-    return bundle != null && !bundle.isOwned;
+    return bundle != null && !bundle.isOwned && !bundle.isInReview;
+  }
+
+  /// The student's open payment covering [moduleId], when its proof is in and
+  /// an admin is reviewing it — the hero says so instead of asking for money
+  /// twice. Read off the bundle rows (`pendingPayment` is on each).
+  PendingPaymentModel? paymentInReviewFor(int moduleId) {
+    final bundle = bundleFor(moduleId);
+    final pending = bundle?.pendingPayment;
+    return pending != null && pending.isInReview ? pending : null;
+  }
+
+  /// The payment-slot card's own open order, when its proof is in review: the
+  /// next installment's `pendingPayment`.
+  PendingPaymentModel? get nextPaymentInReview {
+    for (final bundle in bundles) {
+      if (bundle.isOwned) continue;
+      final pending = bundle.pendingPayment;
+      if (pending != null && pending.isInReview) return pending;
+    }
+    return null;
   }
 
   /// The next installment still for sale — lowest `order` among the ones this
-  /// student doesn't own. What a `payment` card is asking them to buy: it
+  /// student doesn't own (and isn't waiting on an admin for). What a `payment` card is asking them to buy: it
   /// names no price of its own, so the course's own purchase ladder is the
   /// only place one can come from. Null once everything is paid for.
   CourseBundleModel? get nextPayableBundle {
     CourseBundleModel? next;
     for (final bundle in bundles) {
-      if (bundle.isOwned) continue;
+      if (bundle.isOwned || bundle.isInReview) continue;
       if (next == null || bundle.order < next.order) next = bundle;
     }
     return next;

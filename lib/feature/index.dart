@@ -10,6 +10,7 @@ export 'navigation/index.dart';
 export 'notification/index.dart';
 export 'onboarding/index.dart';
 export 'profile/index.dart';
+export 'support/index.dart';
 export 'wallet/index.dart';
 export 'webview/index.dart';
 export 'wishlist/index.dart';

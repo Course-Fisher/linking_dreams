@@ -18,4 +18,12 @@ class LearningServiceImpl implements LearningService {
       parser: (json) => parseJsonList(json, EnrollmentModel.fromJson),
     );
   }
+
+  @override
+  Future<Result<List<CertificateModel>>> fetchCertificates() {
+    return _apiClient.get<List<CertificateModel>>(
+      ApiEndpoints.certificates,
+      parser: (json) => parseJsonList(json, CertificateModel.fromJson),
+    );
+  }
 }

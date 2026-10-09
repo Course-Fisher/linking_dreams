@@ -15,6 +15,10 @@ enum RefundBlocker {
 
   /// A request is already filed and waiting on (or settled by) a reviewer.
   alreadyRequested,
+
+  /// The server says no (`canRequestRefund: false`) for a reason this client
+  /// can't name from what it holds.
+  notAllowed,
 }
 
 /// The verdict for one order: whether "Request a refund" is offered, and the
@@ -51,6 +55,9 @@ class RefundEligibility {
           'closed. Contact support if you think this is a mistake.',
     RefundBlocker.alreadyRequested =>
       'You\'ve already requested a refund for this order.',
+    RefundBlocker.notAllowed =>
+      'A refund can\'t be requested for this order right now. Contact '
+          'support if you think this is a mistake.',
   };
 }
 
@@ -97,6 +104,13 @@ abstract final class RefundPolicy {
     RefundModel? existing,
     DateTime? now,
   }) {
+    // `canRequestRefund` is the backend's own answer — it knows the real
+    // window, and that a rejected request may be filed again. The local rules
+    // below stand in when the payload didn't carry it, and name the reason
+    // when the answer is no.
+    final allowed = transaction.canRequestRefund;
+    if (allowed == true) return const RefundEligibility.eligible();
+
     if (!transaction.isCompleted) {
       return const RefundEligibility.blocked(RefundBlocker.notPaid);
     }
@@ -114,11 +128,18 @@ abstract final class RefundPolicy {
 
     // No payment date means no way to age the order here; let the server rule.
     final paidAt = transaction.createdAt;
-    if (paidAt == null) return const RefundEligibility.eligible();
+    if (paidAt == null) {
+      return allowed == false
+          ? const RefundEligibility.blocked(RefundBlocker.notAllowed)
+          : const RefundEligibility.eligible();
+    }
 
     final elapsed = (now ?? DateTime.now()).difference(paidAt).inDays;
     if (elapsed >= windowDays) {
       return const RefundEligibility.blocked(RefundBlocker.windowClosed);
+    }
+    if (allowed == false) {
+      return const RefundEligibility.blocked(RefundBlocker.notAllowed);
     }
     return RefundEligibility.eligible(daysLeft: windowDays - elapsed);
   }

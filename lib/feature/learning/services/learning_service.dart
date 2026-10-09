@@ -7,4 +7,7 @@ abstract interface class LearningService {
     int page = 1,
     int limit = 20,
   });
+
+  /// `GET /certificates` — every certificate issued to the signed-in student.
+  Future<Result<List<CertificateModel>>> fetchCertificates();
 }

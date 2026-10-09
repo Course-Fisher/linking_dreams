@@ -8,6 +8,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 enum SocialProvider {
   google(AppAssets.googleLogo, monochrome: false, label: 'Google'),
   apple(AppAssets.appleLogo, monochrome: true, label: 'Apple');
+
   // Facebook sign-in is disabled for now — re-enable by uncommenting.
   // facebook(AppAssets.facebookLogo, monochrome: false, label: 'Facebook');
 

@@ -4,6 +4,7 @@ import '../../../core/utils/html_text.dart';
 import 'category_model.dart';
 import 'course_section_summary.dart';
 import 'instructor_model.dart';
+import 'pending_payment_model.dart';
 import 'teacher_model.dart';
 
 enum CourseLevel { beginner, intermediate, advanced, unknown }
@@ -64,6 +65,41 @@ CourseType _typeFromJson(String? value) => switch (value) {
   _ => CourseType.unknown,
 };
 
+/// `freeTrial` on a course: whether it can be started without paying, and how
+/// many classes the trial opens.
+class CourseFreeTrial {
+  const CourseFreeTrial({required this.available, this.classCount});
+
+  final bool available;
+  final int? classCount;
+
+  static CourseFreeTrial? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    return CourseFreeTrial(
+      available: json['available'] as bool? ?? false,
+      classCount: (json['classCount'] as num?)?.toInt(),
+    );
+  }
+}
+
+/// `courseIncludes` as a flat list of lines. Tolerates plain strings and
+/// `{ label | title | text }` objects, and drops blanks.
+List<String>? _includesFromJson(Object? json) {
+  if (json is! List) return null;
+  final lines = <String>[];
+  for (final item in json) {
+    final text = switch (item) {
+      final String s => s,
+      final Map<dynamic, dynamic> m =>
+        (m['label'] ?? m['title'] ?? m['text'] ?? m['name'])?.toString(),
+      _ => null,
+    };
+    final trimmed = text?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) lines.add(trimmed);
+  }
+  return lines;
+}
+
 /// A course as returned by `GET /courses`, `/courses/recommended` and
 /// `/courses/:id` (list/recommended shape — `sections` is detail-only).
 class CourseModel {
@@ -112,6 +148,14 @@ class CourseModel {
     this.endDate,
     this.durationValue,
     this.durationUnit,
+    this.effectivePriceRaw,
+    this.originalPriceRaw,
+    this.hasDiscountRaw,
+    this.freeTrial,
+    this.pendingPayment,
+    this.promotionalVideoKind,
+    this.shareUrl,
+    this.courseIncludes,
   });
 
   final int id;
@@ -226,17 +270,49 @@ class CourseModel {
   final int? durationValue;
   final String? durationUnit;
 
+  /// The server's own pricing verdict (`effectivePrice`, `originalPrice`,
+  /// `hasDiscount`) — what the student actually pays, already accounting for
+  /// any running discount. Read them through [displayPrice], [originalPrice]
+  /// and [hasDiscount], which fall back to [price]/[discountedPrice] on a
+  /// payload that predates these fields.
+  final String? effectivePriceRaw;
+  final String? originalPriceRaw;
+  final bool? hasDiscountRaw;
+
+  /// Whether the course can be started for free, and how many classes that
+  /// covers. Null on a payload that doesn't say.
+  final CourseFreeTrial? freeTrial;
+
+  /// The caller's open manual payment for this course, or null when there is
+  /// none.
+  final PendingPaymentModel? pendingPayment;
+
+  /// What [promotionalVideo] points at: `youtube`, `vimeo` or `file`. Null
+  /// when the backend didn't classify it — fall back to sniffing the URL.
+  final String? promotionalVideoKind;
+
+  /// The public link to this course, for the share sheet.
+  final String? shareUrl;
+
+  /// "This course includes" bullet points, as the admin wrote them.
+  final List<String>? courseIncludes;
+
+  /// Whether a free trial is on offer for this course.
+  bool get hasFreeTrial => freeTrial?.available ?? false;
+
   /// [description] with its HTML markup stripped, ready for a plain `Text`.
   /// The API returns rich text (`<p>…</p>`), and the app has no HTML renderer.
   String get descriptionText => stripHtml(description);
 
   /// The price to show front-and-centre: the discounted price when present,
   /// else the base price.
-  double? get displayPrice => double.tryParse(discountedPrice ?? price ?? '');
+  double? get displayPrice =>
+      double.tryParse(effectivePriceRaw ?? discountedPrice ?? price ?? '');
 
-  double? get originalPrice => double.tryParse(price ?? '');
+  double? get originalPrice => double.tryParse(originalPriceRaw ?? price ?? '');
 
-  bool get hasDiscount => discountedPrice != null && discountedPrice != price;
+  bool get hasDiscount =>
+      hasDiscountRaw ?? (discountedPrice != null && discountedPrice != price);
 
   /// Discount as a whole-number percentage (e.g. 34 for "34% off"), or null
   /// when there's no discount / not enough price data to compute it.
@@ -450,6 +526,16 @@ class CourseModel {
         json['durationValue'] ?? json['duration_value'] ?? json['duration'],
       ),
       durationUnit: (json['durationUnit'] ?? json['duration_unit']) as String?,
+      effectivePriceRaw: json['effectivePrice']?.toString(),
+      originalPriceRaw: json['originalPrice']?.toString(),
+      hasDiscountRaw: json['hasDiscount'] as bool?,
+      freeTrial: CourseFreeTrial.fromJson(json['freeTrial']),
+      pendingPayment: PendingPaymentModel.fromJson(json['pendingPayment']),
+      promotionalVideoKind: (json['promotionalVideoKind'] as String?)
+          ?.trim()
+          .toLowerCase(),
+      shareUrl: _firstNonEmpty(json, const ['shareUrl', 'share_url']),
+      courseIncludes: _includesFromJson(json['courseIncludes']),
       relatedCourses:
           (json['relatedCourses'] ??
                   json['alsoBought'] ??

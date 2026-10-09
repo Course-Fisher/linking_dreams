@@ -125,7 +125,9 @@ class _ManualPaymentSheetState extends State<ManualPaymentSheet> {
 
   Widget _buildForm(BuildContext context, ManualCheckoutState state) {
     final colors = context.colors;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    // Clears the keyboard *and* the gesture bar — `viewInsets` alone left the
+    // Submit button half under the home indicator.
+    final bottomInset = context.sheetBottomInset;
     final qrUrl = state.qr?.paymentQrImageUrl;
     final submitting = state.status == ManualCheckoutStatus.submittingProof;
 

@@ -12,6 +12,11 @@ abstract interface class HomeService {
   /// no server-side filter.
   Future<Result<List<CourseModel>>> fetchFeatured();
 
+  /// `GET /courses/showcase` — the Home rails as the admin configured them,
+  /// scoped to [categoryId] when the student picked a chip. Falls back to the
+  /// older per-rail endpoints when the showcase endpoint isn't available.
+  Future<Result<ShowcaseModel>> fetchShowcase({int? categoryId});
+
   /// `GET /instructors/:id` — a single instructor's full profile, including
   /// their embedded `courses`.
   Future<Result<InstructorModel>> fetchInstructor(String id);

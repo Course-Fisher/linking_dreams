@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
 import '../../../core/index.dart';
 import '../models/index.dart';
 import 'payment_service.dart';
@@ -141,5 +145,26 @@ class PaymentServiceImpl implements PaymentService {
         return PaymentTransactionModel.fromJson(row);
       },
     );
+  }
+
+  @override
+  Future<Result<Uint8List>> downloadInvoice(int id) async {
+    // A PDF, not JSON — so this goes through the raw client with a bytes
+    // response type rather than the JSON-parsing helpers.
+    try {
+      final response = await _apiClient.raw.get<List<int>>(
+        ApiEndpoints.transactionInvoice(id),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty) {
+        return const Result.failure(
+          Failure.unknown('The invoice came back empty. Please try again.'),
+        );
+      }
+      return Result.success(Uint8List.fromList(bytes));
+    } catch (e) {
+      return Result.failure(mapErrorToFailure(e));
+    }
   }
 }

@@ -20,7 +20,7 @@ Future<void> shareCourse(BuildContext context, CourseModel course) async {
         text: courseShareText(course),
         subject: course.title,
         sharePositionOrigin: origin,
-      )
+      ),
     );
   } on MissingPluginException catch (e, st) {
     // The app binary predates the share_plus plugin: a hot reload/restart
@@ -55,11 +55,15 @@ String courseShareText(CourseModel course) {
           final p? => 'Rs. ${p.toStringAsFixed(0)}',
           null => null,
         };
+  final link = course.shareUrl?.trim();
   return [
     'Check out "${course.title.trim()}" on ${AppConstants.appName}!',
     if (subtitle != null && subtitle.isNotEmpty) subtitle,
     if (teacher != null && teacher.isNotEmpty) 'By $teacher',
     ?price,
+    // The course's own public page first; the store link is the fallback for
+    // a payload that doesn't carry one.
+    if (link != null && link.isNotEmpty) link,
     'Get the app: ${AppConstants.playStoreUrl}',
   ].join('\n\n');
 }

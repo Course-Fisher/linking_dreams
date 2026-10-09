@@ -1,3 +1,4 @@
+import 'dart:io';
 // Headless smoke test for the new premium screens (My Learning + Wishlist).
 //
 // Swaps the network-backed services for fakes via the service locator, then
@@ -27,6 +28,7 @@ import 'package:course_fisher/feature/learn/index.dart';
 import 'package:course_fisher/feature/learning/index.dart';
 import 'package:course_fisher/feature/onboarding/index.dart';
 import 'package:course_fisher/feature/profile/index.dart';
+import 'package:course_fisher/feature/support/index.dart';
 import 'package:course_fisher/feature/wallet/index.dart';
 import 'package:course_fisher/feature/wishlist/index.dart';
 
@@ -307,6 +309,16 @@ class _FakeHomeService implements HomeService {
   );
 
   @override
+  Future<Result<ShowcaseModel>> fetchShowcase({int? categoryId}) async =>
+      Result.success(
+        ShowcaseModel.legacy(
+          recommended: (await fetchRecommended()).dataOrNull ?? const [],
+          popular: (await fetchPopular()).dataOrNull ?? const [],
+          featured: (await fetchFeatured()).dataOrNull ?? const [],
+        ),
+      );
+
+  @override
   Future<Result<List<CourseModel>>> fetchPopular() async => Result.success(
     emptyCourseSections
         ? const []
@@ -363,6 +375,19 @@ class _FakeHomeService implements HomeService {
 }
 
 class _FakeLearningService implements LearningService {
+  @override
+  Future<Result<List<CertificateModel>>> fetchCertificates() async =>
+      Result.success([
+        CertificateModel.fromJson({
+          'id': 1,
+          'courseId': 19,
+          'courseTitle': 'Full-Stack Web Development Bootcamp — 2026 cohort',
+          'uid': 'CF-2026-0001',
+          'url': 'https://cdn.example.com/certs/1.pdf',
+          'issuedAt': '2026-09-01T10:00:00.000Z',
+        }),
+      ]);
+
   /// Mirrors the current `GET /enrollments/history`: `progress` is an object of
   /// module counts, and the embedded course is a trimmed summary.
   @override
@@ -602,18 +627,31 @@ class _FakeProfileService implements ProfileService {
 
   @override
   Future<Result<StudentModel>> updateProfile({
+    String? name,
     String? phoneNumber,
+    String? whatsappNumber,
     String? bio,
+    String? academic,
+    DateTime? dateOfBirth,
+    String? address,
   }) async => Result.success(
     StudentModel.fromJson({
       'id': 'usr_1',
-      'name': 'Asha Sharma',
+      'name': name ?? 'Asha Sharma',
       'email': 'asha@example.com',
       'accountType': 'student',
       'phoneNumber': phoneNumber,
+      'whatsappNumber': whatsappNumber,
       'bio': bio,
+      'academic': academic,
+      'dateOfBirth': dateOfBirth?.toIso8601String(),
+      'address': address,
     }),
   );
+
+  @override
+  Future<Result<StudentModel>> uploadAvatar(File file) async =>
+      const Result.failure(Failure.unknown('not in this fake'));
 
   @override
   Future<Result<List<int>>> fetchPreferences() async => Result.success([4]);
@@ -630,6 +668,10 @@ class _FakeProfileService implements ProfileService {
 /// every open, so without this the screen awaits a real network call and never
 /// reaches its success state under test.
 class _FakePaymentService implements PaymentService {
+  @override
+  Future<Result<Uint8List>> downloadInvoice(int id) async =>
+      const Result.failure(Failure.unknown('not in this fake'));
+
   /// Orders keyed by course id — empty by default, so a course simply has no
   /// order. Populate it to exercise the payment-proof card.
   final Map<int, PaymentTransactionModel> transactionsByCourse = {};
@@ -1112,13 +1154,15 @@ class _FakeLearnService implements LearnService {
   Future<Result<AssignmentSubmissionModel>> submitAssignment(
     int assignmentId, {
     String notes = '',
-    List<FileRef> files = const [],
+    List<String> links = const [],
+    List<File> files = const [],
   }) async => Result.success(
     AssignmentSubmissionModel.fromJson({
       'id': 2,
       'assignmentId': assignmentId,
       'status': 'submitted',
-      'metadata': {'notes': notes},
+      'text': notes,
+      'links': links,
       'submittedAt': '2026-07-25T15:58:28.828Z',
     }),
   );
@@ -1383,7 +1427,7 @@ void _usePhoneViewport(WidgetTester tester) {
 
 /// Hosts [child] under ScreenUtilInit + a one-route GoRouter so
 /// BaseScaffoldWrapper's ScreenUtil and go_router lookups resolve.
-Widget _host(Widget child) {
+Widget _host(Widget child, {double textScale = 1.0}) {
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -1402,8 +1446,18 @@ Widget _host(Widget child) {
   );
   return ScreenUtilInit(
     designSize: const Size(375, 812),
-    builder: (context, _) =>
-        MaterialApp.router(theme: lightTheme(context), routerConfig: router),
+    builder: (context, _) => MaterialApp.router(
+      theme: lightTheme(context),
+      routerConfig: router,
+      // Mirrors the app's own text-scale clamp (see `app.dart`), so a
+      // layout test at 1.3 exercises the largest scale the app will draw.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child ?? const SizedBox.shrink(),
+      ),
+    ),
   );
 }
 
@@ -1454,6 +1508,39 @@ class _HangingOnboardingStore implements OnboardingStore {
   Future<void> markCompleted() async {}
 }
 
+/// Help & support content, so the screen lays out a contact card and FAQs
+/// rather than an empty state.
+class _FakeSupportService implements SupportService {
+  @override
+  Future<Result<List<FaqModel>>> fetchFaqs() async => Result.success([
+    FaqModel.fromJson({
+      'id': 1,
+      'question': 'How do I get a refund if I change my mind about a course?',
+      'answer':
+          'Open the payment from My Transactions and tap Request a '
+          'refund within 7 days of paying.',
+      'category': 'Payments',
+    }),
+    FaqModel.fromJson({
+      'id': 2,
+      'question': 'Where is my certificate?',
+      'answer': 'Profile → Certificates, once the last class ends.',
+      'category': 'Courses',
+    }),
+  ]);
+
+  @override
+  Future<Result<ContactInfoModel>> fetchContact() async => Result.success(
+    ContactInfoModel.fromJson({
+      'phone': '+977 9800000000',
+      'whatsapp': '+977 9800000000',
+      'email': 'support@coursefisher.com',
+      'address': 'Putalisadak, Kathmandu, Nepal',
+      'supportHours': 'Sun–Fri, 9 AM – 6 PM',
+    }),
+  );
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -1501,7 +1588,9 @@ void main() {
       ..unregister<PaymentService>()
       ..registerLazySingleton<PaymentService>(_FakePaymentService.new)
       ..unregister<RefundService>()
-      ..registerLazySingleton<RefundService>(_FakeRefundService.new);
+      ..registerLazySingleton<RefundService>(_FakeRefundService.new)
+      ..unregister<SupportService>()
+      ..registerLazySingleton<SupportService>(_FakeSupportService.new);
   });
 
   testWidgets('My Learning renders enrollments with progress', (tester) async {
@@ -1681,25 +1770,14 @@ void main() {
     expect(find.text('D1'), findsNothing);
     expect(find.text('D2'), findsNothing);
 
-    // Offer card is visible inline with OFFER tag and CTA.
+    // Offers belong to the day-wise list inside the course, never to the
+    // course page — the backend only sends them to enrolled students anyway.
     expect(
       find.text('You will get first 2 live classes for free'),
-      findsOneWidget,
+      findsNothing,
     );
-    // OFFER tag appears when the offer module is expanded.
-    await tester.ensureVisible(
-      find.text('You will get first 2 live classes for free'),
-    );
-    await tester.pump();
-    await tester.tap(
-      find.text('You will get first 2 live classes for free').first,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('OFFER'), findsOneWidget);
-    // `layout: "info"` has no CTA of its own, but an offer nobody can answer
-    // is a dead card — so it still gets a way to say yes.
-    expect(find.text("I'm interested"), findsOneWidget);
+    expect(find.text('OFFER'), findsNothing);
+    expect(find.text("I'm interested"), findsNothing);
 
     // The ad rides in the same feed and renders from the same `offerData`,
     // dressed as an ad and pointing off-platform. No `onPay` on this screen —
@@ -1983,8 +2061,8 @@ void main() {
   );
 
   testWidgets(
-    'Course detail: tapping an offer card\'s CTA posts /respond and settles '
-    'the button into its done state',
+    'Course detail: an offer card is not drawn on the course page, so nothing '
+    'can post /respond from here',
     (tester) async {
       _usePhoneViewport(tester);
       _signIn();
@@ -1995,31 +2073,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Expand the offer module first (vertical layout).
-      await tester.ensureVisible(
+      // Offers are answered from the day-wise list inside the course — see
+      // the Learn screen "Offer" tab test — not from the marketing page.
+      expect(
         find.text('You will get first 2 live classes for free'),
+        findsNothing,
       );
-      await tester.pump();
-      await tester.tap(
-        find.text('You will get first 2 live classes for free').first,
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      await tester.ensureVisible(find.text("I'm interested"));
-      await tester.pump();
-      await tester.tap(find.text("I'm interested"));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      // POST /courses/1/modules/27/respond fired exactly once…
-      expect(home.offerResponses, [
-        (courseId: 1, moduleId: 27, choiceId: null),
-      ]);
-      // …and the CTA is replaced by the responded state.
       expect(find.text("I'm interested"), findsNothing);
-      expect(find.text('Response recorded'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(home.offerResponses, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2034,18 +2095,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Under review'), findsOneWidget);
-      expect(find.text('Payment under review'), findsOneWidget);
+      expect(find.text('In review'), findsOneWidget);
+      expect(find.text('Your payment is in review'), findsOneWidget);
       // Still locked — a manual proof under review isn't "purchased" yet.
       expect(find.text('Ratings & reviews'), findsNothing);
 
-      await tester.tap(find.text('Payment under review'));
+      await tester.tap(find.text('Your payment is in review'));
       await tester.pump();
 
-      expect(
-        find.textContaining('Your payment is still under review'),
-        findsWidgets,
-      );
+      expect(find.textContaining('Your payment is in review'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2217,7 +2275,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Checkout'), findsOneWidget);
-      expect(find.text('CORE'), findsOneWidget);
+      // With a free trial plus one paid bundle, that bundle *is* the purchase
+      // — it reads as "Full course" and no synthetic full-course card doubles it.
+      expect(find.text('Full course'), findsOneWidget);
+      expect(find.text('CORE'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2240,14 +2301,17 @@ void main() {
       // course's own price) and nothing asks how to pay.
       expect(find.text('Rs. 0'), findsWidgets);
       expect(find.text('No payment needed'), findsOneWidget);
-      expect(find.textContaining("You'll be enrolled in FREE"), findsOneWidget);
+      expect(
+        find.textContaining("You'll be enrolled in Free trial"),
+        findsOneWidget,
+      );
       expect(find.text('Start a free trial'), findsOneWidget);
       expect(find.text('Manual transaction (pay via QR)'), findsNothing);
       expect(find.text('Coupon code (optional)'), findsNothing);
 
       // Selecting a paid bundle brings the payment step back and the header
       // follows the selection.
-      await tester.tap(find.text('CORE'));
+      await tester.tap(find.text('Full course'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -2331,9 +2395,10 @@ void main() {
       ],
     );
 
-    // The notice is *not* a course-page banner — it belongs to the daily
-    // section inside the course, not to someone deciding whether to buy.
-    expect(state.promoModules.map((m) => m.id), [27]);
+    // Neither the notice nor the offer is a course-page banner — both belong
+    // to the daily section inside the course, not to someone deciding
+    // whether to buy.
+    expect(state.promoModules.map((m) => m.id), isEmpty);
     // ...and it isn't a day either.
     expect(state.dayModules.map((m) => m.title), ['JS', 'CSS', 'HTML']);
   });
@@ -3297,13 +3362,13 @@ void main() {
     _usePhoneViewport(tester);
     _signIn();
 
-    // Course page: the offer banner still shows, the notice does not.
+    // Course page: neither the offer nor the notice shows.
     await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 1)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.text('You will get first 2 live classes for free'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Our Teacher will be absent today'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -3555,7 +3620,7 @@ void main() {
   });
 
   testWidgets(
-    'Learn screen opens on today\'s class, and a finished class still offers '
+    'Learn screen opens on today\'s class, and a finished class retires '
     'its join link while one with neither link says so',
     (tester) async {
       _usePhoneViewport(tester);
@@ -3578,8 +3643,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       // `status: completed` with a live link and `recordedClassUrl: ""` — the
-      // join link is the action, not a "recording is coming" placeholder.
-      expect(find.text('Join class'), findsOneWidget);
+      // class is over, so the stale join link is retired for the completed
+      // note rather than offered as if the class were still on.
+      expect(find.text('Live class is already completed'), findsOneWidget);
+      expect(find.text('Join class'), findsNothing);
       expect(find.text('Watch recording'), findsNothing);
       expect(find.text('Join class link not available yet'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -3769,7 +3836,10 @@ void main() {
       expect(cubit.state.selectedModuleId, 16);
       expect(cubit.state.submissionFor(4), isNull); // none yet
 
-      final ok = await cubit.submitAssignment(4, 'https://github.com/me/repo');
+      final ok = await cubit.submitAssignment(
+        4,
+        notes: 'https://github.com/me/repo',
+      );
       expect(ok, isTrue);
       expect(cubit.state.submissionFor(4)?.status, 'submitted');
       expect(cubit.state.submissionFor(4)?.notes, 'https://github.com/me/repo');
@@ -5228,6 +5298,146 @@ void main() {
         expect(at(AppRoutes.webViewPath, isGuest: guest), isNull);
         expect(at(AppRoutes.videoPlayerPath, isGuest: guest), isNull);
       }
+    });
+  });
+
+  // ── Responsive layouts ──────────────────────────────────────────────────────
+  // Every top-level screen, at every device class the app ships to, at the
+  // normal and the largest text scale the app draws. The only assertion is
+  // "nothing overflowed": a RenderFlex overflow is reported as a test
+  // exception, so any card, rail or row that doesn't fit a 320-wide phone or
+  // a tablet shows up here before it shows up on a device.
+  group('responsive layouts', () {
+    const viewports = <({String name, Size size})>[
+      (name: 'small phone', size: Size(320, 568)),
+      (name: 'android phone', size: Size(360, 780)),
+      (name: 'iphone', size: Size(375, 812)),
+      (name: 'large phone', size: Size(430, 932)),
+      (name: 'phone landscape', size: Size(844, 390)),
+      (name: 'tablet portrait', size: Size(768, 1024)),
+      (name: 'tablet landscape', size: Size(1024, 768)),
+    ];
+    const textScales = [1.0, 1.3];
+
+    Widget withProfile(Widget child) => BlocProvider<ProfileCubit>.value(
+      value: locator<ProfileCubit>()..ensureLoaded(),
+      child: child,
+    );
+    Widget withHome(Widget child) => MultiBlocProvider(
+      providers: [
+        BlocProvider<HomeCubit>.value(
+          value: locator<HomeCubit>()..ensureLoaded(),
+        ),
+        BlocProvider<AdvertisementCubit>.value(
+          value: locator<AdvertisementCubit>()..ensureLoaded(),
+        ),
+      ],
+      child: child,
+    );
+
+    final screens = <({String name, Widget Function() build})>[
+      (name: 'Home', build: () => withHome(const HomeScreen())),
+      (
+        name: 'Course detail',
+        build: () => const CourseDetailScreen(courseId: 1),
+      ),
+      (
+        name: 'Course detail (free trial)',
+        build: () => const CourseDetailScreen(courseId: 3),
+      ),
+      (
+        name: 'Learn',
+        build: () => const LearnScreen(courseId: 19, courseTitle: 'Bootcamp'),
+      ),
+      (name: 'My Learning', build: () => const MyLearningScreen()),
+      (name: 'Wishlist', build: () => const WishlistScreen()),
+      (name: 'Profile', build: () => const ProfileScreen()),
+      (
+        name: 'Edit profile',
+        build: () => withProfile(const EditProfileScreen()),
+      ),
+      (name: 'Help & support', build: () => const HelpSupportScreen()),
+      (name: 'Certificates', build: () => const CertificatesScreen()),
+      (
+        name: 'Transaction detail',
+        build: () => const TransactionDetailScreen(courseId: 22),
+      ),
+      (
+        name: 'Instructor profile',
+        build: () => const InstructorProfileScreen(instructorId: 'ins_1'),
+      ),
+    ];
+
+    for (final vp in viewports) {
+      for (final scale in textScales) {
+        for (final screen in screens) {
+          testWidgets('${screen.name} fits ${vp.name} @${scale}x', (
+            tester,
+          ) async {
+            tester.view.physicalSize = vp.size;
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.reset);
+            _signIn();
+            locator<WishlistCubit>().ensureLoaded();
+            await tester.pumpWidget(_host(screen.build(), textScale: scale));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 500));
+            // Scroll to the end too — a rail or row below the fold overflows
+            // just as badly as one above it.
+            final scrollable = find.byType(Scrollable);
+            if (scrollable.evaluate().isNotEmpty) {
+              await tester.drag(scrollable.first, const Offset(0, -4000));
+              await tester.pump(const Duration(milliseconds: 500));
+            }
+            expect(tester.takeException(), isNull);
+          });
+        }
+      }
+    }
+
+    testWidgets('the checkout sheet fits a small phone at 1.3x', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      _signIn();
+      await tester.pumpWidget(
+        _host(const CourseDetailScreen(courseId: 3), textScale: 1.3),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Enroll for free'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Checkout'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the assignment sheet fits a small phone at 1.3x', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: AssignmentSubmitSheet(
+              assignment: ModuleAssignmentModel.fromJson({
+                'id': 4,
+                'title': 'Build a responsive landing page with Flexbox',
+              }),
+              initialNotes: 'My notes',
+              initialLinks: const ['https://github.com/me/repo'],
+              onSubmit: (_) async => true,
+            ),
+          ),
+          textScale: 1.3,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
     });
   });
 }

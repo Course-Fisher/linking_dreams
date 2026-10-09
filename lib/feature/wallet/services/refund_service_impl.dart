@@ -83,6 +83,7 @@ class RefundServiceImpl implements RefundService {
       reason: refund.reason,
       amount: refund.amount,
       adminRemarks: refund.adminRemarks,
+      proofImage: refund.proofImage,
       createdAt: refund.createdAt,
       reviewedAt: refund.reviewedAt,
     );

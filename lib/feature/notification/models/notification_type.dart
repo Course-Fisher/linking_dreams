@@ -16,6 +16,7 @@ enum NotificationType {
   enrollment('enrollment'),
   transactionInitiated('transaction_initiated'),
   transactionCompleted('transaction_completed'),
+  transactionRejected('transaction_rejected'),
   refundApproved('refund_approved'),
   refundRejected('refund_rejected'),
   coursePublished('course_published'),
@@ -82,6 +83,7 @@ enum NotificationType {
     NotificationType.enrollment,
     NotificationType.transactionInitiated,
     NotificationType.transactionCompleted,
+    NotificationType.transactionRejected,
     NotificationType.refundApproved,
     NotificationType.refundRejected,
     NotificationType.coursePublished,
@@ -170,6 +172,7 @@ enum NotificationPreferenceKey {
     {
       NotificationType.transactionInitiated,
       NotificationType.transactionCompleted,
+      NotificationType.transactionRejected,
       NotificationType.refundApproved,
       NotificationType.refundRejected,
     },

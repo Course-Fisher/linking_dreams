@@ -802,6 +802,11 @@ class _CourseIncludes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = <({IconData icon, String label})>[];
+    // The admin's own list (`courseIncludes`) leads; the derived counts below
+    // only fill in for a course that doesn't carry one.
+    for (final line in course.courseIncludes ?? const <String>[]) {
+      rows.add((icon: Icons.check_circle_outline_rounded, label: line));
+    }
     final duration = course.formattedDuration;
     if (duration != null) {
       rows.add((
@@ -855,17 +860,33 @@ class _CourseIncludes extends StatelessWidget {
   }
 }
 
-/// "Requirements" bullet list.
-class _Requirements extends StatelessWidget {
+/// "Requirements" bullet list — collapsed to the first few, like "What
+/// you'll learn", so a long prerequisites list doesn't push the curriculum
+/// off the page.
+class _Requirements extends StatefulWidget {
   const _Requirements({required this.course});
 
   final CourseModel course;
 
   @override
+  State<_Requirements> createState() => _RequirementsState();
+}
+
+class _RequirementsState extends State<_Requirements> {
+  static const _collapsedCount = 3;
+
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
-    final items = course.requirements;
-    if (items == null || items.isEmpty) return const SizedBox.shrink();
+    final all = widget.course.requirements;
+    if (all == null || all.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
+    final collapsible = all.length > _collapsedCount + 1;
+    final items = collapsible && !_expanded
+        ? all.take(_collapsedCount).toList()
+        : all;
+    final hidden = all.length - _collapsedCount;
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
       child: Column(
@@ -900,6 +921,28 @@ class _Requirements extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+          if (collapsible) ...[
+            const SizedBox(height: AppConstants.spacingXs),
+            TextButton.icon(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: colors.primary,
+              ),
+              iconAlignment: IconAlignment.end,
+              icon: AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+              label: Text(
+                _expanded ? 'Show less' : 'Show $hidden more',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ],
@@ -1802,6 +1845,21 @@ class _BottomCta extends StatelessWidget {
       _goToCourse(context);
       return;
     }
+    // `pendingPayment` is the backend's own word on an open manual order:
+    // proof still owed → straight back to the upload for that order; proof in
+    // → nothing to do but wait.
+    final pending = course.pendingPayment;
+    if (pending != null && pending.isInReview) {
+      context.showSnackBar(
+        'Your payment is in review. '
+        "We'll notify you once it's verified.",
+      );
+      return;
+    }
+    if (pending != null && pending.isAwaitingProof) {
+      context.read<ManualCheckoutCubit>().resumeProof(pending.transactionId);
+      return;
+    }
     // A manual/QR payment proof is with an admin — there's no gateway to poll,
     // so re-fetching wouldn't tell us anything new; just remind the student.
     if (state.isPendingVerification) {
@@ -1965,6 +2023,15 @@ class _BottomCta extends StatelessWidget {
     // the checkout sheet.
     final hasFreeOption =
         course.isFree || state.bundles.any((bundle) => bundle.priceValue == 0);
+    // A free trial is advertised as such, with the real price beside it so
+    // "free" never reads as the whole course being free.
+    final freeTrial = !course.isFree && course.hasFreeTrial;
+    final pending = course.pendingPayment;
+    final inReview =
+        !state.hasPurchased &&
+        (pending?.isInReview ?? state.isPendingVerification);
+    final awaitingProof =
+        !state.hasPurchased && (pending?.isAwaitingProof ?? false);
     // Excludes owners and payments in flight (see the getter), so this branch
     // can be read first without stealing their CTA.
     final closed = state.isEnrollmentClosed;
@@ -2013,9 +2080,10 @@ class _BottomCta extends StatelessWidget {
                           ? 'Enrollment'
                           : state.hasPurchased ||
                                 state.isPaymentPending ||
-                                state.isPendingVerification
+                                inReview ||
+                                awaitingProof
                           ? 'Status'
-                          : hasFreeOption
+                          : hasFreeOption && !freeTrial
                           ? 'Price'
                           : 'Total',
                       style: context.textTheme.labelSmall?.copyWith(
@@ -2041,9 +2109,17 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if (state.isPendingVerification)
+                    else if (inReview)
                       Text(
-                        'Under review',
+                        'In review',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          color: AppColors.ratingStar,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      )
+                    else if (awaitingProof)
+                      Text(
+                        'Proof needed',
                         style: context.textTheme.titleMedium?.copyWith(
                           color: AppColors.ratingStar,
                           fontWeight: FontWeight.w800,
@@ -2057,7 +2133,7 @@ class _BottomCta extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       )
-                    else if (hasFreeOption || display == null)
+                    else if ((hasFreeOption && !freeTrial) || display == null)
                       Text(
                         'Free',
                         style: context.textTheme.titleMedium?.copyWith(
@@ -2150,10 +2226,14 @@ class _BottomCta extends StatelessWidget {
                                     ? 'Enrollment closed'
                                     : state.hasPurchased
                                     ? 'Go to course'
-                                    : state.isPendingVerification
-                                    ? 'Payment under review'
+                                    : inReview
+                                    ? 'Your payment is in review'
+                                    : awaitingProof
+                                    ? 'Upload payment proof'
                                     : state.isPaymentPending
                                     ? 'Check payment status'
+                                    : freeTrial
+                                    ? 'Start free trial'
                                     : hasFreeOption
                                     ? 'Enroll for free'
                                     : 'Enroll now',

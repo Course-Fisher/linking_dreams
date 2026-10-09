@@ -43,11 +43,6 @@ class CourseListTile extends StatelessWidget {
                     ),
                     child: CourseThumbnail(url: course.thumbnail),
                   ),
-                  Positioned(
-                    left: 4,
-                    top: 4,
-                    child: CourseLevelBadge(level: course.level),
-                  ),
                 ],
               ),
             ),
