@@ -14,6 +14,8 @@ enum CourseType { online, offline, private, unknown }
 /// preview endpoint's `myEnrollmentStatus`.
 ///
 /// * [active] — purchased/enrolled, content and the "Explore" extras unlock.
+/// * [completed] — enrolled and finished. Still an owner: everything [active]
+///   unlocks stays unlocked, reviewing included.
 /// * [paymentPending] — an order exists but the gateway hasn't confirmed yet;
 ///   don't unlock, and surface a "payment processing" CTA instead of "Enroll".
 /// * [pendingVerification] — a manual/QR payment proof was submitted and is
@@ -22,11 +24,17 @@ enum CourseType { online, offline, private, unknown }
 /// * [none] — not bought (also what guests get, since the field comes back null).
 enum MyEnrollmentStatus {
   active,
+  completed,
   paymentPending,
   pendingVerification,
   none;
 
   bool get isActive => this == MyEnrollmentStatus.active;
+
+  /// Enrolled, whether still in progress or finished — mirrors the enrollment
+  /// history, where access is granted while `active`/`completed`.
+  bool get isEnrolled =>
+      this == MyEnrollmentStatus.active || this == MyEnrollmentStatus.completed;
   bool get isPaymentPending => this == MyEnrollmentStatus.paymentPending;
   bool get isPendingVerification =>
       this == MyEnrollmentStatus.pendingVerification;
@@ -35,6 +43,7 @@ enum MyEnrollmentStatus {
 MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) => switch (value
     as String?) {
   'active' => MyEnrollmentStatus.active,
+  'completed' => MyEnrollmentStatus.completed,
   'payment_pending' || 'paymentPending' => MyEnrollmentStatus.paymentPending,
   'pending_verification' ||
   'pendingVerification' => MyEnrollmentStatus.pendingVerification,

@@ -73,7 +73,7 @@ class CourseDetailState {
   /// The "Explore" extras unlock once the student owns the course.
   ///
   /// The preview endpoint's `myEnrollmentStatus` is the sole source of truth.
-  bool get hasPurchased => course?.myEnrollmentStatus.isActive ?? false;
+  bool get hasPurchased => course?.myEnrollmentStatus.isEnrolled ?? false;
 
   /// An order exists but the gateway hasn't confirmed it yet — the CTA shows
   /// "Payment processing" instead of offering to enroll again.

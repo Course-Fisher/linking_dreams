@@ -138,9 +138,12 @@ class _CourseDetailContentState extends State<_CourseDetailContent> {
             ),
             const SizedBox(width: AppConstants.spacingSm),
           ],
-          _GlassButton(
-            icon: Icons.share_outlined,
-            onTap: () => context.showSnackBar('Sharing coming soon'),
+          // Builder so the share sheet anchors to this button on iPad.
+          Builder(
+            builder: (buttonContext) => _GlassButton(
+              icon: Icons.share_outlined,
+              onTap: () => shareCourse(buttonContext, course),
+            ),
           ),
           const SizedBox(width: AppConstants.spacingSm),
           Padding(

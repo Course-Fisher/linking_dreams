@@ -25,6 +25,13 @@ abstract final class AppConstants {
   static const String deleteAccountUrl =
       'https://dashboard.coursefisher.com/delete-account';
 
+  /// Where a shared course link sends people. Courses have no public web page
+  /// yet and the `linkingdreams://` scheme isn't tappable in chat apps, so
+  /// shares point at the store listing. Swap in a per-course web URL here
+  /// once one exists.
+  static const String playStoreUrl =
+      'https://play.google.com/store/apps/details?id=com.coursefisher.app';
+
   /// Local storage keys.
   static const String kAccessToken = 'access_token';
   static const String kRefreshToken = 'refresh_token';
