@@ -28,7 +28,7 @@ class ManualPaymentSheet extends StatefulWidget {
       ),
       builder: (_) => BlocProvider<ManualCheckoutCubit>.value(
         value: cubit,
-        child: ManualPaymentSheet(cubit: cubit),
+        child: KeyboardAwareSheet(child: ManualPaymentSheet(cubit: cubit)),
       ),
     );
   }
@@ -138,104 +138,99 @@ class _ManualPaymentSheetState extends State<ManualPaymentSheet> {
     // The QR image + form + button can exceed the sheet's height on shorter
     // screens or once the keyboard opens for the phone field — scroll instead
     // of overflowing, and cap the sheet so it never grows past the screen.
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingMd,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg + bottomInset,
       ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppConstants.spacingLg,
-          AppConstants.spacingMd,
-          AppConstants.spacingLg,
-          AppConstants.spacingLg + bottomInset,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Pay via QR',
-                    style: context.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Pay via QR',
+                  style: context.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            Text(
-              'Scan the code below to pay, then upload your payment proof. '
-              'An admin will review it shortly.',
-              style: context.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
               ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          Text(
+            'Scan the code below to pay, then upload your payment proof. '
+            'An admin will review it shortly.',
+            style: context.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-            const SizedBox(height: AppConstants.spacingMd),
-            AspectRatio(
-              aspectRatio: 1,
-              child: qrUrl == null
-                  ? Container(
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(
-                          AppConstants.radius + 4,
-                        ),
-                      ),
-                      child: const Center(child: CircularProgressIndicator()),
-                    )
-                  : AdaptiveImage(
-                      imageUrl: qrUrl,
-                      fit: BoxFit.contain,
-                      backgroundColor: Colors.white,
-                      border: Border.all(color: colors.outlineVariant),
+          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          AspectRatio(
+            aspectRatio: 1,
+            child: qrUrl == null
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(
                         AppConstants.radius + 4,
                       ),
                     ),
+                    child: const Center(child: CircularProgressIndicator()),
+                  )
+                : AdaptiveImage(
+                    imageUrl: qrUrl,
+                    fit: BoxFit.contain,
+                    backgroundColor: Colors.white,
+                    border: Border.all(color: colors.outlineVariant),
+                    borderRadius: BorderRadius.circular(
+                      AppConstants.radius + 4,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          Text(
+            'Phone number used to pay',
+            style: context.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: AppConstants.spacingLg),
-            Text(
-              'Phone number used to pay',
-              style: context.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+          ),
+          const SizedBox(height: AppConstants.spacingXs),
+          CustomTextField(
+            controller: _phoneController,
+            hintText: '98XXXXXXXX',
+            keyboardType: TextInputType.phone,
+            enabled: !submitting,
+          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          Text(
+            'Payment screenshot',
+            style: context.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: AppConstants.spacingXs),
-            CustomTextField(
-              controller: _phoneController,
-              hintText: '98XXXXXXXX',
-              keyboardType: TextInputType.phone,
-              enabled: !submitting,
-            ),
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              'Payment screenshot',
-              style: context.textTheme.labelLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: AppConstants.spacingXs),
-            _ProofPicker(
-              file: _proofFile,
-              enabled: !submitting,
-              onPick: _showImageSourcePicker,
-              onClear: () => setState(() => _proofFile = null),
-            ),
-            const SizedBox(height: AppConstants.spacingLg),
-            CustomButton(
-              text: 'Submit proof',
-              isLoading: submitting,
-              onPressed: submitting ? null : _submit,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppConstants.spacingXs),
+          _ProofPicker(
+            file: _proofFile,
+            enabled: !submitting,
+            onPick: _showImageSourcePicker,
+            onClear: () => setState(() => _proofFile = null),
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          CustomButton(
+            text: 'Submit proof',
+            isLoading: submitting,
+            onPressed: submitting ? null : _submit,
+          ),
+        ],
       ),
     );
   }
@@ -364,43 +359,38 @@ class _SubmittedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // Same rules as the form: clear the keyboard and the gesture bar, and
-    // scroll rather than push "Got it" off a short screen.
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    // Same rules as the form: clear the gesture bar, and scroll rather than
+    // push "Got it" off a short screen.
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg + context.sheetBottomInset,
       ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppConstants.spacingLg,
-          AppConstants.spacingLg,
-          AppConstants.spacingLg,
-          AppConstants.spacingLg + context.sheetBottomInset,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.hourglass_top_rounded, size: 40, color: colors.primary),
-            const SizedBox(height: AppConstants.spacingMd),
-            Text(
-              'Payment under review',
-              style: context.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.hourglass_top_rounded, size: 40, color: colors.primary),
+          const SizedBox(height: AppConstants.spacingMd),
+          Text(
+            'Payment under review',
+            style: context.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
             ),
-            const SizedBox(height: AppConstants.spacingSm),
-            Text(
-              "We've received your payment proof. An admin will review it "
-              'shortly — check back on this course to see when it unlocks.',
-              textAlign: TextAlign.center,
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          Text(
+            "We've received your payment proof. An admin will review it "
+            'shortly — check back on this course to see when it unlocks.',
+            textAlign: TextAlign.center,
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-            const SizedBox(height: AppConstants.spacingLg),
-            CustomButton(text: 'Got it', onPressed: onClose),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          CustomButton(text: 'Got it', onPressed: onClose),
+        ],
       ),
     );
   }

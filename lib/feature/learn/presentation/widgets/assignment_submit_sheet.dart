@@ -7,8 +7,6 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
-/// What the student is handing in: the written note plus any links and files.
-/// The sheet refuses to submit when all three are empty.
 class AssignmentDraft {
   const AssignmentDraft({
     this.notes = '',
@@ -23,12 +21,6 @@ class AssignmentDraft {
   bool get isEmpty => notes.isEmpty && links.isEmpty && files.isEmpty;
 }
 
-/// A bottom sheet to submit (or resubmit) an assignment. The note box stays
-/// — it's how most students answer — and alongside it they can attach links
-/// and files: PDF, Word or an image, 10 MB each, matching what the backend's
-/// multipart endpoint takes.
-///
-/// [onSubmit] performs the POST and returns whether it succeeded.
 class AssignmentSubmitSheet extends StatefulWidget {
   const AssignmentSubmitSheet({
     super.key,
@@ -40,15 +32,9 @@ class AssignmentSubmitSheet extends StatefulWidget {
 
   final ModuleAssignmentModel assignment;
   final String initialNotes;
-
-  /// Links from the previous submission, so a resubmit starts from them.
   final List<String> initialLinks;
   final Future<bool> Function(AssignmentDraft draft) onSubmit;
-
-  /// The backend's per-file ceiling.
   static const int maxFileBytes = 10 * 1024 * 1024;
-
-  /// What the file picker offers: documents and images, nothing else.
   static const List<String> allowedExtensions = [
     'pdf',
     'doc',
@@ -74,11 +60,13 @@ class AssignmentSubmitSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => AssignmentSubmitSheet(
-        assignment: assignment,
-        initialNotes: initialNotes,
-        initialLinks: initialLinks,
-        onSubmit: onSubmit,
+      builder: (_) => KeyboardAwareSheet(
+        child: AssignmentSubmitSheet(
+          assignment: assignment,
+          initialNotes: initialNotes,
+          initialLinks: initialLinks,
+          onSubmit: onSubmit,
+        ),
       ),
     );
   }
@@ -203,8 +191,6 @@ class _AssignmentSubmitSheetState extends State<AssignmentSubmitSheet> {
   }
 
   Future<void> _submit() async {
-    // A link typed but not yet added still counts — nobody should lose their
-    // work to a missed "+" tap.
     if (_link.text.trim().isNotEmpty) _addLink();
     final draft = AssignmentDraft(
       notes: _notes.text.trim(),
@@ -236,100 +222,95 @@ class _AssignmentSubmitSheetState extends State<AssignmentSubmitSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    // Height and the keyboard are [KeyboardAwareSheet]'s job; this only
+    // clears the gesture bar.
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppConstants.spacingLg,
+        AppConstants.spacingMd,
+        AppConstants.spacingLg,
+        AppConstants.spacingLg + context.sheetBottomInset,
       ),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppConstants.spacingLg,
-          AppConstants.spacingMd,
-          AppConstants.spacingLg,
-          // Clears the keyboard *and* the gesture bar — `viewInsets` alone left
-          // the Submit button under the home indicator.
-          AppConstants.spacingLg + context.sheetBottomInset,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.assignment.title,
-              style: context.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.assignment.title,
+            style: context.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: AppConstants.spacingSm),
-            CustomTextField(
-              controller: _notes,
-              labelText: 'Your answer',
-              hintText: 'Write your answer or notes here',
-              maxLines: 4,
-              enabled: !_submitting,
-            ),
-            const SizedBox(height: AppConstants.spacingMd),
-            _FieldLabel('Links'),
-            const SizedBox(height: AppConstants.spacingXs),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: CustomTextField(
-                    controller: _link,
-                    hintText: 'https://… (repo, doc, drive)',
-                    keyboardType: TextInputType.url,
-                    enabled: !_submitting,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _addLink(),
-                  ),
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          CustomTextField(
+            controller: _notes,
+            labelText: 'Your answer',
+            hintText: 'Write your answer or notes here',
+            maxLines: 4,
+            enabled: !_submitting,
+          ),
+          const SizedBox(height: AppConstants.spacingMd),
+          _FieldLabel('Links'),
+          const SizedBox(height: AppConstants.spacingXs),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: CustomTextField(
+                  controller: _link,
+                  hintText: 'https://… (repo, doc, drive)',
+                  keyboardType: TextInputType.url,
+                  enabled: !_submitting,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _addLink(),
                 ),
-                const SizedBox(width: AppConstants.spacingSm),
-                IconButton.filledTonal(
-                  tooltip: 'Add link',
-                  onPressed: _submitting ? null : _addLink,
-                  icon: const Icon(Icons.add_link_rounded),
-                ),
-              ],
-            ),
-            for (final link in _links)
-              _AttachmentRow(
-                icon: Icons.link_rounded,
-                label: link,
-                onRemove: _submitting
-                    ? null
-                    : () => setState(() => _links.remove(link)),
               ),
-            const SizedBox(height: AppConstants.spacingMd),
-            _FieldLabel('Files'),
-            const SizedBox(height: AppConstants.spacingXs),
-            Text(
-              'PDF, Word or image — up to 10 MB each.',
-              style: context.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
+              const SizedBox(width: AppConstants.spacingSm),
+              IconButton.filledTonal(
+                tooltip: 'Add link',
+                onPressed: _submitting ? null : _addLink,
+                icon: const Icon(Icons.add_link_rounded),
               ),
+            ],
+          ),
+          for (final link in _links)
+            _AttachmentRow(
+              icon: Icons.link_rounded,
+              label: link,
+              onRemove: _submitting
+                  ? null
+                  : () => setState(() => _links.remove(link)),
             ),
-            const SizedBox(height: AppConstants.spacingSm),
-            for (final file in _files)
-              _AttachmentRow(
-                icon: _iconFor(file),
-                label: file.uri.pathSegments.last,
-                onRemove: _submitting
-                    ? null
-                    : () => setState(() => _files.remove(file)),
-              ),
-            CustomButton.outlined(
-              text: 'Attach a file',
-              icon: const Icon(Icons.attach_file_rounded, size: 18),
-              onPressed: _submitting ? null : _showAttachPicker,
+          const SizedBox(height: AppConstants.spacingMd),
+          _FieldLabel('Files'),
+          const SizedBox(height: AppConstants.spacingXs),
+          Text(
+            'PDF, Word or image — up to 10 MB each.',
+            style: context.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-            const SizedBox(height: AppConstants.spacingLg),
-            CustomButton(
-              text: 'Submit',
-              isLoading: _submitting,
-              onPressed: _submit,
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          for (final file in _files)
+            _AttachmentRow(
+              icon: _iconFor(file),
+              label: file.uri.pathSegments.last,
+              onRemove: _submitting
+                  ? null
+                  : () => setState(() => _files.remove(file)),
             ),
-          ],
-        ),
+          CustomButton.outlined(
+            text: 'Attach a file',
+            icon: const Icon(Icons.attach_file_rounded, size: 18),
+            onPressed: _submitting ? null : _showAttachPicker,
+          ),
+          const SizedBox(height: AppConstants.spacingLg),
+          CustomButton(
+            text: 'Submit',
+            isLoading: _submitting,
+            onPressed: _submit,
+          ),
+        ],
       ),
     );
   }
@@ -356,7 +337,6 @@ class _FieldLabel extends StatelessWidget {
   );
 }
 
-/// One attached link or file, with a way to take it back off.
 class _AttachmentRow extends StatelessWidget {
   const _AttachmentRow({
     required this.icon,

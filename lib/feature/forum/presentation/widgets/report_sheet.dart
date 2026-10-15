@@ -25,12 +25,10 @@ class ReportSheet extends StatefulWidget {
       isScrollControlled: true,
       backgroundColor: context.colors.surface,
       showDragHandle: true,
-      builder: (_) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: ReportSheet(subject: subject),
-      ),
+      // The wrapper reads the keyboard off the *sheet's* context. Reading it
+      // off the caller's (as this did) never rebuilt the sheet when the
+      // keyboard opened, so it stayed under it.
+      builder: (_) => KeyboardAwareSheet(child: ReportSheet(subject: subject)),
     );
   }
 
@@ -52,7 +50,8 @@ class _ReportSheetState extends State<ReportSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
+      // Scrolls once the keyboard leaves less room than the reasons list.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppConstants.spacingLg,
           0,

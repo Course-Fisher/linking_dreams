@@ -7,23 +7,11 @@ import '../../../../core/index.dart';
 import '../../cubit/index.dart';
 import '../../models/index.dart';
 
-/// "Request a refund" — the whole student-side refund flow, start to finish.
-///
-/// Three beats in one sheet: the rules this order was measured against, the
-/// reason box, and — once filed — what happens next. Deliberately a request
-/// and nothing more: approving and returning the money are staff actions taken
-/// outside the app, so the closing view sets that expectation rather than
-/// implying the money is on its way.
-///
-/// Pops with the created [RefundModel] so the payment screen can show the
-/// request without re-fetching; pops with null when dismissed.
 class RefundRequestSheet extends StatefulWidget {
   const RefundRequestSheet({super.key, required this.transaction});
 
   final PaymentTransactionModel transaction;
 
-  /// Opens the sheet over [context]. Resolves to the filed request, or null if
-  /// the student backed out.
   static Future<RefundModel?> show(
     BuildContext context, {
     required PaymentTransactionModel transaction,
@@ -37,7 +25,9 @@ class RefundRequestSheet extends StatefulWidget {
       ),
       builder: (_) => BlocProvider<RefundRequestCubit>(
         create: (_) => locator<RefundRequestCubit>(),
-        child: RefundRequestSheet(transaction: transaction),
+        child: KeyboardAwareSheet(
+          child: RefundRequestSheet(transaction: transaction),
+        ),
       ),
     );
   }
@@ -66,8 +56,6 @@ class _RefundRequestSheetState extends State<RefundRequestSheet> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<RefundRequestCubit, RefundRequestState>(
-      // Only network/server errors get a snackbar — a too-short reason is
-      // already called out under the field it belongs to.
       listenWhen: (previous, current) =>
           current.status == RefundRequestStatus.failure &&
           current.reasonError == null,
@@ -75,27 +63,22 @@ class _RefundRequestSheetState extends State<RefundRequestSheet> {
           context.showSnackBar(state.failure!.displayMessage, isError: true),
       builder: (context, state) {
         final refund = state.refund;
-        return ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.9,
-          ),
-          child: AnimatedContentSwitcher(
-            child: state.status == RefundRequestStatus.success && refund != null
-                ? _RequestFiledView(
-                    key: const ValueKey('filed'),
-                    refund: refund,
-                    onClose: () => Navigator.of(context).pop(refund),
-                  )
-                : _RequestForm(
-                    key: const ValueKey('form'),
-                    transaction: widget.transaction,
-                    controller: _reasonController,
-                    state: state,
-                    onSubmit: _submit,
-                    onChanged: (_) =>
-                        context.read<RefundRequestCubit>().clearFailure(),
-                  ),
-          ),
+        return AnimatedContentSwitcher(
+          child: state.status == RefundRequestStatus.success && refund != null
+              ? _RequestFiledView(
+                  key: const ValueKey('filed'),
+                  refund: refund,
+                  onClose: () => Navigator.of(context).pop(refund),
+                )
+              : _RequestForm(
+                  key: const ValueKey('form'),
+                  transaction: widget.transaction,
+                  controller: _reasonController,
+                  state: state,
+                  onSubmit: _submit,
+                  onChanged: (_) =>
+                      context.read<RefundRequestCubit>().clearFailure(),
+                ),
         );
       },
     );
@@ -122,14 +105,14 @@ class _RequestForm extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final submitting = state.isSubmitting;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
+    // [KeyboardAwareSheet] keeps the sheet above the keyboard; this only
+    // clears the gesture bar.
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppConstants.spacingLg,
         AppConstants.spacingMd,
         AppConstants.spacingLg,
-        AppConstants.spacingLg + bottomInset,
+        AppConstants.spacingLg + context.sheetBottomInset,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -208,8 +191,6 @@ class _RequestForm extends StatelessWidget {
   }
 }
 
-/// Which order this is about — the one fact the student must be sure of before
-/// asking for money back.
 class _OrderLine extends StatelessWidget {
   const _OrderLine({required this.transaction});
 
@@ -232,8 +213,6 @@ class _OrderLine extends StatelessWidget {
   }
 }
 
-/// The "nothing is automatic" note — the single most important thing to say,
-/// since the app can only ever ask.
 class _ReviewNote extends StatelessWidget {
   const _ReviewNote();
 
@@ -267,8 +246,6 @@ class _ReviewNote extends StatelessWidget {
   }
 }
 
-/// The closing view: filed, not refunded. Says who moves next and how they'll
-/// reach you, so the wait afterwards isn't silent.
 class _RequestFiledView extends StatelessWidget {
   const _RequestFiledView({
     super.key,
@@ -323,14 +300,9 @@ class _RequestFiledView extends StatelessWidget {
   }
 }
 
-/// The refund rules as a checklist. Shown ticked inside the sheet (the order
-/// already qualifies by the time it opens) and as plain rules on the card
-/// outside when it doesn't.
 class RefundCriteriaList extends StatelessWidget {
   const RefundCriteriaList({super.key, required this.met});
 
-  /// Whether the order satisfies the rules — ticks when it does, quiet dots
-  /// when it doesn't, so an ineligible order isn't shown false reassurance.
   final bool met;
 
   @override

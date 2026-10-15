@@ -1,12 +1,12 @@
 import 'package:course_fisher/core/constants/app_constants.dart';
 import 'package:flutter/material.dart';
 
+import 'keyboard_aware_sheet.dart';
+
 class CustomBottomSheet extends StatelessWidget {
   final Widget child;
   final String? title;
   final bool showDragHandle;
-
-  /// Extra bottom padding to clear UI above the sheet (e.g. a nav bar).
   final double bottomNavBarPadding;
 
   const CustomBottomSheet({
@@ -30,24 +30,18 @@ class CustomBottomSheet extends StatelessWidget {
       context: context,
       isScrollControlled: isScrollControlled,
       isDismissible: isDismissible,
-      // The drag handle is Material's, not ours. `bottomSheetThemeData` sets
-      // `showDragHandle: true`, so every sheet opened through here used to get
-      // two: the framework's themed one plus a hand-rolled copy below. The
-      // framework's is the one to keep — it's themed (size/colour) and it's
-      // draggable, where a plain Container is only decoration.
       showDragHandle: showDragHandle,
-      // Opaque so the sheet fills the entire area from its top edge down —
-      // no see-through gap above the rounded corners.
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) => CustomBottomSheet(
-        title: title,
-        // Already drawn by the sheet itself, above.
-        showDragHandle: false,
-        bottomNavBarPadding: bottomNavBarPadding,
-        child: child,
+      builder: (context) => KeyboardAwareSheet(
+        child: CustomBottomSheet(
+          title: title,
+          showDragHandle: false,
+          bottomNavBarPadding: bottomNavBarPadding,
+          child: child,
+        ),
       ),
     );
   }
@@ -55,7 +49,6 @@ class CustomBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final navClearance = bottomNavBarPadding > 0
         ? bottomNavBarPadding
         : MediaQuery.of(context).padding.bottom + 10;
@@ -100,10 +93,7 @@ class CustomBottomSheet extends StatelessWidget {
                 AppConstants.spacingLg,
                 0,
                 AppConstants.spacingLg,
-                // Clears the keyboard when one is open, and the home
-                // indicator / nav bar otherwise — without this the last row of
-                // content sits under the gesture bar.
-                bottomInset + navClearance,
+                MediaQuery.viewInsetsOf(context).bottom + navClearance,
               ),
               child: child,
             ),
