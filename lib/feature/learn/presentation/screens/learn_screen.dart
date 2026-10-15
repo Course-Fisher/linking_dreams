@@ -109,9 +109,13 @@ class _LearnView extends StatelessWidget {
         );
       // Already paid for — the server knows, this screen didn't. Reload
       // rather than show a red error for something that isn't wrong.
+      // Reload, and say what the server said rather than assume.
       case CheckoutStatus.alreadyEnrolled:
         context.read<LearnCubit>().retry();
-        context.showSnackBar('This is already part of your enrollment.');
+        context.showSnackBar(
+          checkout.failure?.displayMessage ??
+              'This is already part of your enrollment.',
+        );
       case CheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -151,7 +155,10 @@ class _LearnView extends StatelessWidget {
         );
       case ManualCheckoutStatus.alreadyEnrolled:
         context.read<LearnCubit>().retry();
-        context.showSnackBar('This is already part of your enrollment.');
+        context.showSnackBar(
+          checkout.failure?.displayMessage ??
+              'This is already part of your enrollment.',
+        );
       case ManualCheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',

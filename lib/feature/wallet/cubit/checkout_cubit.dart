@@ -93,7 +93,14 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
         case EnrollmentConflict.resumed:
           return;
         case EnrollmentConflict.noPendingOrder:
-          safeEmit(const CheckoutState(status: CheckoutStatus.alreadyEnrolled));
+          // Keep the server's 409: its message is what the screen shows. The
+          // app doesn't decide "already enrolled" on its own.
+          safeEmit(
+            CheckoutState(
+              status: CheckoutStatus.alreadyEnrolled,
+              failure: failure,
+            ),
+          );
           return;
         case EnrollmentConflict.lookupFailed:
           break;

@@ -78,6 +78,26 @@ void main() {
       );
     });
 
+    test('only an installment waiting on an unpaid one is hidden', () {
+      expect(
+        bundle({
+          'isUnlocked': false,
+          'canPurchase': false,
+          'lockedReason': 'previous_unpaid',
+        }).isHiddenUntilEarlierPaid,
+        isTrue,
+      );
+      expect(
+        bundle({
+          'isUnlocked': false,
+          'canPurchase': false,
+          'lockedReason': 'previous_classes_pending',
+        }).isHiddenUntilEarlierPaid,
+        isFalse,
+      );
+      expect(bundle({'canPurchase': true}).isHiddenUntilEarlierPaid, isFalse);
+    });
+
     test('owned or purchasable bundles are not blocked', () {
       expect(
         bundle({'isUnlocked': true, 'canPurchase': false}).isPurchaseBlocked,
@@ -130,6 +150,25 @@ void main() {
         'purchasedAt': '2026-10-01T00:00:00Z',
       });
       expect(b.isOwned, isFalse);
+    });
+
+    test('free trial is selectable again after a refund', () {
+      // Every bundle comes back `access: "none"` after a refund — even if the
+      // trial still carries the `canPurchase: false` it had while held.
+      for (final canPurchase in [true, false, null]) {
+        final trial = CourseBundleModel.fromJson({
+          'id': 4,
+          'title': 'Free trial',
+          'price': '0.00',
+          'order': 0,
+          'access': 'none',
+          'isUnlocked': false,
+          'canPurchase': ?canPurchase,
+          'lockedReason': null,
+        });
+        expect(trial.isOwned, isFalse);
+        expect(trial.isPurchaseBlocked, isFalse, reason: '$canPurchase');
+      }
     });
 
     test('refunded/cancelled parse as ended, not enrolled', () {

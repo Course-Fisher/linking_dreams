@@ -111,6 +111,11 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
     return null;
   }
 
+  List<CourseBundleModel> get _listedBundles => [
+    for (final bundle in widget.bundles)
+      if (!bundle.isHiddenUntilEarlierPaid) bundle,
+  ];
+
   bool get _showFullCourseCard {
     if (!widget.allowFullCourse) return false;
     final hasTrial = widget.bundles.any((b) => b.isFreeTrial);
@@ -273,7 +278,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                               _selectedBundle = null;
                             }),
                           ),
-                        for (final (i, bundle) in widget.bundles.indexed) ...[
+                        for (final (i, bundle) in _listedBundles.indexed) ...[
                           if (i > 0 || _showFullCourseCard)
                             const SizedBox(height: AppConstants.spacingSm),
                           _PlanCard(

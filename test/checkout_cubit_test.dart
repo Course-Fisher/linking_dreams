@@ -232,7 +232,9 @@ void main() {
       expect(service.intentCalls, 1);
       expect(service.initiateCalls, 0);
       expect(cubit.state.status, CheckoutStatus.alreadyEnrolled);
-      expect(cubit.state.failure, isNull);
+      // The server's 409 rides along: the screen shows its message rather
+      // than deciding "You're already enrolled" on its own.
+      expect(cubit.state.failure, isA<ServerFailure>());
     },
   );
 

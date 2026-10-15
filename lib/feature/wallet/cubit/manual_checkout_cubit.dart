@@ -90,9 +90,11 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
         case EnrollmentConflict.resumed:
           return;
         case EnrollmentConflict.noPendingOrder:
+          // Keep the server's 409: its message is what the screen shows.
           safeEmit(
-            const ManualCheckoutState(
+            ManualCheckoutState(
               status: ManualCheckoutStatus.alreadyEnrolled,
+              failure: failure,
             ),
           );
           return;

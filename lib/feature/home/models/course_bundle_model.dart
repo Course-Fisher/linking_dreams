@@ -73,7 +73,25 @@ class CourseBundleModel {
 
   /// Not owned and not for sale yet — an earlier installment comes first. The
   /// checkout sheet draws it disabled with [lockedReasonText].
-  bool get isPurchaseBlocked => !isOwned && !isInReview && canPurchase == false;
+  ///
+  /// The free trial is only blocked when the server names a [lockedReason].
+  /// After a refund the trial is on offer again (`access: "none"`, intent
+  /// accepts it), and a `canPurchase: false` left over from when the student
+  /// held it must not grey it out — `lockedReason: null` means "can be
+  /// bought, or is already owned", and it isn't owned.
+  bool get isPurchaseBlocked =>
+      !isOwned &&
+      !isInReview &&
+      canPurchase == false &&
+      (!isFreeTrial || lockedReason != null);
+
+  /// Not offered at all yet: an earlier paid installment is still unpaid
+  /// (`previous_unpaid`). The checkout sheet leaves it off the list rather
+  /// than showing it disabled — the first installment is the only next step.
+  /// One blocked only until the current classes finish stays listed: that
+  /// student has paid, and the card tells them when it opens.
+  bool get isHiddenUntilEarlierPaid =>
+      isPurchaseBlocked && lockedReason == 'previous_unpaid';
 
   /// What to tell the student about a [isPurchaseBlocked] installment.
   String? get lockedReasonText {
