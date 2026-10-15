@@ -81,11 +81,16 @@ class LearnCubit extends AppCubit<LearnState> {
     // this course — a stale or cross-course link falls back to the first
     // playable class rather than opening on nothing.
     // Otherwise open on the day the student is actually on — a student coming
-    // back on day 8 wants day 8, not day 1 — and only fall back to the first
+    // back on day 8 wants day 8, not day 1. The server names that class
+    // (`isCurrent`); a feed without one (every class done, or an older
+    // payload) keeps the local guess, and only falls back to the first
     // playable class when no day carries a date to place it by.
     final deepLinked = _moduleById(modules, initialModuleId);
     final firstModule =
-        deepLinked ?? _dayToOpen(modules) ?? _firstPlayableModule(modules);
+        deepLinked ??
+        _currentModule(modules) ??
+        _dayToOpen(modules) ??
+        _firstPlayableModule(modules);
     final (firstSectionId, firstLessonId) = _firstLesson(sections);
 
     safeEmit(
@@ -126,6 +131,15 @@ class LearnCubit extends AppCubit<LearnState> {
     if (id == null) return null;
     for (final m in all) {
       if (m.id == id && !m.isSlot) return m;
+    }
+    return null;
+  }
+
+  /// The class the server marks `isCurrent`: live now, else the first one not
+  /// completed or cancelled. Null once every class is done.
+  CourseModuleModel? _currentModule(List<CourseModuleModel> all) {
+    for (final m in all) {
+      if (m.isCurrent && !m.isSlot) return m;
     }
     return null;
   }

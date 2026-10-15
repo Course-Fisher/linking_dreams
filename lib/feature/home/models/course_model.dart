@@ -76,15 +76,26 @@ CourseLabel? courseLabelFromToken(Object? value) {
 /// * [pendingVerification] — a manual/QR payment proof was submitted and is
 ///   awaiting admin review; don't unlock, and surface a distinct "under
 ///   review" CTA (there's no gateway to poll — only an admin can resolve it).
+/// * [refunded] / [cancelled] — there was an enrollment and it ended. Not
+///   enrolled: the purchase options, free trial included, are offered again
+///   and `POST /enrollments/intent` accepts them. Kept apart from [none] so
+///   the screen can trust the server over a stale local enrollment row.
 /// * [none] — not bought (also what guests get, since the field comes back
-///   null), *and* the catch-all for `cancelled` / `refunded`, which per the
-///   same doc deliberately do not grant access.
+///   null), and the catch-all for a word this build doesn't know.
 enum MyEnrollmentStatus {
   active,
   completed,
   paymentPending,
   pendingVerification,
+  refunded,
+  cancelled,
   none;
+
+  /// The enrollment existed and was refunded or cancelled — treat as not
+  /// enrolled.
+  bool get isEnded =>
+      this == MyEnrollmentStatus.refunded ||
+      this == MyEnrollmentStatus.cancelled;
 
   bool get isActive => this == MyEnrollmentStatus.active;
   bool get isCompleted => this == MyEnrollmentStatus.completed;
@@ -110,16 +121,15 @@ MyEnrollmentStatus _enrollmentStatusFromJson(Object? value) {
     'pending_verification' ||
     'pendingVerification' => MyEnrollmentStatus.pendingVerification,
     // `cancelled` / `refunded` genuinely mean "no access" — expected, quiet.
-    'cancelled' || 'refunded' || null => MyEnrollmentStatus.none,
+    'cancelled' => MyEnrollmentStatus.cancelled,
+    'refunded' => MyEnrollmentStatus.refunded,
+    null => MyEnrollmentStatus.none,
     _ => MyEnrollmentStatus.none,
   };
   // An unrecognised value lands on "never enrolled", which is the one wrong
   // answer that looks normal on screen. Say so, so the next vocabulary change
   // shows up in the log instead of as a mystery "Already enrolled" 409.
-  if (status == MyEnrollmentStatus.none &&
-      raw != null &&
-      raw != 'cancelled' &&
-      raw != 'refunded') {
+  if (status == MyEnrollmentStatus.none && raw != null) {
     AppLogger.e(
       'Unknown myEnrollmentStatus "$raw" — treating as not enrolled',
       name: 'COURSE',
@@ -142,19 +152,28 @@ CourseType _typeFromJson(String? value) => switch (value) {
   _ => CourseType.unknown,
 };
 
-/// `freeTrial` on a course: whether it can be started without paying, and how
-/// many classes the trial opens.
+/// `freeTrial` on a course: whether it can be started without paying, how
+/// many classes the trial opens, and whether this student holds it now.
 class CourseFreeTrial {
-  const CourseFreeTrial({required this.available, this.classCount});
+  const CourseFreeTrial({
+    required this.available,
+    this.classCount,
+    this.used = false,
+  });
 
   final bool available;
   final int? classCount;
+
+  /// True while the student holds the trial classes. Back to false after a
+  /// refund that leaves no paid purchase, when the trial can be taken again.
+  final bool used;
 
   static CourseFreeTrial? fromJson(Object? json) {
     if (json is! Map<String, dynamic>) return null;
     return CourseFreeTrial(
       available: json['available'] as bool? ?? false,
       classCount: (json['classCount'] as num?)?.toInt(),
+      used: json['used'] as bool? ?? false,
     );
   }
 }

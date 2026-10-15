@@ -83,7 +83,9 @@ class ManualCheckoutCubit extends AppCubit<ManualCheckoutState> {
   /// flow on it; *no* pending order means the student already holds the
   /// course, which is not an error to show them in red.
   Future<void> _handleIntentFailure(int courseId, Failure failure) async {
-    if (failure is ServerFailure && failure.statusCode == 409) {
+    if (failure is ServerFailure &&
+        failure.statusCode == 409 &&
+        !isInstallmentOrderConflict(failure)) {
       switch (await _resumePendingCheckout(courseId)) {
         case EnrollmentConflict.resumed:
           return;

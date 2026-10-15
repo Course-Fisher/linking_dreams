@@ -86,7 +86,9 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   /// A lookup that itself *fails* proves nothing either way, so it falls
   /// through to the original failure rather than guessing.
   Future<void> _handleIntentFailure(int courseId, Failure failure) async {
-    if (failure is ServerFailure && failure.statusCode == 409) {
+    if (failure is ServerFailure &&
+        failure.statusCode == 409 &&
+        !isInstallmentOrderConflict(failure)) {
       switch (await _resumePendingCheckout(courseId)) {
         case EnrollmentConflict.resumed:
           return;

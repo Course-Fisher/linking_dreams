@@ -102,6 +102,10 @@ class _ManualPaymentSheetState extends State<ManualPaymentSheet> {
       context.showSnackBar('Enter the phone number used to pay', isError: true);
       return;
     }
+    // Drop the keyboard first: the "under review" view replaces the form in
+    // the same sheet, and a keyboard left up from the phone field would sit
+    // over its button.
+    FocusScope.of(context).unfocus();
     await widget.cubit.submitProof(file: file, phoneNumber: phone);
   }
 
@@ -360,36 +364,43 @@ class _SubmittedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.spacingLg,
-        AppConstants.spacingLg,
-        AppConstants.spacingLg,
-        AppConstants.spacingXl,
+    // Same rules as the form: clear the keyboard and the gesture bar, and
+    // scroll rather than push "Got it" off a short screen.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.hourglass_top_rounded, size: 40, color: colors.primary),
-          const SizedBox(height: AppConstants.spacingMd),
-          Text(
-            'Payment under review',
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppConstants.spacingLg,
+          AppConstants.spacingLg,
+          AppConstants.spacingLg,
+          AppConstants.spacingLg + context.sheetBottomInset,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.hourglass_top_rounded, size: 40, color: colors.primary),
+            const SizedBox(height: AppConstants.spacingMd),
+            Text(
+              'Payment under review',
+              style: context.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
-          const SizedBox(height: AppConstants.spacingSm),
-          Text(
-            "We've received your payment proof. An admin will review it "
-            'shortly — check back on this course to see when it unlocks.',
-            textAlign: TextAlign.center,
-            style: context.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
+            const SizedBox(height: AppConstants.spacingSm),
+            Text(
+              "We've received your payment proof. An admin will review it "
+              'shortly — check back on this course to see when it unlocks.',
+              textAlign: TextAlign.center,
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
-          ),
-          const SizedBox(height: AppConstants.spacingLg),
-          CustomButton(text: 'Got it', onPressed: onClose),
-        ],
+            const SizedBox(height: AppConstants.spacingLg),
+            CustomButton(text: 'Got it', onPressed: onClose),
+          ],
+        ),
       ),
     );
   }

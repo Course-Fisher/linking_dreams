@@ -172,6 +172,21 @@ class ModuleOfferData {
     return (url == null || url.isEmpty) ? null : url;
   }
 
+  /// The link a card of [type] opens on tap of its image or button, or null
+  /// when it has none (then the card isn't tappable).
+  ///
+  /// Ads and notices have nothing else to do, so their `ctaUrl` counts under
+  /// any layout — the dashboard fills it on an `info` ad. An offer or a
+  /// payment card keeps the [OfferLayout.cta] rule of [ctaLink]: a choices
+  /// card can carry a stray URL the layout doesn't use.
+  String? linkFor(ModuleType type) {
+    if (type != ModuleType.ad && type != ModuleType.notification) {
+      return ctaLink;
+    }
+    final url = ctaUrl?.trim();
+    return (url == null || url.isEmpty) ? null : url;
+  }
+
   /// The options to draw, empty unless this really is a choices card.
   List<ModuleOfferChoice> get pickableChoices =>
       layout == OfferLayout.choices ? choices : const [];
@@ -296,6 +311,7 @@ class CourseModuleModel {
     this.isPhysical = false,
     this.location,
     this.reportingTime,
+    this.isCurrent = false,
   });
 
   final int id;
@@ -370,6 +386,11 @@ class CourseModuleModel {
 
   /// Free text ("08:45"), shown as written.
   final String? reportingTime;
+
+  /// The server's pick for the class the student is on: the live one, else
+  /// the first not completed or cancelled. At most one class in the feed has
+  /// it; none once every class is done. Never set on a slot card.
+  final bool isCurrent;
 
   /// The live session has finished.
   bool get isLiveCompleted =>
@@ -492,6 +513,9 @@ class CourseModuleModel {
     isPhysical: detail.isPhysical || isPhysical,
     location: detail.location ?? location,
     reportingTime: detail.reportingTime ?? reportingTime,
+    // List-only, like access: the detail call doesn't know the rest of the
+    // feed, so it can't say which class is current.
+    isCurrent: isCurrent,
   );
 
   CourseModuleModel copyWith({bool? isUnlocked, bool? hasResponded}) {
@@ -521,6 +545,7 @@ class CourseModuleModel {
       isPhysical: isPhysical,
       location: location,
       reportingTime: reportingTime,
+      isCurrent: isCurrent,
     );
   }
 
@@ -552,6 +577,7 @@ class CourseModuleModel {
       isPhysical: json['isPhysical'] as bool? ?? false,
       location: _blankToNull(json['location']),
       reportingTime: _blankToNull(json['reportingTime']),
+      isCurrent: json['isCurrent'] as bool? ?? false,
     );
   }
 }

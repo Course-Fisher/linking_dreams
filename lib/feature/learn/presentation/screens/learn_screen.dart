@@ -847,6 +847,19 @@ class _DayChip extends StatelessWidget {
     // tint, so an announcement never reads as an offer on the strip.
     if (module.isSlot) return (module.type.tint(context), module.type.icon);
     if (module.isLive) return (colors.error, Icons.sensors_rounded);
+    // The class the student is on (server's `isCurrent`) takes the brand hue
+    // even when it isn't today, so the strip says which day they're up to. A
+    // locked one keeps its padlock — the colour says "here", the glyph "shut".
+    if (module.isCurrent) {
+      return (
+        colors.primary,
+        module.isLocked
+            ? Icons.lock_rounded
+            : module.isToday
+            ? Icons.today_rounded
+            : Icons.my_location_rounded,
+      );
+    }
     if (module.isLocked) return (colors.onSurfaceVariant, Icons.lock_rounded);
     if (module.isCompleted) {
       return (AppColors.successColor(context), Icons.check_circle_rounded);
@@ -873,7 +886,9 @@ class _DayChip extends StatelessWidget {
     // pulsing), and the class dated today whatever its state (ringed). A class
     // that already ran this morning is the second without being the first.
     final promoted = height != _chipHeight;
-    final today = module.isToday && !isSlot;
+    // The current class wears the same brand ring as today's, so it reads as
+    // highlighted when the selection has moved elsewhere.
+    final today = (module.isToday || module.isCurrent) && !isSlot;
 
     // Selected chips are brand-filled; the rest wash their own status colour
     // over the surface — strong enough to read as a state at a glance, still
@@ -1537,6 +1552,7 @@ class _CourseContentBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final lesson = state.selectedLesson;
     final locked = lesson?.isLocked ?? true;
+    final plain = lesson?.isPlain ?? false;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppConstants.spacingLg),
@@ -1544,7 +1560,11 @@ class _CourseContentBody extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              locked ? Icons.lock_outline_rounded : Icons.play_circle_outline,
+              locked
+                  ? Icons.lock_outline_rounded
+                  : plain
+                  ? Icons.article_outlined
+                  : Icons.play_circle_outline,
               size: 40,
               color: context.colors.onSurfaceVariant,
             ),
@@ -1552,6 +1572,8 @@ class _CourseContentBody extends StatelessWidget {
             Text(
               locked
                   ? 'This lesson unlocks when you enroll.'
+                  : plain
+                  ? 'This lesson has no video.'
                   : 'Browse the curriculum to pick your next lesson.',
               textAlign: TextAlign.center,
               style: context.textTheme.bodyMedium?.copyWith(

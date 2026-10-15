@@ -1,7 +1,11 @@
 /// A lesson as nested inside a section on `GET /courses/:id/preview`.
 ///
+/// Also the lesson shape of `GET /courses/:courseId/curriculum`.
+///
 /// [videoUrl] is only populated for lessons the caller may watch (free previews
-/// or an unlocked/enrolled course) — null means locked, not missing.
+/// or an unlocked/enrolled course). Null does **not** mean locked on its own —
+/// a lesson with no video uploaded has none either. [hasVideo] and the
+/// server's `isLocked` tell the two apart.
 class CourseLessonSummary {
   const CourseLessonSummary({
     required this.id,
@@ -12,6 +16,8 @@ class CourseLessonSummary {
     this.isFreePreview = false,
     this.videoUrl,
     this.videoDuration,
+    this.hasVideo = true,
+    this.serverIsLocked,
   });
 
   final int id;
@@ -27,6 +33,14 @@ class CourseLessonSummary {
   /// Runtime in seconds, when the backend knows it.
   final int? videoDuration;
 
+  /// A video is uploaded for this lesson, whether or not the caller may watch
+  /// it. Absent on an older payload, where every lesson was a video — so it
+  /// defaults to true and the old lock behaviour holds.
+  final bool hasVideo;
+
+  /// The server's `isLocked`. Null on a payload that predates the field.
+  final bool? serverIsLocked;
+
   /// Whether this lesson can be watched right now.
   ///
   /// The server is authoritative here: it strips [videoUrl] for lessons the
@@ -34,8 +48,14 @@ class CourseLessonSummary {
   /// don't infer it from [isFreePreview] or the sign-in state.
   bool get isPlayable => (videoUrl?.trim().isNotEmpty) ?? false;
 
-  /// Locked: no playable URL came back for this lesson.
-  bool get isLocked => !isPlayable;
+  /// Locked: there is a video behind this lesson the caller may not watch yet.
+  /// A lesson without a video is never locked — it's a plain row. Read the
+  /// server's `isLocked` when sent; an older payload falls back to "no URL".
+  bool get isLocked => hasVideo && (serverIsLocked ?? !isPlayable);
+
+  /// Nothing to play and nothing to unlock: drawn as a plain row, with no lock
+  /// and no play button.
+  bool get isPlain => !isPlayable && !isLocked;
 
   /// Playable right now *and* flagged as a free preview — the "Preview" tag.
   bool get isPlayablePreview => isFreePreview && isPlayable;
@@ -59,6 +79,8 @@ class CourseLessonSummary {
       isFreePreview: json['isFreePreview'] as bool? ?? false,
       videoUrl: json['videoUrl'] as String?,
       videoDuration: json['videoDuration'] as int?,
+      hasVideo: json['hasVideo'] as bool? ?? true,
+      serverIsLocked: json['isLocked'] as bool?,
     );
   }
 }

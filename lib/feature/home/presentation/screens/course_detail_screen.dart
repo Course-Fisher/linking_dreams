@@ -1682,7 +1682,8 @@ class _SectionTile extends StatelessWidget {
 }
 
 /// One lesson. Playable ones open the video; locked ones say so and stay put —
-/// there is nothing behind them to show until the course is bought.
+/// there is nothing behind them to show until the course is bought. A lesson
+/// with no video is neither: a plain row, no lock and no play button.
 class _LessonRow extends StatelessWidget {
   const _LessonRow({required this.lesson});
 
@@ -1715,7 +1716,11 @@ class _LessonRow extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              playable ? icon : Icons.lock_outline_rounded,
+              playable
+                  ? icon
+                  : lesson.isLocked
+                  ? Icons.lock_outline_rounded
+                  : Icons.article_outlined,
               size: 16,
               color: playable ? colors.primary : colors.onSurfaceVariant,
             ),
@@ -1726,7 +1731,7 @@ class _LessonRow extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: context.textTheme.bodyMedium?.copyWith(
-                  color: playable ? null : colors.onSurfaceVariant,
+                  color: lesson.isLocked ? colors.onSurfaceVariant : null,
                   height: 1.3,
                 ),
               ),
@@ -1924,6 +1929,13 @@ class _BottomCta extends StatelessWidget {
       );
       return;
     }
+    _openCheckoutSheet(context);
+  }
+
+  /// The plan picker: full course, free trial and installments. Also how a
+  /// student on the free trial buys their first installment.
+  void _openCheckoutSheet(BuildContext context) {
+    final course = state.course!;
     PaymentMethodSheet.show(
       context,
       courseId: course.id,
@@ -2074,7 +2086,15 @@ class _BottomCta extends StatelessWidget {
         course.isFree || state.bundles.any((bundle) => bundle.priceValue == 0);
     // A free trial is advertised as such, with the real price beside it so
     // "free" never reads as the whole course being free.
-    final freeTrial = !course.isFree && course.hasFreeTrial;
+    // A trial the student already holds (`freeTrial.used`) isn't offered
+    // again; after a refund `used` is back to false and it is.
+    final freeTrial =
+        !course.isFree &&
+        course.hasFreeTrial &&
+        !(course.freeTrial?.used ?? false);
+    // On the trial with installments left: "Go to course" stays the main
+    // action, and the installments sit beside it.
+    final onTrial = state.isOnFreeTrial && state.unavailableReason == null;
     // Whether this bar may print "Free" where the price goes.
     //
     // Only ever about the *course's* price. A free trial is a sample of a paid
@@ -2129,119 +2149,136 @@ class _BottomCta extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      unavailable == CourseUnavailableReason.soldOut
-                          ? 'Seats'
-                          : closed
-                          ? 'Enrollment'
-                          : state.hasPurchased ||
-                                state.isPaymentPending ||
-                                inReview ||
-                                awaitingProof
-                          ? 'Status'
-                          : showsFree
-                          ? 'Price'
-                          : 'Total',
-                      style: context.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                if (onTrial)
+                  OutlinedButton(
+                    onPressed: () => _openCheckoutSheet(context),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppConstants.spacingMd,
+                        horizontal: AppConstants.spacingMd,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radius,
+                        ),
                       ),
                     ),
-                    if (unavailable != null)
-                      // The price is no longer the point once nobody can pay
-                      // it — what the student needs from this bar is the
-                      // reason the button is inert.
+                    child: const Text('Pay installment'),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        unavailable.barValue,
-                        style: context.textTheme.titleMedium?.copyWith(
+                        unavailable == CourseUnavailableReason.soldOut
+                            ? 'Seats'
+                            : closed
+                            ? 'Enrollment'
+                            : state.hasPurchased ||
+                                  state.isPaymentPending ||
+                                  inReview ||
+                                  awaitingProof
+                            ? 'Status'
+                            : showsFree
+                            ? 'Price'
+                            : 'Total',
+                        style: context.textTheme.labelSmall?.copyWith(
                           color: colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w800,
                         ),
-                      )
-                    else if (state.hasPurchased)
-                      Text(
-                        'Enrolled',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: AppColors.successColor(context),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else if (inReview)
-                      Text(
-                        'In review',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: AppColors.ratingStar,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else if (awaitingProof)
-                      Text(
-                        'Proof needed',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: AppColors.ratingStar,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else if (state.isPaymentPending)
-                      Text(
-                        'Payment pending',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: AppColors.ratingStar,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else if (showsFree)
-                      Text(
-                        'Free',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: AppColors.successColor(context),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else if (display == null)
-                      // A priced course whose payload carried no readable
-                      // price. "Free" used to stand in here, which is the one
-                      // substitution that can't be allowed to happen on a
-                      // paid course — a dash says "we don't know" instead of
-                      // naming a price that would be wrong.
-                      Text(
-                        '—',
-                        style: context.textTheme.titleMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      )
-                    else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'Rs. ${display.toStringAsFixed(0)}',
-                            style: context.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                      ),
+                      if (unavailable != null)
+                        // The price is no longer the point once nobody can pay
+                        // it — what the student needs from this bar is the
+                        // reason the button is inert.
+                        Text(
+                          unavailable.barValue,
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w800,
                           ),
-                          if (course.hasDiscount &&
-                              course.originalPrice != null) ...[
-                            const SizedBox(width: 6),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              child: Text(
-                                'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
-                                style: context.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  decoration: TextDecoration.lineThrough,
-                                ),
+                        )
+                      else if (state.hasPurchased)
+                        Text(
+                          'Enrolled',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: AppColors.successColor(context),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else if (inReview)
+                        Text(
+                          'In review',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: AppColors.ratingStar,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else if (awaitingProof)
+                        Text(
+                          'Proof needed',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: AppColors.ratingStar,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else if (state.isPaymentPending)
+                        Text(
+                          'Payment pending',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: AppColors.ratingStar,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else if (showsFree)
+                        Text(
+                          'Free',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: AppColors.successColor(context),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else if (display == null)
+                        // A priced course whose payload carried no readable
+                        // price. "Free" used to stand in here, which is the one
+                        // substitution that can't be allowed to happen on a
+                        // paid course — a dash says "we don't know" instead of
+                        // naming a price that would be wrong.
+                        Text(
+                          '—',
+                          style: context.textTheme.titleMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                      else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'Rs. ${display.toStringAsFixed(0)}',
+                              style: context.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
+                            if (course.hasDiscount &&
+                                course.originalPrice != null) ...[
+                              const SizedBox(width: 6),
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 2),
+                                child: Text(
+                                  'Rs. ${course.originalPrice!.toStringAsFixed(0)}',
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                  ],
-                ),
+                        ),
+                    ],
+                  ),
                 const SizedBox(width: AppConstants.spacingMd),
                 // if (kDebugMode)  // needs: import 'package:flutter/foundation.dart';
                 //   IconButton(

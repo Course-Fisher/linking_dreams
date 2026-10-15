@@ -133,10 +133,16 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
         : _PurchaseOption.bundle;
   }
 
-  /// The first bundle matching [test] that the student doesn't already own.
+  /// The first bundle matching [test] that the student can buy right now —
+  /// not owned, not in review, and not waiting on an earlier installment.
   CourseBundleModel? _firstBuyable(bool Function(CourseBundleModel) test) {
     for (final bundle in widget.bundles) {
-      if (!bundle.isOwned && !bundle.isInReview && test(bundle)) return bundle;
+      if (!bundle.isOwned &&
+          !bundle.isInReview &&
+          !bundle.isPurchaseBlocked &&
+          test(bundle)) {
+        return bundle;
+      }
     }
     return null;
   }
@@ -267,172 +273,192 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final bottomInset = media.viewInsets.bottom;
+    final keyboard = media.viewInsets.bottom;
     final hasBundles = widget.bundles.isNotEmpty;
     final isFullCourse = _purchaseOption == _PurchaseOption.full;
     // Nothing left to sell: every installment is already the student's and
-    // there's no full-course option to fall back on.
-    final allOwned = !_hasSelection;
-    final isFree = _isFreeSelection && !allOwned;
-    // Header and footer stay put; only the choices scroll. Leaves room for the
-    // keyboard when the coupon field is focused.
-    final maxHeight = (media.size.height * 0.9) - bottomInset;
+    // there's no full-course option to fall back on. Nothing *selectable* is
+    // not the same thing — an installment waiting on the one before it says
+    // why on its own card, so that case gets no notice.
+    final allOwned =
+        !_hasSelection &&
+        widget.bundles.every((b) => b.isOwned || b.isInReview);
+    final isFree = _isFreeSelection && _hasSelection;
+    // Header and footer stay put; only the choices scroll. The whole sheet
+    // rides above the keyboard (the outer padding), so the coupon field being
+    // typed into stays in view — the focused field scrolls itself on screen
+    // once the sheet has room above the keyboard.
+    final maxHeight = (media.size.height * 0.9) - keyboard;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: maxHeight.clamp(280, double.infinity),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _SheetHeader(courseTitle: widget.courseTitle),
-          Flexible(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(
-                AppConstants.spacingLg,
-                AppConstants.spacingXs,
-                AppConstants.spacingLg,
-                AppConstants.spacingLg,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (hasBundles) ...[
-                    FadeSlideIn(
-                      child: _StepLabel(
-                        step: 1,
-                        title: widget.allowFullCourse
-                            ? 'Choose your plan'
-                            : 'Choose an installment',
-                        caption: widget.allowFullCourse
-                            ? 'Unlock everything at once, or pay by installment.'
-                            : 'Pick the installment that covers the classes '
-                                  'you need.',
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: maxHeight.clamp(200, double.infinity),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SheetHeader(courseTitle: widget.courseTitle),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(
+                  AppConstants.spacingLg,
+                  AppConstants.spacingXs,
+                  AppConstants.spacingLg,
+                  AppConstants.spacingLg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (hasBundles) ...[
+                      FadeSlideIn(
+                        child: _StepLabel(
+                          step: 1,
+                          title: widget.allowFullCourse
+                              ? 'Choose your plan'
+                              : 'Choose an installment',
+                          caption: widget.allowFullCourse
+                              ? 'Unlock everything at once, or pay by installment.'
+                              : 'Pick the installment that covers the classes '
+                                    'you need.',
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppConstants.spacingMd),
-                    FadeSlideIn(
-                      delay: const Duration(milliseconds: 70),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_showFullCourseCard)
-                            _PlanCard(
-                              title: 'Full course',
-                              subtitle:
-                                  'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
-                              price: widget.displayPrice,
-                              originalPrice: widget.originalPrice,
-                              badge: _fullCourseSaving == null
-                                  ? null
-                                  : 'Save Rs. ${_fullCourseSaving!.toStringAsFixed(0)}',
-                              isSelected: isFullCourse,
-                              onTap: () => _selectPlan(() {
-                                _purchaseOption = _PurchaseOption.full;
-                                _selectedBundle = null;
-                              }),
-                            ),
-                          for (final (i, bundle) in widget.bundles.indexed) ...[
-                            if (i > 0 || _showFullCourseCard)
-                              const SizedBox(height: AppConstants.spacingSm),
-                            _PlanCard(
-                              title: _bundleTitle(bundle),
-                              subtitle:
-                                  '${bundle.moduleIds.length} class${bundle.moduleIds.length > 1 ? 'es' : ''}',
-                              price: bundle.priceValue,
-                              // An installment the student has already paid for
-                              // is still worth listing — it's how they see
-                              // where their access ends — but it isn't for
-                              // sale, so it can't be selected. Same for one
-                              // whose proof an admin is still checking.
-                              isOwned: bundle.isOwned,
-                              isInReview: bundle.isInReview,
-                              badge: bundle.isOwned
-                                  ? 'Owned'
-                                  : bundle.isInReview
-                                  ? 'In review'
-                                  : bundle.isFreeTrial
-                                  ? 'No payment'
-                                  : null,
-                              badgeIsPositive: true,
-                              isSelected:
-                                  _purchaseOption == _PurchaseOption.bundle &&
-                                  _selectedBundle?.id == bundle.id,
-                              onTap: () => _selectPlan(() {
-                                _purchaseOption = _PurchaseOption.bundle;
-                                _selectedBundle = bundle;
-                              }),
-                            ),
+                      const SizedBox(height: AppConstants.spacingMd),
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 70),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_showFullCourseCard)
+                              _PlanCard(
+                                title: 'Full course',
+                                subtitle:
+                                    'All ${widget.bundles.length} installment${widget.bundles.length > 1 ? 's' : ''} included',
+                                price: widget.displayPrice,
+                                originalPrice: widget.originalPrice,
+                                badge: _fullCourseSaving == null
+                                    ? null
+                                    : 'Save Rs. ${_fullCourseSaving!.toStringAsFixed(0)}',
+                                isSelected: isFullCourse,
+                                onTap: () => _selectPlan(() {
+                                  _purchaseOption = _PurchaseOption.full;
+                                  _selectedBundle = null;
+                                }),
+                              ),
+                            for (final (i, bundle)
+                                in widget.bundles.indexed) ...[
+                              if (i > 0 || _showFullCourseCard)
+                                const SizedBox(height: AppConstants.spacingSm),
+                              _PlanCard(
+                                title: _bundleTitle(bundle),
+                                subtitle:
+                                    '${bundle.moduleIds.length} class${bundle.moduleIds.length > 1 ? 'es' : ''}',
+                                price: bundle.priceValue,
+                                // An installment the student has already paid for
+                                // is still worth listing — it's how they see
+                                // where their access ends — but it isn't for
+                                // sale, so it can't be selected. Same for one
+                                // whose proof an admin is still checking.
+                                isOwned: bundle.isOwned,
+                                isInReview: bundle.isInReview,
+                                // Installments go in order: a later one is shut
+                                // until the earlier one is paid and its classes
+                                // are done. "Full course" is never blocked.
+                                blockedReason: bundle.lockedReasonText,
+                                badge: bundle.isOwned
+                                    ? 'Owned'
+                                    : bundle.isInReview
+                                    ? 'In review'
+                                    : bundle.isFreeTrial
+                                    ? 'No payment'
+                                    : null,
+                                badgeIsPositive: true,
+                                isSelected:
+                                    _purchaseOption == _PurchaseOption.bundle &&
+                                    _selectedBundle?.id == bundle.id,
+                                onTap: () => _selectPlan(() {
+                                  _purchaseOption = _PurchaseOption.bundle;
+                                  _selectedBundle = bundle;
+                                }),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
+                      ),
+                      const SizedBox(height: AppConstants.spacingLg),
+                    ],
+
+                    // Nothing to pay for a Rs. 0 option — a gateway picker and a
+                    // coupon field would both be dead controls, so state the
+                    // outcome instead. They come back the moment a paid option
+                    // is selected.
+                    AnimatedSize(
+                      duration: media.disableAnimations
+                          ? Duration.zero
+                          : _sectionSwapDuration,
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: AnimatedContentSwitcher(
+                        child: allOwned
+                            ? const _AllOwnedNotice(key: ValueKey('owned'))
+                            : !_hasSelection
+                            ? const SizedBox.shrink(key: ValueKey('none'))
+                            : isFree
+                            ? _FreeNotice(
+                                key: const ValueKey('free'),
+                                bundleTitle: _selectedBundle?.displayTitle,
+                              )
+                            : Column(
+                                key: const ValueKey('paid'),
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _StepLabel(
+                                    step: hasBundles ? 2 : null,
+                                    title: 'How you\'ll pay',
+                                  ),
+                                  const SizedBox(
+                                    height: AppConstants.spacingMd,
+                                  ),
+                                  _PaymentMethodList(
+                                    selected: _method,
+                                    onChanged: (method) =>
+                                        setState(() => _method = method),
+                                  ),
+                                  const SizedBox(
+                                    height: AppConstants.spacingMd,
+                                  ),
+                                  CustomTextField(
+                                    controller: _couponController,
+                                    labelText: 'Coupon code (optional)',
+                                    hintText: 'e.g. WELCOME10',
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
-                    const SizedBox(height: AppConstants.spacingLg),
                   ],
-
-                  // Nothing to pay for a Rs. 0 option — a gateway picker and a
-                  // coupon field would both be dead controls, so state the
-                  // outcome instead. They come back the moment a paid option
-                  // is selected.
-                  AnimatedSize(
-                    duration: media.disableAnimations
-                        ? Duration.zero
-                        : _sectionSwapDuration,
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: AnimatedContentSwitcher(
-                      child: allOwned
-                          ? const _AllOwnedNotice(key: ValueKey('owned'))
-                          : isFree
-                          ? _FreeNotice(
-                              key: const ValueKey('free'),
-                              bundleTitle: _selectedBundle?.displayTitle,
-                            )
-                          : Column(
-                              key: const ValueKey('paid'),
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _StepLabel(
-                                  step: hasBundles ? 2 : null,
-                                  title: 'How you\'ll pay',
-                                ),
-                                const SizedBox(height: AppConstants.spacingMd),
-                                _PaymentMethodList(
-                                  selected: _method,
-                                  onChanged: (method) =>
-                                      setState(() => _method = method),
-                                ),
-                                const SizedBox(height: AppConstants.spacingMd),
-                                CustomTextField(
-                                  controller: _couponController,
-                                  labelText: 'Coupon code (optional)',
-                                  hintText: 'e.g. WELCOME10',
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-          _CheckoutFooter(
-            total: _effectivePrice,
-            originalPrice: isFullCourse ? widget.originalPrice : null,
-            hasDiscount: isFullCourse && widget.hasDiscount,
-            discountPercent: isFullCourse ? widget.discountPercent : null,
-            isFree: isFree,
-            // Footer padding must clear the gesture bar too, not just the
-            // keyboard — `bottomInset` above is only used for sizing.
-            bottomInset: context.sheetBottomInset,
-            onContinue: _hasSelection ? _continue : null,
-          ),
-        ],
+            _CheckoutFooter(
+              total: _effectivePrice,
+              originalPrice: isFullCourse ? widget.originalPrice : null,
+              hasDiscount: isFullCourse && widget.hasDiscount,
+              discountPercent: isFullCourse ? widget.discountPercent : null,
+              isFree: isFree,
+              // The keyboard is already cleared by the outer padding; this is
+              // just the gesture bar (zero while the keyboard covers it).
+              bottomInset: media.padding.bottom,
+              onContinue: _hasSelection ? _continue : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -581,6 +607,7 @@ class _PlanCard extends StatelessWidget {
     this.badgeIsPositive = false,
     this.isOwned = false,
     this.isInReview = false,
+    this.blockedReason,
     required this.isSelected,
     required this.onTap,
   });
@@ -603,6 +630,10 @@ class _PlanCard extends StatelessWidget {
   /// Proof is uploaded and with an admin — not owned yet, but not for sale
   /// again either.
   final bool isInReview;
+
+  /// Set when the installment can't be bought yet (an earlier one comes
+  /// first): the card is disabled and this replaces the subtitle.
+  final String? blockedReason;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -619,7 +650,8 @@ class _PlanCard extends StatelessWidget {
         : colors.primary;
     // Owned and in-review cards never read as selected, whatever the parent
     // thinks.
-    final locked = isOwned || isInReview;
+    final blocked = blockedReason != null;
+    final locked = isOwned || isInReview || blocked;
     final selected = isSelected && !locked;
     final muted = colors.onSurfaceVariant;
     return Material(
@@ -648,6 +680,8 @@ class _PlanCard extends StatelessWidget {
                     ? Icons.check_circle_rounded
                     : isInReview
                     ? Icons.hourglass_top_rounded
+                    : blocked
+                    ? Icons.lock_outline_rounded
                     : selected
                     ? Icons.radio_button_checked_rounded
                     : Icons.radio_button_off_rounded,
@@ -686,9 +720,10 @@ class _PlanCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      subtitle,
+                      blockedReason ?? subtitle,
                       style: context.textTheme.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
+                        fontWeight: blocked ? FontWeight.w600 : null,
                       ),
                     ),
                   ],

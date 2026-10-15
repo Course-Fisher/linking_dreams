@@ -28,7 +28,8 @@ class ShowcaseRail {
   static String _defaultTitle(String key) => switch (key) {
     'recommended' => 'Recommended for you',
     'popular' => 'Popular courses',
-    'topRated' => 'Top courses',
+    'topRated' => 'Top rated courses',
+    'trending' => 'Trending courses',
     'featured' => 'Featured courses',
     _ => key,
   };
@@ -131,7 +132,7 @@ class ShowcaseModel {
     // A payload without `rails` still carries the arrays — draw the ones that
     // are there, in the documented order.
     final keys = rails == null || rails.isEmpty
-        ? const ['recommended', 'popular', 'topRated', 'featured']
+        ? const ['recommended', 'popular', 'topRated', 'trending', 'featured']
               .where((k) => json[k] is List)
               .map(
                 (k) =>
@@ -146,7 +147,9 @@ class ShowcaseModel {
         // `isEmpty` agreeing, so a rail whose every course is gone hides
         // itself — header included — exactly as an empty one from the server
         // does.
-        rail.key: (json[rail.key] as List<dynamic>? ?? const [])
+        // A key whose field isn't a list of cards is one this build can't
+        // read — it gets no courses, so its rail hides like an empty one.
+        rail.key: (json[rail.key] is List ? json[rail.key] as List : const [])
             .whereType<Map<String, dynamic>>()
             .map(CourseModel.fromJson)
             .browsable,

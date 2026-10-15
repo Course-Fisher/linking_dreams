@@ -104,7 +104,11 @@ class CourseDetailState {
   /// left to buy, so any live enrollment is full ownership whatever
   /// `accessType` the backend stamped on it.
   bool get hasPurchased {
-    if (course?.myEnrollmentStatus.isEnrolled ?? false) return true;
+    final status = course?.myEnrollmentStatus;
+    if (status?.isEnrolled ?? false) return true;
+    // Refunded or cancelled is the server's own word that the student is out
+    // — a local enrollment row that hasn't caught up must not override it.
+    if (status?.isEnded ?? false) return false;
     final e = enrollment;
     // The row's own `status`, not `isCompleted` — that getter also fires on
     // 100% progress, which a `refunded` enrollment can still carry.
@@ -117,6 +121,14 @@ class CourseDetailState {
     return e.accessType == AccessType.full ||
         e.accessType == AccessType.partial;
   }
+
+  /// Enrolled on the free trial alone: `freeTrial.used` with a paid
+  /// installment still to buy. The bar offers "Go to course" plus the
+  /// installments, never "Start free trial" again.
+  bool get isOnFreeTrial =>
+      hasPurchased &&
+      (course?.freeTrial?.used ?? false) &&
+      bundles.any((b) => !b.isFreeTrial && !b.isOwned);
 
   /// An order exists but the gateway hasn't confirmed it yet — the CTA shows
   /// "Payment processing" instead of offering to enroll again.

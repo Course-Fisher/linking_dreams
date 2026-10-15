@@ -306,6 +306,8 @@ class _CurriculumList extends StatelessWidget {
               leading: Icon(
                 lesson.isLocked
                     ? Icons.lock_outline_rounded
+                    : lesson.isPlain
+                    ? Icons.article_outlined
                     : Icons.play_circle_outline_rounded,
                 size: 20,
                 color: lesson.isLocked

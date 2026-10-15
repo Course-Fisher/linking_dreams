@@ -107,6 +107,15 @@ class _ModuleSlotCardState extends State<ModuleSlotCard> {
     }
   }
 
+  /// [media] opening [link] on tap, or [media] as is when there's no link.
+  Widget _tappableMedia(Widget media, {String? link}) {
+    if (link == null) return media;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(onTap: () => _openCta(link), child: media),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final module = _module;
@@ -127,7 +136,12 @@ class _ModuleSlotCardState extends State<ModuleSlotCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (data != null && (data.hasVideo || data.hasImage))
-            _SlotMedia(data: data, title: module.title),
+            _tappableMedia(
+              _SlotMedia(data: data, title: module.title),
+              // A video thumbnail plays on tap; only a still image opens the
+              // card's link.
+              link: data.hasVideo ? null : data.linkFor(module.type),
+            ),
           Padding(
             padding: const EdgeInsets.all(AppConstants.spacingMd),
             child: Column(
@@ -212,7 +226,7 @@ class _SlotBody extends StatelessWidget {
       );
     }
 
-    final link = data.ctaLink;
+    final link = data.linkFor(module.type);
     if (link != null) {
       return _Gap(
         child: _SlotButton(

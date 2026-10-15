@@ -23,6 +23,8 @@ class CourseBundleModel {
     this.pricePaid,
     this.purchasedAt,
     this.pendingPayment,
+    this.canPurchase,
+    this.lockedReason,
     this.createdAt,
     this.updatedAt,
   });
@@ -36,7 +38,8 @@ class CourseBundleModel {
 
   /// How the student came by this bundle — `"bundle"` when they bought this
   /// installment itself, `"full"` when a whole-course purchase covers it.
-  /// Null when they don't own it.
+  /// `"none"` (or null) when they don't own it — including after a refund,
+  /// which also clears the free trial.
   final String? access;
 
   /// Whether the student already owns this bundle. Absent means *not* owned:
@@ -57,6 +60,31 @@ class CourseBundleModel {
   /// The student's open manual payment covering this bundle — only its order
   /// id and state. Null when nothing is pending for it.
   final PendingPaymentModel? pendingPayment;
+
+  /// The server's verdict on whether this installment can be bought right
+  /// now. Installments go in order, so a later one is shut until the earlier
+  /// one is paid *and* its classes are done. Null on a payload that predates
+  /// the field — read as purchasable, see [isPurchaseBlocked].
+  final bool? canPurchase;
+
+  /// Why [canPurchase] is false for a bundle not yet owned:
+  /// `previous_unpaid` or `previous_classes_pending`. Null otherwise.
+  final String? lockedReason;
+
+  /// Not owned and not for sale yet — an earlier installment comes first. The
+  /// checkout sheet draws it disabled with [lockedReasonText].
+  bool get isPurchaseBlocked => !isOwned && !isInReview && canPurchase == false;
+
+  /// What to tell the student about a [isPurchaseBlocked] installment.
+  String? get lockedReasonText {
+    if (!isPurchaseBlocked) return null;
+    return switch (lockedReason) {
+      'previous_unpaid' => 'Pay the earlier installment first',
+      'previous_classes_pending' =>
+        'Available after the current classes finish',
+      _ => 'Not available yet',
+    };
+  }
 
   /// Proof is uploaded and with an admin — not for sale again until that
   /// resolves.
@@ -83,8 +111,10 @@ class CourseBundleModel {
 
   /// Already bought — nothing left to sell. Read through the server's
   /// [isUnlocked] first; [purchasedAt] is the fallback for a payload that
-  /// records the purchase without restating access.
-  bool get isOwned => isUnlocked || purchasedAt != null;
+  /// records the purchase without restating access. An explicit
+  /// `access: "none"` overrides both — after a refund a stale [purchasedAt]
+  /// must not keep the installment off sale.
+  bool get isOwned => access != 'none' && (isUnlocked || purchasedAt != null);
 
   /// Some but not all of its modules are held — the bundle is still worth
   /// buying, so it stays selectable.
@@ -115,6 +145,8 @@ class CourseBundleModel {
       pricePaid: json['pricePaid']?.toString(),
       purchasedAt: DateTime.tryParse(json['purchasedAt'] as String? ?? ''),
       pendingPayment: PendingPaymentModel.fromJson(json['pendingPayment']),
+      canPurchase: json['canPurchase'] as bool?,
+      lockedReason: json['lockedReason'] as String?,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? ''),
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
     );
@@ -133,6 +165,8 @@ class CourseBundleModel {
     String? pricePaid,
     DateTime? purchasedAt,
     PendingPaymentModel? pendingPayment,
+    bool? canPurchase,
+    String? lockedReason,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -149,6 +183,8 @@ class CourseBundleModel {
       pricePaid: pricePaid ?? this.pricePaid,
       purchasedAt: purchasedAt ?? this.purchasedAt,
       pendingPayment: pendingPayment ?? this.pendingPayment,
+      canPurchase: canPurchase ?? this.canPurchase,
+      lockedReason: lockedReason ?? this.lockedReason,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

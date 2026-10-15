@@ -1,3 +1,5 @@
+import '../../../core/error/failure.dart';
+
 /// What a `409` from `POST /enrollments/intent` actually meant.
 ///
 /// The status code alone is ambiguous — the backend returns it both for "you
@@ -20,3 +22,14 @@ enum EnrollmentConflict {
   /// The pending-order lookup failed; the conflict stays uninterpreted.
   lookupFailed,
 }
+
+/// A `409` from `POST /enrollments/intent` that is about installment order,
+/// not about an existing order or enrollment: "Pay the earlier installment
+/// first", or "This installment opens after the classes of the earlier
+/// installment finish". Neither has a pending order to resume nor means the
+/// student is enrolled, so the pending-order lookup is skipped and the
+/// server's `message` is shown as it is.
+bool isInstallmentOrderConflict(Failure failure) =>
+    failure is ServerFailure &&
+    failure.statusCode == 409 &&
+    failure.message.toLowerCase().contains('earlier installment');
