@@ -32,4 +32,17 @@ class SupportServiceImpl implements SupportService {
       parser: (json) => ContactInfoModel.fromJson(json as Map<String, dynamic>),
     );
   }
+
+  @override
+  Future<Result<List<CustomerCareContactModel>>> fetchCustomerCare() {
+    return _apiClient.get<List<CustomerCareContactModel>>(
+      ApiEndpoints.customerCare,
+      // Never re-sorted: the server's order is the admin's display order.
+      // A row with nothing to show or dial is dropped rather than drawn blank.
+      parser: (json) => parseJsonList(
+        json,
+        CustomerCareContactModel.fromJson,
+      ).where((c) => c.label.isNotEmpty || c.value.isNotEmpty).toList(),
+    );
+  }
 }

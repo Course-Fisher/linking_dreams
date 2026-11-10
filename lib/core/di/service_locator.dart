@@ -321,6 +321,11 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     ..registerFactory<SupportCubit>(
       () => SupportCubit(locator<SupportService>()),
     )
+    // App-wide: the customer-care button sits on every screen, so its
+    // contacts are fetched once and shared rather than per screen.
+    ..registerLazySingleton<CustomerCareCubit>(
+      () => CustomerCareCubit(locator<SupportService>()),
+    )
     ..registerFactory<CertificatesCubit>(
       () => CertificatesCubit(locator<LearningService>()),
     );

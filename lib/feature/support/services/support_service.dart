@@ -7,4 +7,8 @@ abstract interface class SupportService {
 
   /// `GET /settings/contact` — public.
   Future<Result<ContactInfoModel>> fetchContact();
+
+  /// `GET /customer-care` — public. Active contacts only, already in display
+  /// order; `[]` when none are configured.
+  Future<Result<List<CustomerCareContactModel>>> fetchCustomerCare();
 }

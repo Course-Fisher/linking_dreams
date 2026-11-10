@@ -48,6 +48,7 @@ abstract final class ApiEndpoints {
   // ── Help & support ──────────────────────────────────────────────────────────
   static const String faqs = '/faqs';
   static const String settingsContact = '/settings/contact';
+  static const String customerCare = '/customer-care';
 
   // ── Advertisements ──────────────────────────────────────────────────────────
   // Distinct from `/banners` above: a separate, actually-populated promo

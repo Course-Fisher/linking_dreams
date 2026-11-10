@@ -1673,6 +1673,36 @@ class _FakeSupportService implements SupportService {
       'supportHours': 'Sun–Fri, 9 AM – 6 PM',
     }),
   );
+
+  /// `GET /customer-care`, in the server's display order — deliberately not
+  /// alphabetical, so a client-side sort would show.
+  @override
+  Future<Result<List<CustomerCareContactModel>>> fetchCustomerCare() async =>
+      Result.success([
+        for (final json in [
+          {
+            'id': 2,
+            'label': 'Payments helpline',
+            'channel': 'phone',
+            'value': '+977 9800000000',
+            'description': 'Payment and refund questions',
+            'availableHours': 'Sun-Fri, 9:00 AM - 6:00 PM',
+          },
+          {
+            'id': 1,
+            'label': 'Chat with us',
+            'channel': 'whatsapp',
+            'value': '+977 9811111111',
+          },
+          {
+            'id': 3,
+            'label': 'Visit us',
+            'channel': 'pigeon',
+            'value': 'Putalisadak, Kathmandu',
+          },
+        ])
+          CustomerCareContactModel.fromJson(json),
+      ]);
 }
 
 void main() {
@@ -2338,6 +2368,33 @@ void main() {
   // `minimumSize: Size.fromHeight(...)` is an infinite width — the bar threw
   // "BoxConstraints forces an infinite width" and drew as a blank white block
   // with no way into the course, right after "Start free trial".
+  testWidgets('The customer-care button opens the admin\'s contacts, in '
+      'order', (tester) async {
+    _usePhoneViewport(tester);
+    // Every BaseScaffoldWrapper screen carries the button; a bare one keeps
+    // this about the button, not about whichever screen hosts it.
+    await tester.pumpWidget(
+      _host(const BaseScaffoldWrapper(body: SizedBox.expand())),
+    );
+    await tester.pump();
+
+    await tester.tap(find.bySemanticsLabel('Customer care'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.text('Payments helpline'), findsOneWidget);
+    expect(find.text('Sun-Fri, 9:00 AM - 6:00 PM'), findsOneWidget);
+    expect(find.text('Chat with us'), findsOneWidget);
+    // An unknown channel is shown as plain text, not dropped.
+    expect(find.text('Visit us'), findsOneWidget);
+    // The number that used to be hardcoded into the button is gone.
+    expect(find.text('9705478100'), findsNothing);
+    double y(String t) => tester.getTopLeft(find.text(t)).dy;
+    expect(y('Payments helpline'), lessThan(y('Chat with us')));
+    expect(y('Chat with us'), lessThan(y('Visit us')));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Course detail: on the free trial, the bar still lays out '
       'with "Pay installment" and "Go to course"', (tester) async {
     _usePhoneViewport(tester);

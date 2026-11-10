@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/index.dart';
+import '../../feature/support/presentation/widgets/customer_care_fab.dart';
 import '../utils/constants/index.dart';
 
 class BaseScaffoldWrapper<T> extends StatelessWidget {

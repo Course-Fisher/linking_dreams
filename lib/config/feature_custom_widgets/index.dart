@@ -5,7 +5,6 @@ export 'base_scaffold_wrapper.dart';
 export 'bill_image_preview.dart';
 export 'custom_bottom_sheet.dart';
 export 'custom_button.dart';
-export 'customer_care_fab.dart';
 export 'custom_card.dart';
 export 'custom_dialog.dart';
 export 'custom_show_snackbar.dart';
