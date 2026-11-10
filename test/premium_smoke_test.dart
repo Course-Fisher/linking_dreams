@@ -138,6 +138,13 @@ class _FakeHomeService implements HomeService {
     // as a Rs. 0 bundle (see fetchCourseBundles). The price slot must still
     // read the price.
     if (id == 30) json['freeTrial'] = {'available': true, 'classCount': 2};
+    // Course 40 is a student on the free trial alone: enrolled, trial used,
+    // the paid installment still to buy — the bar's "Pay installment" +
+    // "Go to course" layout.
+    if (id == 40) {
+      json['freeTrial'] = {'available': true, 'classCount': 3, 'used': true};
+      json['myEnrollmentStatus'] = 'active';
+    }
     // Course 31 is a paid course whose payload carried no readable price —
     // the slot must not fall back to "Free".
     if (id == 31) {
@@ -420,6 +427,29 @@ class _FakeHomeService implements HomeService {
     // Course 30 carries the same Rs. 0 trial bundle as course 3 — the pair is
     // what makes `hasFreeOption` true on a priced course, and course 30 adds
     // `freeTrial.available` on top of it.
+    if (id == 40) {
+      return Result.success([
+        CourseBundleModel.fromJson({
+          'id': 41,
+          'courseId': id,
+          'title': 'FREE',
+          'price': '0',
+          'order': 0,
+          'moduleIds': [1, 2, 3],
+          'access': 'bundle',
+          'isUnlocked': true,
+        }),
+        CourseBundleModel.fromJson({
+          'id': 42,
+          'courseId': id,
+          'title': 'Full',
+          'price': '5000',
+          'order': 1,
+          'moduleIds': [4, 5],
+          'canPurchase': true,
+        }),
+      ]);
+    }
     if (id != 3 && id != 30) return const Result.success([]);
     return Result.success([
       CourseBundleModel.fromJson({
@@ -2304,6 +2334,23 @@ void main() {
   // answer with `409 Already enrolled in this course`. One half is a status
   // word the parser didn't know; the other is a preview that doesn't mention
   // the enrollment at all.
+  // The bar's trial layout puts an OutlinedButton in a Row, and the theme's
+  // `minimumSize: Size.fromHeight(...)` is an infinite width — the bar threw
+  // "BoxConstraints forces an infinite width" and drew as a blank white block
+  // with no way into the course, right after "Start free trial".
+  testWidgets('Course detail: on the free trial, the bar still lays out '
+      'with "Pay installment" and "Go to course"', (tester) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    await tester.pumpWidget(_host(const CourseDetailScreen(courseId: 40)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Pay installment'), findsOneWidget);
+    expect(find.text('Go to course'), findsOneWidget);
+  });
+
   testWidgets('Course detail: a completed enrollment still reads as owned, '
       'not as "never enrolled"', (tester) async {
     _usePhoneViewport(tester);

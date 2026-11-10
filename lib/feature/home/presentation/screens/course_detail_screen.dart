@@ -2165,6 +2165,11 @@ class _BottomCta extends StatelessWidget {
                   OutlinedButton(
                     onPressed: () => _openCheckoutSheet(context),
                     style: OutlinedButton.styleFrom(
+                      // The theme's minimum is `Size.fromHeight` — an infinite
+                      // width — which a Row can't lay out: the whole bar,
+                      // "Go to course" included, failed to draw once a trial
+                      // started. Keep the height, size the width to content.
+                      minimumSize: const Size(0, 48),
                       padding: const EdgeInsets.symmetric(
                         vertical: AppConstants.spacingMd,
                         horizontal: AppConstants.spacingMd,
