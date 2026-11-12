@@ -450,6 +450,12 @@ class CourseModuleModel {
   /// feed that sends no times at all.
   bool get isToday => startsAt?.isToday ?? isScheduled;
 
+  /// Whether this class carries a date and that date is today — [isToday]
+  /// without the status fallback. What the player opens on: a feed that dates
+  /// nothing can mark every upcoming class `scheduled`, and "today" has to
+  /// name one class, not all of them.
+  bool get isDatedToday => startsAt?.isToday ?? false;
+
   /// Whether the class has already finished. False when it carries no end —
   /// an unfinished class and an untimed one both still lie ahead.
   bool get hasEnded =>

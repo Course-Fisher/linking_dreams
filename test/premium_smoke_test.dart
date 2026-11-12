@@ -3723,31 +3723,102 @@ void main() {
     expect(find.byIcon(Icons.today_rounded), findsNWidgets(2));
     expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
 
-    // Two heartbeats: the hero badge and D1's chip glyph.
+    // Two heartbeats: the hero badge and D1's chip badge.
     expect(find.byType(SoftPulse), findsNWidgets(2));
 
-    // Today's chip also runs a step taller than the rest of the strip, so the
-    // class a student opened the app for is findable before any glyph is read.
-    double chipHeight(String label) => tester
-        .widget<Tab>(
-          find.ancestor(of: find.text(label), matching: find.byType(Tab)),
-        )
-        .height!;
-    expect(chipHeight('D1'), greaterThan(chipHeight('D2')));
-    // D2 is today too, but locked — it stays the standard size along with the
-    // offer chip, because there is nothing behind it to open.
-    expect(chipHeight('D2'), chipHeight('Offer'));
+    // The strip opens on today's class, and the open chip is the one drawn
+    // large — every other chip rests at one size, the offer tile included.
+    Size chip(String label) => tester.getSize(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(LearnDayStrip),
+              matching: find.text(label),
+            ),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(chip('D1').height, greaterThan(chip('D2').height));
+    expect(chip('D2').height, chip('Offer').height);
 
     // D2 is today too, but locked. It still says so — a student wants to know
     // today's class exists — yet the badge drops to a quiet wash and stops
     // blinking, because there's nothing behind it to tap. Only D1's chip
-    // glyph is left pulsing.
+    // badge is left pulsing.
     await tester.tap(find.text('D2'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Today'), findsWidgets);
     expect(find.byType(SoftPulse), findsOneWidget);
+    // The size went with the selection.
+    expect(chip('D2').height, greaterThan(chip('D1').height));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Coming back on the afternoon of day 10: D10 already ran this morning, so
+  // it reads `completed` like D9 and the server's pick has moved on to D11 —
+  // only the date says which class is today's. The strip opens with D10 large
+  // and dead centre (on its very first frame, not after a hop), and every
+  // later pick glides into the same spot.
+  testWidgets('the day strip opens centred on today and re-centres on a pick', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    _signIn();
+    final now = DateTime.now();
+    String at(DateTime t) => t.toUtc().toIso8601String();
+    _FakeLearnService.datedModules = [
+      for (var d = 1; d <= 14; d++)
+        {
+          'id': d,
+          'courseId': 21,
+          'title': 'Day $d',
+          'type': 'regular',
+          'isUnlocked': true,
+          if (d < 10) ...{
+            'status': 'completed',
+            'liveStartedAt': at(now.subtract(Duration(days: 10 - d))),
+          } else if (d == 10) ...{
+            'status': 'completed',
+            'liveStartedAt': at(DateTime(now.year, now.month, now.day, 8, 15)),
+          } else ...{
+            'status': 'scheduled',
+            'isCurrent': d == 11,
+          },
+        },
+    ];
+    addTearDown(() => _FakeLearnService.datedModules = const []);
+
+    await tester.pumpWidget(
+      _host(const LearnScreen(courseId: 21, courseTitle: 'Data Science')),
+    );
+    await tester.pump();
+
+    Finder label(String text) => find.descendant(
+      of: find.byType(LearnDayStrip),
+      matching: find.text(text),
+    );
+    double offCentre(String text) =>
+        (tester.getCenter(label(text)).dx - 375 / 2).abs();
+    Size chip(String text) => tester.getSize(
+      find.ancestor(of: label(text), matching: find.byType(DecoratedBox)).first,
+    );
+
+    expect(offCentre('D10'), lessThan(1), reason: 'centred from frame one');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(offCentre('D10'), lessThan(1));
+    expect(chip('D10').width, greaterThan(chip('D9').width));
+    expect(chip('D10').width, greaterThan(chip('D11').width));
+
+    await tester.tap(label('D12'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(offCentre('D12'), lessThan(1));
+    expect(chip('D12').width, greaterThan(chip('D10').width));
+    expect(find.text('Day 12'), findsOneWidget, reason: 'the hero followed');
     expect(tester.takeException(), isNull);
   });
 
@@ -4303,9 +4374,12 @@ void main() {
       );
     });
 
-    test('a locked day is skipped for one the student can open', () async {
+    // Today's class is today's class even when it's locked: the strip opens
+    // centred on it, and its hero is where the student finds the installment
+    // that unlocks it — landing on last week's recording would hide that.
+    test('a locked class dated today still opens', () async {
       final now = DateTime.now();
-      final today = day(3, now.subtract(const Duration(hours: 2)))
+      final today = day(3, DateTime(now.year, now.month, now.day, 12))
         ..['isUnlocked'] = false;
       expect(
         await openedOn([
@@ -4313,7 +4387,7 @@ void main() {
           day(2, now.subtract(const Duration(days: 7))),
           today,
         ]),
-        2,
+        3,
       );
     });
   });

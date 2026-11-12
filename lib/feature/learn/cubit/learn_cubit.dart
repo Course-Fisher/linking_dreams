@@ -61,15 +61,17 @@ class LearnCubit extends AppCubit<LearnState> {
     }
 
     // A deep-linked module wins over the auto-pick, but only if it's really in
-    // this course — a stale or cross-course link falls back to the first
-    // playable class rather than opening on nothing.
-    // Otherwise open on the day the student is actually on — a student coming
-    // back on day 8 wants day 8, not day 1. The server names that class
-    // (`isCurrent`); a feed without one (every class done, or an older
-    // payload) gets the same rule worked out locally.
+    // this course — a stale or cross-course link falls back to the auto-pick
+    // rather than opening on nothing.
+    // Otherwise open on today's class — a student coming back on day 10 wants
+    // day 10, centred in the strip, not day 1. Dated before the first emit so
+    // the strip opens on the right day instead of hopping to it a beat later.
     final deepLinked = _moduleById(modules, initialModuleId);
-    final firstModule =
-        deepLinked ?? _currentModule(modules) ?? _dayToOpen(modules);
+    final dated = deepLinked == null
+        ? await _dateAroundGuess(courseId, modules)
+        : const <int>{};
+    if (isClosed) return;
+    final firstModule = deepLinked ?? _dayToOpen(modules);
     final (firstSectionId, firstLessonId) = _firstLesson(sections);
 
     safeEmit(
@@ -94,7 +96,9 @@ class LearnCubit extends AppCubit<LearnState> {
       ),
     );
 
-    if (firstModule != null) {
+    // Already fetched while dating the guess — asking again a millisecond later
+    // can't say anything new.
+    if (firstModule != null && !dated.contains(firstModule.id)) {
       _fetchModuleDetail(firstModule.id);
     }
   }
@@ -114,6 +118,62 @@ class LearnCubit extends AppCubit<LearnState> {
     return null;
   }
 
+  /// Fills in dates for the guess and the class either side of it, so
+  /// [_dayToOpen] can tell which one runs today. Merges into [modules] in
+  /// place and returns the ids it fetched.
+  ///
+  /// `/modules` only dates a class once it has run (`liveStartedAt`), and the
+  /// status alone can't place today: on the afternoon of D10 it reads
+  /// `completed` like D9 does, and the server's `isCurrent` has already moved
+  /// on to D11. One neighbour either side covers that, and a stale
+  /// `isCurrent` left on yesterday's class. Nothing is asked when the guess is
+  /// live or already dated today, and never for a locked class (the endpoint
+  /// answers 403) or a slot card.
+  Future<Set<int>> _dateAroundGuess(
+    int courseId,
+    List<CourseModuleModel> modules,
+  ) async {
+    final guess = _dayToOpen(modules);
+    if (guess == null || guess.isLive || guess.isDatedToday) return const {};
+    final classes = modules.where((m) => !m.isSlot).toList();
+    final at = classes.indexOf(guess);
+    final wanted = [
+      for (var i = at - 1; i <= at + 1; i++)
+        if (i >= 0 &&
+            i < classes.length &&
+            classes[i].isUnlocked &&
+            classes[i].startsAt == null)
+          classes[i].id,
+    ];
+    if (wanted.isEmpty) return const {};
+
+    final results = await Future.wait([
+      for (final id in wanted)
+        _service.fetchModuleDetail(courseId: courseId, moduleId: id),
+    ]);
+    final fetched = <int>{};
+    for (final (i, result) in results.indexed) {
+      final detail = result.dataOrNull;
+      if (detail == null) continue;
+      final index = modules.indexWhere((m) => m.id == wanted[i]);
+      modules[index] = modules[index].mergeDetail(detail);
+      fetched.add(wanted[i]);
+    }
+    return fetched;
+  }
+
+  /// The day to open on, in the order a student would look for it:
+  ///
+  /// 1. the class that's live right now;
+  /// 2. today's class, by date — the first of the day not yet over, else the
+  ///    last, so a morning class that has already run still counts;
+  /// 3. the server's pick (`isCurrent`);
+  /// 4. the next class due to start, by date;
+  /// 5. the first class neither finished nor cancelled;
+  /// 6. the last class, for a cohort that has wrapped up.
+  ///
+  /// A locked class isn't skipped: today's class is still today's, and its
+  /// hero is where the student finds out what unlocks it.
   CourseModuleModel? _dayToOpen(List<CourseModuleModel> all) {
     final classes = all.where((m) => !m.isSlot).toList();
     if (classes.isEmpty) return null;
@@ -121,14 +181,38 @@ class LearnCubit extends AppCubit<LearnState> {
     for (final m in classes) {
       if (m.isLive) return m;
     }
+    final today = classes.where((m) => m.isDatedToday).toList();
+    if (today.isNotEmpty) {
+      for (final m in today) {
+        if (!_isOver(m)) return m;
+      }
+      return today.last;
+    }
+    final current = _currentModule(classes);
+    if (current != null) return current;
+    final next = _nextByDate(classes);
+    if (next != null) return next;
     for (final m in classes) {
       if (!_isOver(m)) return m;
     }
     return classes.last;
   }
 
-  bool _isOver(CourseModuleModel m) {
-    if (m.isLiveCompleted) return true;
+  /// The earliest class dated after now, cancelled ones aside.
+  CourseModuleModel? _nextByDate(List<CourseModuleModel> classes) {
+    final now = DateTime.now();
+    CourseModuleModel? next;
+    for (final m in classes) {
+      final at = m.startsAt?.toLocal();
+      if (at == null || !at.isAfter(now) || _isCancelled(m)) continue;
+      if (next == null || at.isBefore(next.startsAt!.toLocal())) next = m;
+    }
+    return next;
+  }
+
+  bool _isOver(CourseModuleModel m) => m.isLiveCompleted || _isCancelled(m);
+
+  bool _isCancelled(CourseModuleModel m) {
     final state = m.liveState?.trim().toLowerCase();
     return state == 'cancelled' || state == 'canceled';
   }

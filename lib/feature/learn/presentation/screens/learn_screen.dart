@@ -21,7 +21,7 @@ import '../widgets/index.dart';
 /// The course player. `Live Classes` = the rich module player (video + Notes/
 /// Resources/Assignments/Announcements + progress); `Course Content` = a
 /// section→lesson video browser. Both share the pinned player; classes are
-/// picked from the day tab strip, which is why there's no "Course content"
+/// picked from the day strip, which is why there's no "Course content"
 /// sheet button up here duplicating it.
 class LearnScreen extends StatelessWidget {
   const LearnScreen({
@@ -588,12 +588,17 @@ class _LearnContent extends StatelessWidget {
             ),
           ),
         // Offer / D1 / D2 … — slot cards keep their position in the feed and
-        // get their own tab rather than a day slot.
+        // get their own tile rather than a day slot. Opens centred on the
+        // class the cubit picked — today's — and glides to every later pick.
         if (state.mode == LearnMode.liveClasses &&
             state.dayStripModules.length > 1)
-          _DayTabs(
-            modules: state.dayStripModules,
-            selectedModuleId: state.selectedModuleId,
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 70),
+            child: LearnDayStrip(
+              modules: state.dayStripModules,
+              selectedModuleId: state.selectedModuleId,
+              onSelected: context.read<LearnCubit>().selectModule,
+            ),
           ),
         if (state.isSlotSelected)
           Expanded(
@@ -673,317 +678,6 @@ class _PaymentSlot extends StatelessWidget {
       inReview: state.nextPaymentInReview != null,
       hasLockedClasses: state.hasLockedClasses,
       onPay: bundle == null ? null : () => _openUnlockSheet(context, state),
-    );
-  }
-}
-
-/// Height of one tab chip — shared by the [Tab] slot and the chip's own
-/// background so the fill covers the slot exactly.
-const double _chipHeight = 36;
-
-/// Today's chip runs taller. The strip is a row of near-identical day pills,
-/// and the one a student opens the app for is the one running today — size is
-/// what makes it findable in peripheral vision, before any colour or glyph is
-/// read. Kept to one step so the row still scans as a row.
-const double _todayChipHeight = 42;
-
-/// The height [module]'s chip is drawn at. Today's *open* class is the only one
-/// promoted — the same rule the heartbeat follows, so the chip that pulses is
-/// the chip that's bigger, rather than two different notions of "today"
-/// landing on two different chips. A locked class on its own day stays the
-/// normal size: it can't be opened, so growing it only makes the dead end
-/// louder.
-double _chipHeightFor(CourseModuleModel module) =>
-    module.isOpenToday ? _todayChipHeight : _chipHeight;
-
-/// How long a chip takes to pick up (or hand off) the selected colours. Matched
-/// to the [TabBar]'s own indicator travel so the strip moves as one thing.
-const Duration _chipFade = Duration(milliseconds: 200);
-
-/// How strongly an unselected chip carries its status colour: the fill, then
-/// the edge that outlines it. Both are one dial — raise them together and every
-/// state (done, live, locked, slot card) deepens by the same amount, so no single
-/// status starts shouting over the others.
-const double _chipWash = 0.20;
-const double _chipEdge = 0.42;
-
-/// "D1 / D2 / …" tabs for the cohort's classes — the same day-per-module model
-/// the course-detail curriculum uses, so the two screens read alike.
-///
-/// Selection lives on [LearnCubit], not the controller: tapping a tab tells the
-/// cubit, and the controller follows whatever the state says (which also keeps
-/// the tabs in step with the "Course content" sheet).
-class _DayTabs extends StatefulWidget {
-  const _DayTabs({required this.modules, required this.selectedModuleId});
-
-  final List<CourseModuleModel> modules;
-  final int? selectedModuleId;
-
-  @override
-  State<_DayTabs> createState() => _DayTabsState();
-}
-
-class _DayTabsState extends State<_DayTabs>
-    with SingleTickerProviderStateMixin {
-  late TabController _controller = _newController();
-
-  /// Mirrors `_controller.index` so the tab *children* (whose icon colours flip
-  /// with selection) rebuild when the selection moves — the indicator repaints
-  /// itself, but the labels don't.
-  late int _renderedIndex = _controller.index;
-
-  TabController _newController() => TabController(
-    length: widget.modules.length,
-    vsync: this,
-    initialIndex: _selectedIndex,
-  )..addListener(_syncRenderedIndex);
-
-  void _syncRenderedIndex() {
-    if (mounted && _controller.index != _renderedIndex) {
-      setState(() => _renderedIndex = _controller.index);
-    }
-  }
-
-  int get _selectedIndex {
-    final i = widget.modules.indexWhere((m) => m.id == widget.selectedModuleId);
-    return i < 0 ? 0 : i;
-  }
-
-  @override
-  void didUpdateWidget(covariant _DayTabs oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.modules.length != widget.modules.length) {
-      _controller.dispose();
-      _controller = _newController();
-      _renderedIndex = _controller.index;
-    } else if (_controller.index != _selectedIndex) {
-      // Selection changed elsewhere (the sheet, or the initial auto-pick).
-      _controller.animateTo(_selectedIndex);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final labels = moduleTabLabels(widget.modules);
-    return Container(
-      padding: const EdgeInsets.only(
-        top: AppConstants.spacingSm,
-        bottom: AppConstants.spacingSm + 2,
-      ),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: colors.outlineVariant, width: 0.5),
-        ),
-      ),
-      child: TabBar(
-        controller: _controller,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingMd - AppConstants.spacingXs,
-        ),
-        labelPadding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.spacingXs,
-        ),
-        // No shared indicator: a single [TabBar] indicator can only draw one
-        // shape, and slot chips are square while day chips are pills — so each
-        // [_DayChip] paints its own selected fill instead.
-        indicatorSize: TabBarIndicatorSize.label,
-        indicator: const BoxDecoration(),
-        labelColor: colors.onPrimary,
-        unselectedLabelColor: colors.onSurfaceVariant,
-        labelStyle: context.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-        ),
-        unselectedLabelStyle: context.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-        onTap: (i) =>
-            context.read<LearnCubit>().selectModule(widget.modules[i].id),
-        tabs: [
-          for (final (i, module) in widget.modules.indexed)
-            Tab(
-              // Per-tab: the [TabBar] takes its height from the tallest tab
-              // and centres the rest, so today's chip grows the strip a little
-              // and every other chip keeps its own size inside it.
-              height: _chipHeightFor(module),
-              child: _DayChip(
-                module: module,
-                label: labels[i],
-                selected: i == _renderedIndex,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One day / slot-card chip.
-///
-/// The strip carries two different things at once — which class is *open*, and
-/// what state each class is *in* — so they're drawn with different weights.
-/// Selection is the only solid fill on the row; status is a soft wash of its
-/// own colour plus a small glyph. Filling every chip with its status colour
-/// instead turns the strip into a row of signal lights, and leaves selection
-/// with nothing louder to say.
-class _DayChip extends StatelessWidget {
-  const _DayChip({
-    required this.module,
-    required this.label,
-    required this.selected,
-  });
-
-  final CourseModuleModel module;
-  final String label;
-  final bool selected;
-
-  /// The hue that stands for this class's state, and the glyph that names it.
-  /// A class further out than today has neither — nothing has happened to it
-  /// yet, and nothing is about to.
-  (Color, IconData?) _status(BuildContext context) {
-    final colors = context.colors;
-    // Slot cards answer for themselves — each type brings its own glyph and
-    // tint, so an announcement never reads as an offer on the strip.
-    if (module.isSlot) return (module.type.tint(context), module.type.icon);
-    if (module.isLive) return (colors.error, Icons.sensors_rounded);
-    // The class the student is on (server's `isCurrent`) takes the brand hue
-    // even when it isn't today, so the strip says which day they're up to. A
-    // locked one keeps its padlock — the colour says "here", the glyph "shut".
-    if (module.isCurrent) {
-      return (
-        colors.primary,
-        module.isLocked
-            ? Icons.lock_rounded
-            : module.isToday
-            ? Icons.today_rounded
-            : Icons.my_location_rounded,
-      );
-    }
-    if (module.isLocked) return (colors.onSurfaceVariant, Icons.lock_rounded);
-    if (module.isCompleted) {
-      return (AppColors.successColor(context), Icons.check_circle_rounded);
-    }
-    // Today's class. Worth finding in a strip of otherwise identical day
-    // chips, so it takes the brand hue and the only date glyph on the row.
-    if (module.isToday) return (colors.primary, Icons.today_rounded);
-    return (colors.onSurfaceVariant, null);
-  }
-
-  /// Wraps [child] in the today heartbeat, and leaves every other state
-  /// perfectly still — including a locked class on its own day, whose chip
-  /// shows a padlock, and a blinking padlock invites a tap that goes nowhere.
-  Widget _maybePulse(Widget child) =>
-      module.isOpenToday && !module.isSlot ? SoftPulse(child: child) : child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final isSlot = module.isSlot;
-    final (tint, icon) = _status(context);
-    final height = _chipHeightFor(module);
-    // Two different things: the class the student should act on now (taller,
-    // pulsing), and the class dated today whatever its state (ringed). A class
-    // that already ran this morning is the second without being the first.
-    final promoted = height != _chipHeight;
-    // The current class wears the same brand ring as today's, so it reads as
-    // highlighted when the selection has moved elsewhere.
-    final today = (module.isToday || module.isCurrent) && !isSlot;
-
-    // Selected chips are brand-filled; the rest wash their own status colour
-    // over the surface — strong enough to read as a state at a glance, still
-    // far short of the solid fill that means "open".
-    final background = selected
-        ? colors.primary
-        : tint.withValues(alpha: _chipWash);
-    final glyph = selected ? colors.onPrimary : tint;
-    // The label stays high-contrast rather than taking the status hue — five
-    // words in five colours is what made the strip hard to read.
-    final foreground = selected ? colors.onPrimary : colors.onSurface;
-
-    return AnimatedContainer(
-      // Selection slides between chips, so its colour should travel with it
-      // rather than snapping on at the destination.
-      duration: _chipFade,
-      curve: Curves.easeOut,
-      height: height,
-      // Squaring the circle: without a floor a plain "D1" would be narrower
-      // than it is tall, so a day chip is at least as wide as it is high.
-      constraints: isSlot ? null : BoxConstraints(minWidth: height),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(
-          isSlot ? AppConstants.radius : height / 2,
-        ),
-        // Just enough edge to separate a chip from the strip behind it —
-        // except today's, which takes a brand ring so it stays findable in a
-        // strip of green ticks once the class has been marked completed.
-        border: Border.all(
-          color: selected
-              ? Colors.transparent
-              : today
-              ? colors.primary.withValues(alpha: 0.55)
-              : tint.withValues(alpha: _chipEdge),
-          width: !selected && today ? 1.4 : 1,
-        ),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: colors.primary.withValues(alpha: 0.26),
-                  blurRadius: 8,
-                  spreadRadius: -2,
-                  offset: const Offset(0, 3),
-                ),
-              ]
-            : null,
-      ),
-      // Today's chip widens with its height — a taller pill on the same
-      // padding reads as stretched rather than promoted.
-      padding: EdgeInsets.symmetric(
-        horizontal: promoted
-            ? AppConstants.spacingSm + AppConstants.spacingXs
-            : AppConstants.spacingSm,
-      ),
-      alignment: Alignment.center,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            // Travels with the fill — a glyph that flipped to white instantly
-            // over a still-pink-ing chip is the flicker this avoids. Today's
-            // glyph also pulses, so the right tab is findable without reading
-            // the strip; a pulsing chip *body* would strobe the whole header.
-            _maybePulse(
-              TweenAnimationBuilder<Color?>(
-                duration: _chipFade,
-                curve: Curves.easeOut,
-                tween: ColorTween(end: glyph),
-                builder: (context, value, _) =>
-                    Icon(icon, size: promoted ? 16 : 14, color: value ?? glyph),
-              ),
-            ),
-            const SizedBox(width: AppConstants.spacingXs + 1),
-          ],
-          AnimatedDefaultTextStyle(
-            duration: _chipFade,
-            curve: Curves.easeOut,
-            style:
-                context.textTheme.labelLarge?.copyWith(
-                  color: foreground,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                ) ??
-                const TextStyle(),
-            child: Text(label),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1241,10 +935,16 @@ class _ModuleMeta extends StatelessWidget {
         promote ? SoftPulse(child: badge) : badge,
         if (module.startsAt != null) ...[
           const SizedBox(width: AppConstants.spacingSm),
-          Text(
-            DateFormat.yMMMd().format(module.startsAt!.toLocal()),
-            style: context.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
+          // The status badge keeps its full width; the date gives way first
+          // on a narrow phone at a large text size.
+          Flexible(
+            child: Text(
+              DateFormat.yMMMd().format(module.startsAt!.toLocal()),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -1879,35 +1579,51 @@ class _ClassTimeStrip extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppConstants.spacingSm),
+            // The countdown docks on the right while there's room beside the
+            // clock, and drops under it when there isn't — a 320pt phone, a
+            // large text size. Ellipsising a countdown would lose the number
+            // it exists to show.
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppConstants.spacingSm,
+                runSpacing: AppConstants.spacingXs + 2,
                 children: [
-                  Text(
-                    clock,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      height: 1.15,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        clock,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
+                      ),
+                      Text(
+                        day,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    day,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  // Collapses to nothing on any day but the class's own, and
+                  // owns its ticker so the second hand stops inside this panel.
+                  ClassCountdown(
+                    startsAt: module.startsAt,
+                    endsAt: module.endsAt,
+                    margin: EdgeInsets.zero,
                   ),
                 ],
               ),
             ),
-            // Collapses to nothing on any day but the class's own, and owns its
-            // ticker so the second hand stops inside this panel.
-            ClassCountdown(startsAt: module.startsAt, endsAt: module.endsAt),
           ],
         ),
       ),

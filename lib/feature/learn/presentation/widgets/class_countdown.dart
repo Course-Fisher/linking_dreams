@@ -14,10 +14,20 @@ import '../../../../core/index.dart';
 /// ticker any higher up would rebuild the player, the day tabs and every tab
 /// body once a second.
 class ClassCountdown extends StatefulWidget {
-  const ClassCountdown({super.key, this.startsAt, this.endsAt});
+  const ClassCountdown({
+    super.key,
+    this.startsAt,
+    this.endsAt,
+    this.margin = const EdgeInsets.only(left: AppConstants.spacingSm),
+  });
 
   final DateTime? startsAt;
   final DateTime? endsAt;
+
+  /// Space around the pill when it shows — none at all when it doesn't. The
+  /// default suits a slot at the end of a row; a [Wrap] that spaces its own
+  /// children passes [EdgeInsets.zero].
+  final EdgeInsetsGeometry margin;
 
   @override
   State<ClassCountdown> createState() => _ClassCountdownState();
@@ -121,7 +131,7 @@ class _ClassCountdownState extends State<ClassCountdown> {
     // Sized to its content and nothing more, so a caller can drop it into a row
     // and get an empty slot back on the days it has nothing to say.
     return Container(
-      margin: const EdgeInsets.only(left: AppConstants.spacingSm),
+      margin: widget.margin,
       padding: const EdgeInsets.symmetric(
         horizontal: AppConstants.spacingSm,
         vertical: AppConstants.spacingXs - 1,
@@ -139,11 +149,17 @@ class _ClassCountdownState extends State<ClassCountdown> {
             color: tint,
           ),
           const SizedBox(width: AppConstants.spacingXs + 1),
-          Text(
-            view.label,
-            style: context.textTheme.labelSmall?.copyWith(
-              color: tint,
-              fontWeight: FontWeight.w800,
+          // Natural width whenever it fits; only a pill wider than its whole
+          // slot (an extreme text size) gives up the tail of its label.
+          Flexible(
+            child: Text(
+              view.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: tint,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],

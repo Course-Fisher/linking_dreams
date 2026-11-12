@@ -1,5 +1,6 @@
 export 'assignment_submit_sheet.dart';
 export 'class_countdown.dart';
+export 'learn_day_strip.dart';
 export 'learn_file_row.dart';
 export 'learn_player.dart';
 export 'learn_skeleton.dart';
