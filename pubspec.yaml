@@ -1,7 +1,7 @@
-name: linking_dreams
-description: "A new Flutter project."
+name: course_fisher
+description: "Course Fisher — student app for course discovery, enrolment, eSewa checkout and lecture playback."
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
-version: 1.0.0+1
+version: 1.1.2+11
 
 environment:
   sdk: ^3.12.2
@@ -9,10 +9,102 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
+  dio: ^5.10.0
+  go_router: ^17.3.0
+  flutter_bloc: ^9.1.1
+  bloc: ^9.2.1
+  get_it: ^9.2.1
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+  pretty_dio_logger: ^1.4.0
+  flutter_screenutil: ^5.9.3
+  intl: ^0.20.3
+  debug_deck: ^0.6.1
+  flutter_svg: ^2.0.10+1
+  flutter_secure_storage: ^9.2.2
+  cached_network_image: ^3.4.1
+  google_sign_in: ^7.1.0
+  url_launcher: ^6.3.0
+  # Push notifications. The Firebase project (course-fisher-2f8f2) is already
+  # wired natively — google-services.json / GoogleService-Info.plist and the
+  # FlutterFire Gradle plugin are committed; these packages are the Dart half.
+  firebase_core: ^4.1.1
+  firebase_messaging: ^16.0.2
+  webview_flutter: ^4.10.0
+  # In-app YouTube playback for course preview lectures (the raw webview embed
+  # is blocked by YouTube; this uses the IFrame Player API properly).
+  youtube_player_flutter: ^10.0.1
+  # Vendored eSewa mobile SDK (native payment sheet) — see /esewa_flutter_sdk.
+  esewa_flutter_sdk:
+    path: ./esewa_flutter_sdk
+  image_picker: ^1.2.3
+  firebase_crashlytics: ^5.3.0
+  package_info_plus: ^9.0.1
+  # Sign in with Apple. Required by App Store review whenever a third-party
+  # login is offered on iOS, which Google already is. Integrated via Swift
+  # Package Manager, not CocoaPods — see CLAUDE.md §7c.
+  sign_in_with_apple: ^8.2.0
+  share_plus: ^12.0.2
+  file_picker: ^11.0.3
+  flutter_pdfview: ^1.4.5
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  build_runner: ^2.15.0
+  freezed: ^4.0.0-dev.3
+  json_serializable: ^6.14.0
+  flutter_launcher_icons: ^0.14.4
+
+# App launcher icons, generated from the brand dolphin in
+# `assets/icons/favicon.svg`. The PNGs are pre-rendered from that SVG (the
+# generator can't read SVG) — see `assets/icons/README.md` to regenerate after
+# a logo change. Run: `dart run flutter_launcher_icons`
+flutter_launcher_icons:
+  android: true
+  ios: true
+  # Opaque, near-full-width mark on white. The dolphin is 1.88:1, so width is
+  # the only dimension that can carry it at a 60px home-screen size.
+  image_path: "assets/icons/app_icon.png"
+  # iOS rejects icons with an alpha channel at App Store submission; this
+  # flattens any that slips through.
+  remove_alpha_ios: true
+  # Android adaptive icon: OEM masks crop to roughly the central 66%, so the
+  # foreground holds the mark at that size over a plain white background.
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icons/app_icon_foreground.png"
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brands/
+    - assets/onboarding/
+    # Just the flat launcher icon (the Profile footer's brand mark) — not the
+    # whole folder, which also holds the source SVGs and a README.
+    - assets/icons/app_icon.png
+  fonts:
+    # Global UI/body typeface — the free, offline-bundled match for Udemy Sans.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-800.ttf
+          weight: 800
+    # Serif used only for large marketing/hero headlines (e.g. "Boost your
+    # value"), mirroring Udemy's serif display face.
+    - family: Lora
+      fonts:
+        - asset: assets/fonts/Lora-400.ttf
+          weight: 400
+        - asset: assets/fonts/Lora-500.ttf
+          weight: 500
+        - asset: assets/fonts/Lora-600.ttf
+          weight: 600
+        - asset: assets/fonts/Lora-700.ttf
+          weight: 700

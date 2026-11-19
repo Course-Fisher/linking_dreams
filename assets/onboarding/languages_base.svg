@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" fill="none">
+  <defs>
+    <linearGradient id="lp" x1="0" y1="0" x2="0" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF1F6"/>
+      <stop offset="1" stop-color="#F5FBFA"/>
+    </linearGradient>
+    <linearGradient id="lg" x1="120" y1="98" x2="280" y2="262" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5FD3C6"/>
+      <stop offset="1" stop-color="#2DA39F"/>
+    </linearGradient>
+    <linearGradient id="lpin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF4E86"/>
+      <stop offset="1" stop-color="#E91E64"/>
+    </linearGradient>
+    <clipPath id="lclip"><circle cx="200" cy="180" r="82"/></clipPath>
+  </defs>
+
+  <rect x="8" y="10" width="384" height="320" rx="34" fill="url(#lp)"/>
+  <circle cx="332" cy="66" r="46" fill="#FFD9E2" opacity="0.5"/>
+  <circle cx="66" cy="272" r="40" fill="#CDEFEA" opacity="0.6"/>
+
+  <ellipse cx="200" cy="180" rx="122" ry="122" fill="none" stroke="#E7A9BF" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="1 11" stroke-linecap="round"/>
+
+  <ellipse cx="200" cy="274" rx="72" ry="14" fill="#2A2A33" opacity="0.06"/>
+  <circle cx="200" cy="180" r="82" fill="url(#lg)"/>
+  <g clip-path="url(#lclip)" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="2" fill="none">
+    <ellipse cx="200" cy="180" rx="30" ry="82"/>
+    <ellipse cx="200" cy="180" rx="62" ry="82"/>
+    <line x1="118" y1="150" x2="282" y2="150"/>
+    <line x1="118" y1="180" x2="282" y2="180"/>
+    <line x1="118" y1="210" x2="282" y2="210"/>
+  </g>
+  <g clip-path="url(#lclip)" fill="#1E8B88" opacity="0.5">
+    <path d="M150 148 q18 -14 34 -4 q10 8 2 20 q-14 12 -30 6 q-14 -8 -6 -22 z"/>
+    <path d="M214 196 q20 -8 32 8 q8 14 -8 22 q-20 8 -30 -6 q-6 -16 6 -24 z"/>
+    <circle cx="172" cy="214" r="10"/>
+  </g>
+  <path d="M232 136 c0 -12 -18 -12 -18 0 c0 9 9 17 9 17 s9 -8 9 -17 z" fill="url(#lpin)"/>
+  <circle cx="223" cy="136" r="3.4" fill="#FFFFFF"/>
+</svg>

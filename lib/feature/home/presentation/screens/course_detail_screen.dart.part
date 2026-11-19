@@ -1,0 +1,139 @@
+/// The bulleted action list for an unlocked day. Each block hides itself when
+/// the day has nothing of that kind.
+class _DayActions extends StatelessWidget {
+  const _DayActions({
+    required this.module,
+    required this.courseId,
+    this.cachedContent,
+  });
+
+  final CourseModuleModel module;
+  final int courseId;
+  final ModuleContentState? cachedContent;
+
+  /// "8:00 – 9:00 PM" from the module's start/end, or just the start.
+  String? get _classTime {
+    final start = module.startTime?.toLocal();
+    if (start == null) return null;
+    final end = module.endTime?.toLocal();
+    final fmt = DateFormat.jm();
+    return end == null
+        ? fmt.format(start)
+        : '${fmt.format(start)} \u2013 ${fmt.format(end)}';
+  }
+
+  Future<void> _join(BuildContext context) async {
+    final opened = await openExternalUrl(module.joinClassUrl);
+    if (!opened && context.mounted) {
+      context.showSnackBar("Couldn't open the live class", isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = cachedContent;
+    final loading = content == null || content.status == ModuleContentStatus.loading;
+    final notes = content?.notes ?? const <ModuleNoteModel>[];
+    final resources = content?.resources ?? const <ModuleResourceModel>[];
+    final assignments = content?.assignments ?? const <ModuleAssignmentModel>[];
+    final submissions = content?.submissionsByAssignmentId ?? const {};
+    final time = _classTime;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (module.hasLiveClass)
+          _DaySection(
+            icon: Icons.videocam_rounded,
+            label: time == null ? 'Join class' : 'Join class ($time)',
+            child: CustomButton(
+              text: module.isLive ? 'Join live class' : 'Join class',
+              icon: const Icon(Icons.videocam_rounded, size: 18),
+              onPressed: () => _join(context),
+            ),
+          ),
+        if (loading)
+          const _DayContentSkeleton()
+        else ...[
+          if (resources.isNotEmpty)
+            _DaySection(
+              icon: Icons.folder_open_rounded,
+              label: 'Resources',
+              child: Wrap(
+                spacing: AppConstants.spacingSm,
+                runSpacing: AppConstants.spacingSm,
+                children: [
+                  for (final r in resources) _ResourceChip(resource: r),
+                ],
+              ),
+            ),
+          if (module.hasRecording)
+            _DaySection(
+              icon: Icons.play_circle_outline_rounded,
+              label: 'Recorded class',
+              child: CustomButton.outlined(
+                text: 'Watch recording',
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                onPressed: () => openVideoPlayer(
+                  context,
+                  url: module.recordedClassUrl,
+                  title: module.title,
+                ),
+              ),
+            ),
+          if (notes.isNotEmpty)
+            _DaySection(
+              icon: Icons.sticky_note_2_outlined,
+              label: 'Notes',
+              child: Wrap(
+                spacing: AppConstants.spacingSm,
+                runSpacing: AppConstants.spacingSm,
+                children: [for (final n in notes) _NoteChip(note: n)],
+              ),
+            ),
+          if (assignments.isNotEmpty)
+            _DaySection(
+              icon: Icons.assignment_outlined,
+              label: 'Assignments',
+              child: Column(
+                children: [
+                  for (final a in assignments)
+                    ModuleAssignmentTile(
+                      assignment: a,
+                      submission: submissions[a.id],
+                      onSubmit: () => _openSubmitSheet(context, a),
+                    ),
+                ],
+              ),
+            ),
+        ],
+        _DaySection(
+          icon: Icons.help_outline_rounded,
+          label: 'Your notes or query',
+          child: CustomButton.outlined(
+            text: 'Ask the instructor',
+            icon: const Icon(Icons.forum_outlined, size: 18),
+            onPressed: () => context.pushNamed(
+              AppRoutes.courseForum,
+              pathParameters: {'courseId': '$courseId'},
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openSubmitSheet(
+    BuildContext context,
+    ModuleAssignmentModel assignment,
+  ) {
+    final cubit = context.read<ModuleContentCubit>();
+    final content = cachedContent;
+    AssignmentSubmitSheet.show(
+      context,
+      assignment: assignment,
+      initialNotes: content?.submissionFor(assignment.id)?.notes ?? '',
+      onSubmit: (notes) => cubit.submitAssignment(assignment.id, notes),
+    );
+  }
+}

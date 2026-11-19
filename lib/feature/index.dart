@@ -1,0 +1,16 @@
+export 'advertisement/index.dart';
+export 'auth/index.dart';
+export 'chat/index.dart';
+export 'course/index.dart';
+export 'forum/index.dart';
+export 'home/index.dart';
+export 'learn/index.dart';
+export 'learning/index.dart';
+export 'navigation/index.dart';
+export 'notification/index.dart';
+export 'onboarding/index.dart';
+export 'profile/index.dart';
+export 'support/index.dart';
+export 'wallet/index.dart';
+export 'webview/index.dart';
+export 'wishlist/index.dart';

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown to the user in Settings → Apps → Course Fisher → Notifications,
+         where they can mute this channel. It is user-visible copy, so it names
+         what the notifications are about rather than describing the channel —
+         "Course updates", not "Default channel". Created in MainActivity.kt. -->
+    <string name="default_notification_channel_name">Course updates</string>
+    <string name="default_notification_channel_description">Class reminders, live-class alerts, and updates about courses you\'re enrolled in.</string>
+</resources>

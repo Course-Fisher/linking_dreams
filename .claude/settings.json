@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter analyze *)",
+      "Bash(curl -s *)",
+      "Bash(flutter test *)",
+      "Bash(dart analyze *)",
+      "Bash(lsof -ti*)",
+      "Bash(npx tsc --noEmit *)",
+      "Bash(npm run typecheck)",
+      "Bash(flutter devices *)",
+      "Bash(adb devices *)",
+      "Bash(flutter pub deps *)",
+      "Bash(npm run lint)",
+      "Bash(export PATH=\"/opt/homebrew/Caskroom/flutter/3.35.3/flutter/bin:$PATH\")"
+    ]
+  }
+}

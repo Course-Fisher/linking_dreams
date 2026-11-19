@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "881310562687",
+    "project_id": "course-fisher-2f8f2",
+    "storage_bucket": "course-fisher-2f8f2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:881310562687:android:9bcb67095861912b84824a",
+        "android_client_info": {
+          "package_name": "com.coursefisher.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAMhLNJqnFDxsYYad1pxRu9kvp7DhupLlk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "881310562687-5holajht3nqs2jam2htpumo0s71fba4f.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

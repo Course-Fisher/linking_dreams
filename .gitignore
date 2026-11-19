@@ -33,6 +33,18 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Nested Flutter project kept on disk but deliberately not tracked — its
+# build/ output (multi-hundred-MB .so files, debug APKs) once landed in a
+# commit and made the repo unpushable.
+lib/core/nextbanker/
+
+# Unanchored guards: `/build/` above only covers the repo root, so build
+# output from any nested project would otherwise slip through.
+**/build/
+**/.gradle/
+# Kotlin incremental-compilation cache, written next to the Gradle project.
+**/.kotlin/
+
 # Symbolication related
 app.*.symbols
 
@@ -43,3 +55,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Release signing material. `android/key.properties` holds the keystore
+# passwords and `*.jks`/`*.keystore` is the upload key itself — losing it means
+# never being able to update the Play listing again, and committing it means
+# anyone with the repo can ship as you. Keep both backed up outside the repo.
+android/key.properties
+*.jks
+*.keystore
+# ...except the DEBUG signing key, which is deliberately tracked. It has no
+# security value (a debug key's whole point is being shared) and committing it
+# is what keeps the SHA-1 — and the Android OAuth client registered against it —
+# identical on every machine. See android/app/build.gradle.kts for the why.
+!android/dev-debug.keystore

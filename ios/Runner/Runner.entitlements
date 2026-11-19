@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Sign in with Apple. "Default" is the standard scope: it authorises the
+	     app's own Apple ID flow. Without this key the native sheet fails with
+	     an `authorization-error/unknown`, so `AppleSignInServiceImpl` surfaces
+	     that as a precondition error rather than a silent cancel.
+
+	     This must also be enabled on the App ID (com.coursefisher.app) in the
+	     Apple Developer portal, and the provisioning profile regenerated —
+	     the entitlement alone does not grant the capability. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<!-- Push notifications (Firebase Messaging). `Info.plist` already declares
+	     the `remote-notification` background mode and the Dart side calls
+	     `FirebaseMessaging`, but without this key iOS refuses the APNs
+	     registration with "no valid aps-environment entitlement string found
+	     for application" — FCM then never receives an APNs token and iOS push
+	     silently does nothing while Android keeps working.
+
+	     `development` is what Xcode's Push Notifications capability writes;
+	     automatic signing substitutes `production` when archiving for
+	     distribution. Push Notifications must also be enabled on the App ID
+	     (com.coursefisher.app) and the provisioning profile regenerated. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

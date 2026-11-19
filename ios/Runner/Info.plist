@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Linking Dreams</string>
+	<string>Course Fisher</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>linking_dreams</string>
+	<string>Course Fisher</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Used to take a photo of your payment receipt for manual (QR) checkout.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Used to pick a screenshot of your payment receipt for manual (QR) checkout.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -65,6 +69,70 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- Push notifications (FCM). `remote-notification` lets iOS wake the app
+	     for a silent/content-available payload; the visible alert itself needs
+	     the "Push Notifications" capability + an APNs key, added in Xcode. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<!-- The app's own URL scheme, `linkingdreams://`. Claimed here so iOS
+	     hands the app back the payment gateway's return URL, and so the
+	     notification deep links the API mints
+	     (`linkingdreams://module/88?courseId=12`) open this app when they're
+	     followed from outside it. Push *taps* don't go through the scheme —
+	     FCM hands `data.deepLink` straight to Dart.
+
+	     No underscore, deliberately. App Store Connect rejects an upload whose
+	     scheme isn't RFC1738-shaped (a letter, then alphanumerics / `.` / `-` /
+	     `+` only), so `linking_dreams` fails TestFlight processing even though
+	     iOS itself registers it happily at runtime. Android claims both
+	     spellings and Dart's parser accepts both, so links already minted with
+	     the underscore keep working everywhere except an externally-followed
+	     iOS link. -->
+	<!-- Export compliance, answered once here instead of per-upload in App Store
+	     Connect. `false` = this app uses no non-exempt encryption: traffic is
+	     HTTPS (ATS/URLSession under Dio) and the only key material touched is
+	     `flutter_secure_storage`, i.e. the system Keychain. Both are Apple-
+	     provided and exempt. Without this key a build finishes processing and
+	     then parks at "Missing Compliance", where testers see "No Builds
+	     Available" exactly as if nothing had been uploaded. Revisit if the app
+	     ever ships its own crypto. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.linkingdreams.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>linkingdreams</string>
+			</array>
+		</dict>
+		<!-- Google Sign-In's OAuth callback. This is the REVERSED_CLIENT_ID of
+		     the iOS OAuth client in Google Cloud project course-fisher-2f8f2
+		     (its CLIENT_ID is `AppConfig.googleIosClientId`). The GoogleSignIn
+		     SDK opens the consent screen out of process and expects iOS to hand
+		     the result back on this scheme, so without it sign-in starts and
+		     never returns. Android needs no equivalent — Credential Manager
+		     returns the credential in-process.
+
+		     Keep this in step with `AppConfig.googleIosClientId`: the scheme is
+		     that client id with its two dot-separated halves swapped. -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.coursefisher.app.googlesignin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.881310562687-bumq0nldhp6sa21bnuiasgtcdn84gqr0</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>
