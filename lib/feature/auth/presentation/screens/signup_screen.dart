@@ -85,7 +85,21 @@ class _SignupViewState extends State<_SignupView> {
             ),
           );
         } else if (state.status.isFailure && state.failure != null) {
-          context.showSnackBar(state.failure!.displayMessage, isError: true);
+          final failure = state.failure!;
+          // 409 EMAIL_ALREADY_REGISTERED: the account exists, so point the
+          // student at sign-in instead of leaving them on a dead form.
+          final alreadyRegistered =
+              failure is ServerFailure &&
+              failure.code == 'EMAIL_ALREADY_REGISTERED';
+          context.showSnackBar(
+            failure.displayMessage,
+            isError: true,
+            duration: alreadyRegistered ? const Duration(seconds: 6) : null,
+            actionLabel: alreadyRegistered ? 'Sign in' : null,
+            onAction: alreadyRegistered
+                ? () => context.goNamed(AppRoutes.login)
+                : null,
+          );
         }
       },
       child: Scaffold(

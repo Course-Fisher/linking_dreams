@@ -71,10 +71,15 @@ class _LoginViewState extends State<_LoginView> {
         ? (screenHeight * 0.24).clamp(188.0, 240.0)
         : (screenHeight * 0.36).clamp(200.0, 260.0);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark, // Android
-        statusBarBrightness: Brightness.light, // iOS
+        // Icons contrast with the (theme-tinted) hero.
+        statusBarIconBrightness: context.isDarkTheme
+            ? Brightness.light
+            : Brightness.dark, // Android
+        statusBarBrightness: context.isDarkTheme
+            ? Brightness.dark
+            : Brightness.light, // iOS
       ),
       // Success routing is handled centrally by the router's auth guard — we
       // only surface failures here.
@@ -96,7 +101,18 @@ class _LoginViewState extends State<_LoginView> {
               ),
             );
           } else {
-            context.showSnackBar(state.failure!.displayMessage, isError: true);
+            final failure = state.failure!;
+            // 403 WORKSPACE_ACCOUNT_USE_DASHBOARD: an instructor/admin account
+            // tried the student app. The server's message says where to go;
+            // leave it up long enough to read.
+            final workspaceAccount =
+                failure is ServerFailure &&
+                failure.code == 'WORKSPACE_ACCOUNT_USE_DASHBOARD';
+            context.showSnackBar(
+              failure.displayMessage,
+              isError: true,
+              duration: workspaceAccount ? const Duration(seconds: 8) : null,
+            );
           }
         },
         child: Scaffold(

@@ -148,17 +148,23 @@ class _LearnDayStripState extends State<LearnDayStrip> {
       for (final (i, m) in classes)
         if (m.isDatedToday) i,
     };
-    if (dated.isNotEmpty) {
-      _today = dated;
-      return;
+    // A notice published for today is today's too — it sits on its day in
+    // the strip (see LearnCubit.arrangeFeed) and reads as current.
+    final noticesToday = {
+      for (final (i, m) in widget.modules.indexed)
+        if (m.type == ModuleType.notification && m.isDatedToday) i,
+    };
+    if (dated.isNotEmpty || noticesToday.isNotEmpty) {
+      _today = {...dated, ...noticesToday};
+      if (dated.isNotEmpty) return;
     }
     for (final (i, m) in classes) {
       if (m.isToday) {
-        _today = {i};
+        _today = {...noticesToday, i};
         return;
       }
     }
-    _today = const {};
+    _today = noticesToday;
   }
 
   void _measure() {

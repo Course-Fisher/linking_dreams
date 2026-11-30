@@ -235,19 +235,33 @@ abstract final class NotificationDeepLink {
       // Live-class modules and their assignments/notes/resources/announcements
       // live inside the course player, opened on the right class when we know
       // which one.
+      //
+      // Always that exact class — never the course's current one — and, when
+      // the target names them, the tab (`notes`/`resources`/`assignments`/
+      // `announcements`) and the item inside it.
       case NotificationTargetType.module:
         if (courseId == null) return null;
         return _Destination(
           AppRoutes.learn,
           pathParameters: {'courseId': '$courseId'},
-          queryParameters: {if (id != null) 'moduleId': '$id'},
+          queryParameters: {
+            if (id != null) 'moduleId': '$id',
+            if (target.tab != null) 'tab': target.tab!,
+            if (target.itemId != null) 'itemId': '${target.itemId}',
+          },
         );
 
+      // An assignment target names the assignment, not its class; open the
+      // Assignments tab with it highlighted on whichever class is shown.
       case NotificationTargetType.assignment:
         if (courseId == null) return null;
         return _Destination(
           AppRoutes.learn,
           pathParameters: {'courseId': '$courseId'},
+          queryParameters: {
+            'tab': 'assignments',
+            if (id != null) 'itemId': '$id',
+          },
         );
 
       // A lesson target carries no section id, and `lessonDetail` needs one,

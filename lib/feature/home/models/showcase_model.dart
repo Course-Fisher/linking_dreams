@@ -125,13 +125,23 @@ class ShowcaseModel {
   );
 
   factory ShowcaseModel.fromJson(Map<String, dynamic> json) {
-    final rails = (json['rails'] as List<dynamic>?)
-        ?.map(ShowcaseRail.fromJson)
+    final rawRails = json['rails'] is List ? json['rails'] as List : const [];
+    final rails = rawRails
+        .map(ShowcaseRail.fromJson)
         .whereType<ShowcaseRail>()
         .toList();
+    // A rail may carry its own cards (`rails[i].courses`) instead of pointing
+    // at a top-level array of the same key.
+    final nested = <String, List<dynamic>>{
+      for (final raw in rawRails)
+        if (raw is Map<String, dynamic> &&
+            raw['key'] != null &&
+            (raw['courses'] ?? raw['items']) is List)
+          raw['key'].toString().trim(): (raw['courses'] ?? raw['items']) as List,
+    };
     // A payload without `rails` still carries the arrays — draw the ones that
     // are there, in the documented order.
-    final keys = rails == null || rails.isEmpty
+    final keys = rails.isEmpty
         ? const ['recommended', 'popular', 'topRated', 'trending', 'featured']
               .where((k) => json[k] is List)
               .map(
@@ -149,7 +159,10 @@ class ShowcaseModel {
         // does.
         // A key whose field isn't a list of cards is one this build can't
         // read — it gets no courses, so its rail hides like an empty one.
-        rail.key: (json[rail.key] is List ? json[rail.key] as List : const [])
+        rail.key:
+            (json[rail.key] is List
+                    ? json[rail.key] as List
+                    : nested[rail.key] ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(CourseModel.fromJson)
             .browsable,

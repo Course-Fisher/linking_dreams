@@ -40,23 +40,26 @@ class _AppState extends State<App> {
       minTextAdapt: true,
       splitScreenMode: true,
       builder: (context, child) {
-        return MaterialApp.router(
-          title: AppConstants.appName,
-          debugShowCheckedModeBanner: false,
-          theme: lightTheme(context),
-          darkTheme: darkTheme(context),
-          // Force the (pink) light theme for now — the dark palette hasn't been
-          // rebranded yet, so we don't want the OS dark setting to show it.
-          themeMode: ThemeMode.light,
-          routerConfig: AppRouter.router,
-          builder: (context, child) {
-            final content = DismissKeyboardOnTap(
-              child: child ?? const SizedBox.shrink(),
-            );
-            // Const-folded away in release, so the debug overlay host is not in
-            // the shipped widget tree at all — not merely inert inside it.
-            return kDebugMode ? DebugToolsHost(child: content) : content;
-          },
+        return ValueListenableBuilder<ThemeMode>(
+          valueListenable: locator<ThemeModeController>(),
+          builder: (context, themeMode, _) => MaterialApp.router(
+            title: AppConstants.appName,
+            debugShowCheckedModeBanner: false,
+            theme: lightTheme(context),
+            darkTheme: darkTheme(context),
+            // Follows the phone by default; Profile → Settings → Appearance
+            // overrides it.
+            themeMode: themeMode,
+            routerConfig: AppRouter.router,
+            builder: (context, child) {
+              final content = DismissKeyboardOnTap(
+                child: child ?? const SizedBox.shrink(),
+              );
+              // Const-folded away in release, so the debug overlay host is not in
+              // the shipped widget tree at all — not merely inert inside it.
+              return kDebugMode ? DebugToolsHost(child: content) : content;
+            },
+          ),
         );
       },
     );

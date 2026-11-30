@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/index.dart';
 import '../../models/index.dart';
+import 'file_download_button.dart';
 
 /// A tappable attachment row (opens the file/link externally). Shared by notes
 /// and assignments.
@@ -20,30 +21,59 @@ class LearnFileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return InkWell(
-      onTap: () => _open(context),
-      borderRadius: BorderRadius.circular(AppConstants.radius),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.spacingXs),
-        child: Row(
-          children: [
-            Icon(Icons.attach_file_rounded, size: 16, color: colors.primary),
-            const SizedBox(width: AppConstants.spacingXs),
-            Expanded(
-              child: Text(
-                file.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodySmall?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                ),
+    final size = file.sizeLabel;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => _open(context),
+            borderRadius: BorderRadius.circular(AppConstants.radius),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: AppConstants.spacingXs,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.attach_file_rounded,
+                    size: 16,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: AppConstants.spacingXs),
+                  Flexible(
+                    child: Text(
+                      file.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (size != null) ...[
+                    const SizedBox(width: AppConstants.spacingXs),
+                    Text(
+                      size,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            Icon(Icons.open_in_new_rounded, size: 14, color: colors.primary),
-          ],
+          ),
         ),
-      ),
+        // Tap the name to view; the button keeps a copy on the device.
+        if (file.url.trim().isNotEmpty)
+          FileDownloadButton(
+            url: file.url,
+            fileName: FileDownload.fileNameFor(file.url, name: file.name),
+            mimeType: file.mimeType,
+            size: 18,
+          ),
+      ],
     );
   }
 }

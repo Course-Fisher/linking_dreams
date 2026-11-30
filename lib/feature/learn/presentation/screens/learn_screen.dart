@@ -12,6 +12,7 @@ import '../../../chat/services/index.dart';
 import '../../../home/models/index.dart';
 import '../../../home/presentation/widgets/module_slot_card.dart';
 import '../../../notification/cubit/index.dart';
+import '../../../profile/presentation/widgets/phone_number_prompt.dart';
 import '../../../wallet/index.dart';
 import '../../../webview/presentation/screens/video_player_screen.dart';
 import '../../cubit/index.dart';
@@ -29,10 +30,17 @@ class LearnScreen extends StatelessWidget {
     required this.courseId,
     this.courseTitle,
     this.initialModuleId,
+    this.initialTab,
+    this.initialItemId,
   });
 
   final int courseId;
   final String? courseTitle;
+
+  /// The class tab (`notes` / `resources` / `assignments` / `announcements`)
+  /// and the item in it to open on — from a notification deep link.
+  final String? initialTab;
+  final int? initialItemId;
 
   /// The live class to open on, when arriving from a notification deep link
   /// (`linkingdreams://module/88?courseId=12`). Ignored if the course doesn't
@@ -49,6 +57,8 @@ class LearnScreen extends StatelessWidget {
               courseId,
               courseTitle: courseTitle ?? '',
               initialModuleId: initialModuleId,
+              initialTab: initialTab,
+              initialItemId: initialItemId,
             ),
         ),
         BlocProvider<ModuleContentCubit>(
@@ -62,9 +72,70 @@ class LearnScreen extends StatelessWidget {
           create: (_) => locator<ManualCheckoutCubit>(),
         ),
       ],
-      child: _LearnView(courseId: courseId, courseTitle: courseTitle),
+      child: _LearnAutoRefresh(
+        courseId: courseId,
+        child: _LearnView(courseId: courseId, courseTitle: courseTitle),
+      ),
     );
   }
+}
+
+/// Keeps the class list current while the player is open, without a loading
+/// state ([LearnCubit.refresh]):
+///
+/// * when the app comes back to the foreground — a payment finished in
+///   another app, or a class was unlocked or moved meanwhile;
+/// * when a `class_rescheduled` / `class_cancelled` notification for this
+///   course arrives;
+/// * once a minute while the selected class is waiting to open. The backend
+///   flips `canJoin` by the clock at the scheduled start, so the disabled
+///   Join button turns live without the student leaving the screen.
+class _LearnAutoRefresh extends StatefulWidget {
+  const _LearnAutoRefresh({required this.courseId, required this.child});
+
+  final int courseId;
+  final Widget child;
+
+  @override
+  State<_LearnAutoRefresh> createState() => _LearnAutoRefreshState();
+}
+
+class _LearnAutoRefreshState extends State<_LearnAutoRefresh> {
+  static const Duration _pollEvery = Duration(minutes: 1);
+
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<int>? _scheduleSub;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _scheduleSub = locator<NotificationCubit>().onScheduleChanged.listen((
+      courseId,
+    ) {
+      if (courseId == widget.courseId) _refresh();
+    });
+    _poll = Timer.periodic(_pollEvery, (_) {
+      final module = context.read<LearnCubit>().state.selectedModule;
+      if (module != null && module.isAwaitingJoin) _refresh();
+    });
+  }
+
+  void _refresh() {
+    if (mounted) unawaited(context.read<LearnCubit>().refresh());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _scheduleSub?.cancel();
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Everything the learn screen's chrome needs from [LearnState]. A record so
@@ -81,6 +152,15 @@ class _LearnView extends StatelessWidget {
   /// Reacts to eSewa checkout transitions. A finished payment reloads the
   /// player rather than routing anywhere — the student is already inside the
   /// course, and what changed is which classes are theirs.
+  /// `400 PROFILE_INCOMPLETE`: ask for the phone number, then reopen the
+  /// unlock sheet so the student can carry on.
+  Future<void> _onProfileIncomplete(BuildContext context) async {
+    if (!await ensurePhoneNumber(context, force: true)) return;
+    if (!context.mounted) return;
+    context.showSnackBar('Phone number saved.');
+    _openUnlockSheet(context, context.read<LearnCubit>().state);
+  }
+
   void _onCheckoutChanged(BuildContext context, CheckoutState checkout) {
     switch (checkout.status) {
       case CheckoutStatus.enrolled:
@@ -116,6 +196,8 @@ class _LearnView extends StatelessWidget {
           checkout.failure?.displayMessage ??
               'This is already part of your enrollment.',
         );
+      case CheckoutStatus.failure when isProfileIncomplete(checkout.failure):
+        unawaited(_onProfileIncomplete(context));
       case CheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -159,6 +241,9 @@ class _LearnView extends StatelessWidget {
           checkout.failure?.displayMessage ??
               'This is already part of your enrollment.',
         );
+      case ManualCheckoutStatus.failure
+          when isProfileIncomplete(checkout.failure):
+        unawaited(_onProfileIncomplete(context));
       case ManualCheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -859,10 +944,9 @@ class _ItemHeader extends StatelessWidget {
               ),
             if (description != null && description.trim().isNotEmpty) ...[
               const SizedBox(height: AppConstants.spacingSm),
-              Text(
-                stripHtml(description),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              ExpandableHtmlDescription(
+                html: description,
+                title: title,
                 style: context.textTheme.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                   height: 1.4,
@@ -939,7 +1023,7 @@ class _ModuleMeta extends StatelessWidget {
           // on a narrow phone at a large text size.
           Flexible(
             child: Text(
-              DateFormat.yMMMd().format(module.startsAt!.toLocal()),
+              DateFormat.yMMMd().format(module.startsAt!.inNepal),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.labelSmall?.copyWith(
@@ -967,6 +1051,9 @@ class _LiveClassTabs extends StatelessWidget {
     final colors = context.colors;
     return DefaultTabController(
       length: 4,
+      // A notification deep link may name the tab (Assignments for a new or
+      // graded assignment, and so on).
+      initialIndex: state.focusTabIndex,
       // One scroll for the whole view: dragging a tab's list carries the header
       // up with it, and only the sub-tab bar pins. A plain Column here left the
       // header fixed and gave a long list a letterbox to scroll inside.
@@ -1066,16 +1153,22 @@ class _LiveClassTabs extends StatelessWidget {
                     _TabList(
                       empty: emptyText('No notes for this class yet.'),
                       items: content.notes,
+                      idOf: (n) => n.id,
+                      focusId: _focusFor('notes'),
                       builder: (n) => ModuleNoteTile(note: n),
                     ),
                     _TabList(
                       empty: emptyText('No resources for this class yet.'),
                       items: content.resources,
+                      idOf: (r) => r.id,
+                      focusId: _focusFor('resources'),
                       builder: (r) => ModuleResourceTile(resource: r),
                     ),
                     _TabList(
                       empty: emptyText('No assignments for this class yet.'),
                       items: content.assignments,
+                      idOf: (a) => a.id,
+                      focusId: _focusFor('assignments'),
                       builder: (a) => ModuleAssignmentTile(
                         assignment: a,
                         submission: state.submissionFor(a.id),
@@ -1085,6 +1178,8 @@ class _LiveClassTabs extends StatelessWidget {
                     _TabList(
                       empty: emptyText('No announcements for this class yet.'),
                       items: content.announcements,
+                      idOf: (a) => a.id,
+                      focusId: _focusFor('announcements'),
                       builder: (a) => ModuleAnnouncementTile(announcement: a),
                     ),
                   ],
@@ -1093,6 +1188,10 @@ class _LiveClassTabs extends StatelessWidget {
       },
     );
   }
+
+  /// The item a deep link pointed at, if it lives in [tab].
+  int? _focusFor(String tab) =>
+      (state.focusTab ?? 'notes') == tab ? state.focusItemId : null;
 
   void _openSubmit(BuildContext context, ModuleAssignmentModel assignment) {
     final learn = context.read<LearnCubit>();
@@ -1118,11 +1217,18 @@ class _TabList<T> extends StatelessWidget {
     required this.items,
     required this.builder,
     required this.empty,
+    required this.idOf,
+    this.focusId,
   });
 
   final List<T> items;
   final Widget Function(T item) builder;
   final String empty;
+  final int Function(T item) idOf;
+
+  /// The item a notification deep link points at: scrolled into view and
+  /// briefly highlighted.
+  final int? focusId;
 
   @override
   Widget build(BuildContext context) {
@@ -1157,10 +1263,73 @@ class _TabList<T> extends StatelessWidget {
               AppConstants.spacingXl,
             ),
             sliver: SliverList.list(
-              children: [for (final item in items) builder(item)],
+              children: [
+                for (final item in items)
+                  if (focusId != null && idOf(item) == focusId)
+                    _FocusedItem(child: builder(item))
+                  else
+                    builder(item),
+              ],
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Scrolls a deep-linked item into view once it's laid out and rings it in
+/// the brand colour for a few seconds, so the student sees what the
+/// notification was about.
+class _FocusedItem extends StatefulWidget {
+  const _FocusedItem({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusedItem> createState() => _FocusedItemState();
+}
+
+class _FocusedItemState extends State<_FocusedItem> {
+  bool _lit = true;
+  Timer? _fade;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    });
+    _fade = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _lit = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _fade?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 600),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        border: Border.all(
+          color: _lit ? colors.primary : Colors.transparent,
+          width: 2,
+        ),
+        color: _lit ? colors.primary.withValues(alpha: 0.06) : null,
+      ),
+      child: widget.child,
     );
   }
 }
@@ -1492,12 +1661,13 @@ class _HeroCard extends StatelessWidget {
           ),
           // Title and its description read as one block; the schedule panel
           // sits under both rather than wedged between them.
+          // Long, and often HTML from the dashboard's editor: a few lines
+          // here, the whole formatted text behind "Read more".
           if (description != null && description.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingXs),
-            Text(
-              stripHtml(description),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            ExpandableHtmlDescription(
+              html: description,
+              title: module.title,
               style: context.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 height: 1.45,
@@ -1531,13 +1701,19 @@ class _ClassTimeStrip extends StatelessWidget {
   /// The timestamp is the day this actually ran; [CourseModuleModel.isToday]
   /// covers the class that carries no date at all and only says so through its
   /// status.
+  ///
+  /// [at] is already on the Kathmandu clock (see [NepalTime]): class times are
+  /// shown in Nepal time, the same clock the course page's hours use, so a
+  /// student abroad reads the same 7:45 PM on both screens.
   String _day(DateTime at) =>
-      (at.isToday || module.isToday) ? 'Today' : DateFormat.MMMEd().format(at);
+      (at.isSameDayAs(NepalTime.now()) || module.isToday)
+      ? 'Today'
+      : DateFormat.MMMEd().format(at);
 
   @override
   Widget build(BuildContext context) {
-    final start = module.startsAt?.toLocal();
-    final end = module.endsAt?.toLocal();
+    final start = module.startsAt?.inNepal;
+    final end = module.endsAt?.inNepal;
     if (start == null && end == null) return const SizedBox.shrink();
 
     final colors = context.colors;
@@ -1731,8 +1907,9 @@ class _HeroActions extends StatelessWidget {
       return _PhysicalClassCard(module: module);
     }
 
-    // The backend's `canJoin` is the gate: a link exists only once the teacher
-    // has started the class, and a finished class keeps its link but is over.
+    // The backend's `canJoin` is the gate: open from the scheduled start to
+    // the scheduled end (or once the teacher presses Start), with the link
+    // only on the detail payload.
     if (module.isJoinable) {
       return _HeroAction(
         child: CustomButton(
@@ -1771,12 +1948,52 @@ class _HeroActions extends StatelessWidget {
       );
     }
 
-    return _HeroNote(
-      icon: Icons.link_off_rounded,
-      title: 'Join class link not available yet',
-      caption: module.canJoin == false && module.hasLiveClass
-          ? 'Join opens once your instructor starts the class.'
-          : 'It shows up here the moment your instructor publishes it.',
+    if (module.isCancelled) {
+      return const _HeroNote(
+        icon: Icons.event_busy_rounded,
+        title: 'This class was cancelled',
+        caption: 'Check the notices for when it will be held.',
+      );
+    }
+
+    // Upcoming and not open yet: the button is there, just not live. The
+    // backend opens `canJoin` at the scheduled start (or earlier if the
+    // teacher starts the class); the player refetches by the clock, so this
+    // turns into the live button above without leaving the screen.
+    return const _JoinNotOpenYet();
+  }
+}
+
+/// A disabled "Join the class" button with the reason under it.
+class _JoinNotOpenYet extends StatelessWidget {
+  const _JoinNotOpenYet();
+
+  /// What the client asked for, word for word.
+  static const String message =
+      'The class joining link will be available at the scheduled class time.';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return _HeroAction(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const CustomButton(
+            text: 'Join the class',
+            icon: Icon(Icons.videocam_rounded, size: 18),
+            onPressed: null,
+          ),
+          const SizedBox(height: AppConstants.spacingSm),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: context.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

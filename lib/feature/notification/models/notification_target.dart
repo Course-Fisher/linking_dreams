@@ -75,6 +75,8 @@ class NotificationTarget {
     required this.rawType,
     this.id,
     this.courseId,
+    this.tab,
+    this.itemId,
   });
 
   final NotificationTargetType type;
@@ -88,6 +90,27 @@ class NotificationTarget {
   /// The course this target is nested inside, when the server knows one. Only
   /// `course` targets legitimately lack it.
   final int? courseId;
+
+  /// For a `module` target, the class tab to open: `notes`, `resources`,
+  /// `assignments` or `announcements`. Null opens the class as-is.
+  final String? tab;
+
+  /// The note / resource / assignment / announcement inside [tab] to bring
+  /// into view.
+  final int? itemId;
+
+  /// The class tabs a target may name, normalised; anything else is dropped.
+  static String? _normaliseTab(Object? value) {
+    final tab = value?.toString().trim().toLowerCase();
+    return const {
+          'notes',
+          'resources',
+          'assignments',
+          'announcements',
+        }.contains(tab)
+        ? tab
+        : null;
+  }
 
   /// The app's URL scheme (payment-return flow uses the same one). The docs
   /// have spelled it both ways over revisions, so [schemes] accepts either.
@@ -127,6 +150,43 @@ class NotificationTarget {
       rawType: rawType,
       id: _asInt(json['id']),
       courseId: _asInt(json['courseId']),
+      tab: _normaliseTab(json['tab']),
+      itemId: _asInt(json['itemId']),
+    );
+  }
+
+  /// The target of a `GET /notifications` row. The server carries it as a
+  /// `target` object, as flat `targetType`/`targetId`/`courseId`/`tab`/
+  /// `itemId` fields, and as `deepLink` — whichever is present is used, in
+  /// that order, and a missing `tab`/`itemId`/`courseId` is filled from the
+  /// others.
+  static NotificationTarget? fromNotificationJson(Map<String, dynamic> json) {
+    final candidates = [
+      fromJson(json['target']),
+      if (json['targetType'] != null) fromPushData(json),
+      tryParseDeepLink(json['deepLink']?.toString()),
+    ].whereType<NotificationTarget>().toList();
+    if (candidates.isEmpty) return null;
+    var target = candidates.first;
+    for (final other in candidates.skip(1)) {
+      target = target._fillFrom(other);
+    }
+    return target;
+  }
+
+  /// This target with any field it lacks taken from [other], when [other]
+  /// points at the same thing.
+  NotificationTarget _fillFrom(NotificationTarget other) {
+    if (other.type != type || (id != null && other.id != null && other.id != id)) {
+      return this;
+    }
+    return NotificationTarget(
+      type: type,
+      rawType: rawType,
+      id: id ?? other.id,
+      courseId: courseId ?? other.courseId,
+      tab: tab ?? other.tab,
+      itemId: itemId ?? other.itemId,
     );
   }
 
@@ -181,6 +241,8 @@ class NotificationTarget {
       rawType: rawType,
       id: segments.isEmpty ? null : int.tryParse(segments.first),
       courseId: _asInt(uri.queryParameters['courseId']),
+      tab: _normaliseTab(uri.queryParameters['tab']),
+      itemId: _asInt(uri.queryParameters['itemId']),
     );
   }
 
@@ -192,15 +254,19 @@ class NotificationTarget {
   /// then just open the notification list.
   static NotificationTarget? fromPushData(Map<String, dynamic> data) {
     final rawType = data['targetType']?.toString();
+    final fromLink = tryParseDeepLink(data['deepLink']?.toString());
     if (rawType != null && rawType.isNotEmpty) {
-      return NotificationTarget(
+      final target = NotificationTarget(
         type: NotificationTargetType.fromWire(rawType),
         rawType: rawType,
         id: _asInt(data['targetId']),
-        courseId: _asInt(data['courseId']),
+        courseId: _asInt(data['courseId'] ?? data['targetCourseId']),
+        tab: _normaliseTab(data['tab']),
+        itemId: _asInt(data['itemId']),
       );
+      return fromLink == null ? target : target._fillFrom(fromLink);
     }
-    return tryParseDeepLink(data['deepLink']?.toString());
+    return fromLink;
   }
 
   /// Accepts the numeric forms all three transports use: a real number from
@@ -213,5 +279,7 @@ class NotificationTarget {
 
   @override
   String toString() =>
-      'NotificationTarget($rawType, id: $id, courseId: $courseId)';
+      'NotificationTarget($rawType, id: $id, courseId: $courseId'
+      '${tab == null ? '' : ', tab: $tab'}'
+      '${itemId == null ? '' : ', itemId: $itemId'})';
 }

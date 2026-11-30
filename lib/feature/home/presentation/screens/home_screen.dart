@@ -12,7 +12,7 @@ class HomeScreen extends StatelessWidget {
     // The [HomeCubit] is provided once above the navigation shell (see
     // `MainNavigationScreen`) so the Home and Explore tabs share a single
     // fetched dataset — categories are loaded here and reused there.
-    return const _HomeView();
+    return const AdPopupHost(screen: AdScreen.home, child: _HomeView());
   }
 }
 

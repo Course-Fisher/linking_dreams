@@ -42,6 +42,13 @@ abstract final class ApiEndpoints {
   static const String studentsMe = '/students/me';
   static const String studentsMePreferences = '/students/me/preferences';
   static const String studentsMeAvatar = '/students/me/avatar';
+
+  /// Dropdown lists for the profile form (academic backgrounds, occupations).
+  static const String studentsMeOptions = '/students/me/options';
+
+  /// `POST` — skip choosing interests; clears `needsInterests`.
+  static const String studentsMePreferencesSkip =
+      '/students/me/preferences/skip';
   static const String me = '/students/me';
   static const String preferences = '/students/me/preferences';
 

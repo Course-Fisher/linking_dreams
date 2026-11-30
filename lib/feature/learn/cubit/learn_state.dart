@@ -20,6 +20,8 @@ class LearnState {
     this.selectedModuleId,
     this.selectedSectionId,
     this.selectedLessonId,
+    this.focusTab,
+    this.focusItemId,
   });
 
   final LearnStatus status;
@@ -166,6 +168,22 @@ class LearnState {
   final int? selectedSectionId;
   final int? selectedLessonId;
 
+  /// The class tab a notification deep link asked for (`notes`, `resources`,
+  /// `assignments`, `announcements`), opened on arrival. Null opens Notes.
+  final String? focusTab;
+
+  /// The note / resource / assignment / announcement a deep link points at,
+  /// scrolled to and highlighted inside [focusTab].
+  final int? focusItemId;
+
+  /// [focusTab] as an index into the class tabs.
+  int get focusTabIndex => switch (focusTab) {
+    'resources' => 1,
+    'assignments' => 2,
+    'announcements' => 3,
+    _ => 0,
+  };
+
   /// What the day strip shows: the whole feed, in the server's order. Every
   /// non-class item — a notice (`type: "notification"`) included — is a row of
   /// its own at its `order` position between the classes, never drawn inside
@@ -232,6 +250,9 @@ class LearnState {
     int? selectedModuleId,
     int? selectedSectionId,
     int? selectedLessonId,
+    String? focusTab,
+    int? focusItemId,
+    bool clearFocus = false,
   }) {
     return LearnState(
       status: status ?? this.status,
@@ -248,6 +269,8 @@ class LearnState {
       selectedModuleId: selectedModuleId ?? this.selectedModuleId,
       selectedSectionId: selectedSectionId ?? this.selectedSectionId,
       selectedLessonId: selectedLessonId ?? this.selectedLessonId,
+      focusTab: clearFocus ? null : (focusTab ?? this.focusTab),
+      focusItemId: clearFocus ? null : (focusItemId ?? this.focusItemId),
     );
   }
 }

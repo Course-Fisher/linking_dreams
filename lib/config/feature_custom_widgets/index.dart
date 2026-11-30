@@ -9,6 +9,8 @@ export 'custom_card.dart';
 export 'custom_dialog.dart';
 export 'custom_show_snackbar.dart';
 export 'custom_text_field.dart';
+export 'expandable_html_description.dart';
+export 'html_rich_text.dart';
 export 'confetti_burst.dart';
 export 'fade_slide_in.dart';
 export 'gradient_progress_bar.dart';

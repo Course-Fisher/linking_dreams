@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../core/index.dart';
 import '../../home/models/index.dart';
 import '../models/index.dart';
@@ -17,6 +19,8 @@ class LearnCubit extends AppCubit<LearnState> {
     int courseId, {
     String courseTitle = '',
     int? initialModuleId,
+    String? initialTab,
+    int? initialItemId,
   }) async {
     _courseId = courseId;
     emit(
@@ -39,10 +43,7 @@ class LearnCubit extends AppCubit<LearnState> {
     final submissionsResult = await submissionsFuture;
     final bundlesResult = await bundlesFuture;
     if (isClosed) return;
-    final modules = [...?modulesResult.dataOrNull];
-    if (modules.any((m) => m.order != null)) {
-      modules.sort((a, b) => (a.order ?? 0).compareTo(b.order ?? 0));
-    }
+    final modules = arrangeFeed([...?modulesResult.dataOrNull]);
     final sections =
         curriculumResult.dataOrNull ?? const <CourseSectionSummary>[];
     if (modules.isEmpty && sections.isEmpty) {
@@ -93,6 +94,14 @@ class LearnCubit extends AppCubit<LearnState> {
         selectedModuleId: firstModule?.id,
         selectedSectionId: firstSectionId,
         selectedLessonId: firstLessonId,
+        // Only for the class the link named (or no class named at all — an
+        // assignment target says which tab and item, not which class).
+        focusTab: deepLinked != null || initialModuleId == null
+            ? initialTab
+            : null,
+        focusItemId: deepLinked != null || initialModuleId == null
+            ? initialItemId
+            : null,
       ),
     );
 
@@ -103,10 +112,74 @@ class LearnCubit extends AppCubit<LearnState> {
     }
   }
 
+  /// The feed in the order the day strip draws it: the server's `order`,
+  /// except that a notice with a day (`liveStartedAt` = midnight Nepal time of
+  /// that day) sits on that day — right after the last class dated before it
+  /// — rather than wherever its `order` put it. Notices without a day keep
+  /// their `order` position.
+  @visibleForTesting
+  static List<CourseModuleModel> arrangeFeed(List<CourseModuleModel> feed) {
+    final modules = [...feed];
+    if (modules.any((m) => m.order != null)) {
+      // `List.sort` isn't stable; the index tiebreak keeps the server's
+      // relative order for equal `order`s.
+      final position = {for (final (i, m) in modules.indexed) m: i};
+      modules.sort((a, b) {
+        final byOrder = (a.order ?? 0).compareTo(b.order ?? 0);
+        return byOrder != 0 ? byOrder : position[a]!.compareTo(position[b]!);
+      });
+    }
+    bool isDatedNotice(CourseModuleModel m) =>
+        m.type == ModuleType.notification && m.liveStartedAt != null;
+    final notices = modules.where(isDatedNotice).toList();
+    if (notices.isEmpty) return modules;
+
+    final arranged = modules.where((m) => !isDatedNotice(m)).toList();
+    for (final notice in notices) {
+      final day = NepalTime.dateOf(notice.liveStartedAt!);
+      // After the last class dated before the notice's day; if every dated
+      // class is on or after it, before the first of those; with no dated
+      // class at all, the notice keeps its `order` slot.
+      var at = -1;
+      for (final (i, m) in arranged.indexed) {
+        if (m.isSlot) continue;
+        final start = m.startsAt;
+        if (start != null && NepalTime.dateOf(start).isBefore(day)) at = i + 1;
+      }
+      if (at == -1) {
+        for (final (i, m) in arranged.indexed) {
+          final start = m.startsAt;
+          if (!m.isSlot && start != null) {
+            at = i;
+            break;
+          }
+        }
+      }
+      if (at == -1) {
+        // Keep its place relative to the items it came after.
+        final before = modules.indexOf(notice);
+        at = 0;
+        for (final (i, m) in arranged.indexed) {
+          if (modules.indexOf(m) < before) at = i + 1;
+        }
+      }
+      // Several notices on one day stay in their own order.
+      while (at < arranged.length &&
+          isDatedNotice(arranged[at]) &&
+          NepalTime.dateOf(arranged[at].liveStartedAt!) == day) {
+        at++;
+      }
+      arranged.insert(at, notice);
+    }
+    return arranged;
+  }
+
+  /// The module a deep link names, slot cards included — a
+  /// `class_rescheduled` notification points at the notice itself.
   CourseModuleModel? _moduleById(List<CourseModuleModel> all, int? id) {
     if (id == null) return null;
     for (final m in all) {
-      if (m.id == id && !m.isSlot) return m;
+      if (m.id == id) return m;
     }
     return null;
   }
@@ -259,9 +332,67 @@ class LearnCubit extends AppCubit<LearnState> {
 
   void selectModule(int moduleId) {
     safeEmit(
-      state.copyWith(selectedModuleId: moduleId, mode: LearnMode.liveClasses),
+      state.copyWith(
+        selectedModuleId: moduleId,
+        mode: LearnMode.liveClasses,
+        // A deep link's tab/item belonged to the class it opened on.
+        clearFocus: moduleId != state.selectedModuleId,
+      ),
     );
     _fetchModuleDetail(moduleId);
+  }
+
+  bool _refreshing = false;
+
+  /// Re-reads the class list, bundles and progress without a loading state,
+  /// keeping the selected class, then refreshes that class's detail (the
+  /// join link only comes on the detail). Used when the app returns to the
+  /// foreground, while waiting for a class to open, and when a class is
+  /// rescheduled — anything that may have changed which classes are unlocked
+  /// or joinable. A failed refresh leaves what's on screen alone.
+  Future<void> refresh() async {
+    final courseId = _courseId;
+    if (courseId == null || _refreshing) return;
+    if (state.status != LearnStatus.success) {
+      if (state.status == LearnStatus.failure) await retry();
+      return;
+    }
+    _refreshing = true;
+    try {
+      final modulesFuture = _service.fetchModules(courseId);
+      final bundlesFuture = _service.fetchCourseBundles(courseId);
+      final progressFuture = _service.fetchCourseProgress(courseId);
+      final fresh = (await modulesFuture).dataOrNull;
+      final bundles = (await bundlesFuture).dataOrNull;
+      final progress = (await progressFuture).dataOrNull;
+      if (isClosed || fresh == null) return;
+
+      // The list omits what only the detail carries (the join link, notes on
+      // the class); keep what's already been fetched for classes still in
+      // the feed, but let the list's access, status and times win.
+      final previous = {for (final m in state.modules) m.id: m};
+      final modules = [
+        for (final m in arrangeFeed(fresh))
+          if (previous[m.id] case final old?)
+            old.withListFields(m)
+          else
+            m,
+      ];
+      final selected = state.selectedModuleId;
+      final stillThere = modules.any((m) => m.id == selected);
+      safeEmit(
+        state.copyWith(
+          modules: modules,
+          bundles: bundles,
+          progress: progress,
+          selectedModuleId: stillThere ? selected : _dayToOpen(modules)?.id,
+        ),
+      );
+      final now = state.selectedModuleId;
+      if (now != null) await _fetchModuleDetail(now);
+    } finally {
+      _refreshing = false;
+    }
   }
 
   void selectLesson(int sectionId, int lessonId) => safeEmit(

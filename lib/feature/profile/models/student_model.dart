@@ -16,8 +16,13 @@ class StudentModel {
     this.whatsappNumber,
     this.academic,
     this.dateOfBirth,
-    this.address,
+    this.occupation,
+    this.currentAddress,
+    this.homeAddress,
+    this.phoneNumberVerified,
     this.isProfileComplete,
+    this.missingFields = const [],
+    this.needsInterests = false,
   });
 
   final String id;
@@ -31,19 +36,46 @@ class StudentModel {
   /// Optional — the phone number is the required one.
   final String? whatsappNumber;
 
-  /// Highest qualification / what they're studying, as free text.
+  /// Academic background — a `value` from `GET /students/me/options`
+  /// (`academicBackgrounds`). Older accounts may still hold free text.
   final String? academic;
   final DateTime? dateOfBirth;
-  final String? address;
 
-  /// The backend's own verdict on whether the required fields are filled.
-  /// Null on a payload that predates it.
+  /// A `value` from `GET /students/me/options` (`occupations`).
+  final String? occupation;
+
+  /// Where the student lives now. The legacy `address` field mirrors it.
+  final String? currentAddress;
+
+  /// Permanent / home address.
+  final String? homeAddress;
+
+  final bool? phoneNumberVerified;
+
+  /// The backend's own verdict — it means only "has a phone number", which is
+  /// what gates a free trial or enrolment. Null on a payload that predates it.
   final bool? isProfileComplete;
 
-  /// Whether the required profile fields are in. Trusts the server when it
-  /// says; otherwise the one hard requirement is a phone number.
+  /// The starred profile fields that are still empty, by API name: `name`,
+  /// `phoneNumber`, `dateOfBirth`, `academic`, `currentAddress`,
+  /// `homeAddress`. Drives the "complete your profile" prompt.
+  final List<String> missingFields;
+
+  /// True until the student saves interests or skips the interests screen
+  /// (`GET /students/me`'s `needsInterests`). The router shows the interests
+  /// screen before Home while it holds.
+  final bool needsInterests;
+
+  /// Legacy name for [currentAddress].
+  String? get address => currentAddress;
+
+  /// Whether the student has the phone number a free trial / enrolment needs.
+  /// Trusts the server when it says; otherwise checks the number itself.
   bool get isComplete =>
       isProfileComplete ?? (phoneNumber?.trim().isNotEmpty ?? false);
+
+  /// The phone number is the only field that blocks a free trial.
+  bool get hasPhoneNumber => isComplete;
 
   /// Uppercase initials for the avatar fallback (e.g. "Asha Sharma" → "AS").
   String get initials {
@@ -102,9 +134,17 @@ class StudentModel {
                 ?.toString() ??
             '',
       ),
-      address: data['address'] as String?,
+      occupation: data['occupation'] as String?,
+      currentAddress:
+          (data['currentAddress'] ?? data['address']) as String?,
+      homeAddress: data['homeAddress'] as String?,
+      phoneNumberVerified: data['phoneNumberVerified'] as bool?,
       isProfileComplete:
           (data['isProfileComplete'] ?? data['is_profile_complete']) as bool?,
+      missingFields: data['missingFields'] is List
+          ? (data['missingFields'] as List).map((e) => '$e').toList()
+          : const [],
+      needsInterests: data['needsInterests'] == true,
     );
   }
 
@@ -116,7 +156,13 @@ class StudentModel {
     String? whatsappNumber,
     String? academic,
     DateTime? dateOfBirth,
-    String? address,
+    String? occupation,
+    String? currentAddress,
+    String? homeAddress,
+    bool? phoneNumberVerified,
+    bool? isProfileComplete,
+    List<String>? missingFields,
+    bool? needsInterests,
   }) {
     return StudentModel(
       id: id,
@@ -129,8 +175,13 @@ class StudentModel {
       whatsappNumber: whatsappNumber ?? this.whatsappNumber,
       academic: academic ?? this.academic,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
-      address: address ?? this.address,
-      isProfileComplete: isProfileComplete,
+      occupation: occupation ?? this.occupation,
+      currentAddress: currentAddress ?? this.currentAddress,
+      homeAddress: homeAddress ?? this.homeAddress,
+      phoneNumberVerified: phoneNumberVerified ?? this.phoneNumberVerified,
+      isProfileComplete: isProfileComplete ?? this.isProfileComplete,
+      missingFields: missingFields ?? this.missingFields,
+      needsInterests: needsInterests ?? this.needsInterests,
     );
   }
 }

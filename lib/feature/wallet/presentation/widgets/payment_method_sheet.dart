@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../config/theme/index.dart';
 import '../../../../core/index.dart';
 import '../../../../feature/home/models/index.dart';
+import '../../../profile/presentation/widgets/phone_number_prompt.dart';
 import '../../cubit/index.dart';
 
 enum _PaymentMethod { esewa, manual }
@@ -45,9 +46,12 @@ class PaymentMethodSheet extends StatefulWidget {
     int? discountPercent,
     List<CourseBundleModel> bundles = const [],
     bool allowFullCourse = true,
-  }) {
+  }) async {
     final checkoutCubit = context.read<CheckoutCubit>();
     final manualCubit = context.read<ManualCheckoutCubit>();
+    // Every plan here — the free trial included — starts an enrollment, which
+    // the server refuses without a phone number. Ask for it first.
+    if (!await ensurePhoneNumber(context) || !context.mounted) return;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

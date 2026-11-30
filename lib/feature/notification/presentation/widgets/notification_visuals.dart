@@ -44,11 +44,14 @@ extension NotificationVisuals on NotificationType {
     NotificationType.courseRejected => Icons.error_outline_rounded,
     NotificationType.moduleAssignment ||
     NotificationType.moduleAssignmentSubmitted => Icons.assignment_rounded,
+    NotificationType.assignmentGraded => Icons.grading_rounded,
     NotificationType.moduleNote => Icons.sticky_note_2_rounded,
     NotificationType.moduleResource => Icons.folder_rounded,
     // The live-class pair: a class about to start, and one called off.
     NotificationType.classReminder => Icons.alarm_rounded,
     NotificationType.classCancelled => Icons.event_busy_rounded,
+    NotificationType.classRescheduled => Icons.update_rounded,
+    NotificationType.classStarted => Icons.sensors_rounded,
     NotificationType.studentCheckedIn => Icons.how_to_reg_rounded,
     NotificationType.promotion ||
     NotificationType.offerResponded => Icons.local_offer_rounded,
@@ -71,7 +74,8 @@ extension NotificationVisuals on NotificationType {
       NotificationType.courseRejected => colors.error,
       NotificationType.transactionInitiated ||
       NotificationType.refundRequested ||
-      NotificationType.classReminder => AppColors.ratingText,
+      NotificationType.classReminder ||
+      NotificationType.classRescheduled => AppColors.ratingText,
       NotificationType.review ||
       NotificationType.courseReviewSubmitted ||
       NotificationType.courseReviewReply ||

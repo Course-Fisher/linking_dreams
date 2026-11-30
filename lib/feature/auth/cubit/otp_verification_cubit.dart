@@ -118,7 +118,7 @@ class OtpVerificationCubit extends AppCubit<OtpVerificationState> {
           // Brand-new account: ask the router to show the one-time category
           // preferences onboarding. Set BEFORE onAuthenticated so the very
           // first redirect already routes there (no Home flash).
-          locator<PreferencesPromptGate>().request();
+          locator<PreferencesPromptGate>().request(userId: session.user.id);
           _auth.onAuthenticated(session.user);
           return state.copyWith(status: AuthFormStatus.success);
         },

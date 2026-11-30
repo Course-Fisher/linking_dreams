@@ -9,10 +9,17 @@ part 'login_state.dart';
 /// Drives the login form. On success it hands the session to [AuthCubit] (the
 /// source of truth) and lets the router redirect — it never navigates itself.
 class LoginCubit extends AppCubit<LoginState> {
-  LoginCubit(this._service, this._auth) : super(const LoginState());
+  LoginCubit(this._service, this._auth, {this.beforeEnter})
+    : super(const LoginState());
 
   final AuthService _service;
   final AuthCubit _auth;
+
+  /// Runs after the server accepted the credentials but before the session is
+  /// handed to [AuthCubit] (which is what moves the router). Used to ask
+  /// whether the student still needs to pick interests, so a new account goes
+  /// straight there instead of flashing Home first. Must not throw.
+  final Future<void> Function(AuthUser user)? beforeEnter;
 
   Future<void> signInWithEmail({
     required String email,
@@ -29,7 +36,7 @@ class LoginCubit extends AppCubit<LoginState> {
       ),
     );
 
-    _resolve(result);
+    await _resolve(result);
   }
 
   /// Google and Apple have native SDKs wired up; anything else (Facebook) would
@@ -70,22 +77,23 @@ class LoginCubit extends AppCubit<LoginState> {
       return;
     }
 
-    _resolve(result);
+    await _resolve(result);
   }
 
-  void _resolve(Result<AuthSession> result) {
+  Future<void> _resolve(Result<AuthSession> result) async {
+    if (result case Success(:final data)) {
+      await beforeEnter?.call(data.user);
+      _auth.onAuthenticated(data.user);
+      safeEmit(state.copyWith(status: AuthFormStatus.success));
+      return;
+    }
+    final failure = (result as ResultFailure<AuthSession>).failure;
     safeEmit(
-      result.when(
-        success: (session) {
-          _auth.onAuthenticated(session.user);
-          return state.copyWith(status: AuthFormStatus.success);
-        },
-        failure: (failure) => state.copyWith(
-          status: AuthFormStatus.failure,
-          failure: failure,
-          // 403 EMAIL_NOT_VERIFIED → the view routes to OTP verification.
-          emailNeedsVerification: _isEmailNotVerified(failure),
-        ),
+      state.copyWith(
+        status: AuthFormStatus.failure,
+        failure: failure,
+        // 403 EMAIL_NOT_VERIFIED → the view routes to OTP verification.
+        emailNeedsVerification: _isEmailNotVerified(failure),
       ),
     );
   }

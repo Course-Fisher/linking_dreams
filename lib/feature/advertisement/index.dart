@@ -7,6 +7,7 @@
 library;
 
 export 'cubit/index.dart';
+export 'data/index.dart';
 export 'models/index.dart';
 export 'presentation/index.dart';
 export 'services/index.dart';

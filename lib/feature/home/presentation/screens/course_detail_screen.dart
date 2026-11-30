@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:course_fisher/feature/index.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -36,7 +37,11 @@ class CourseDetailScreen extends StatelessWidget {
           create: (_) => locator<ManualCheckoutCubit>(),
         ),
       ],
-      child: const _CourseDetailView(),
+      child: AdPopupHost(
+        screen: AdScreen.courseDetail,
+        courseId: courseId,
+        child: const _CourseDetailView(),
+      ),
     );
   }
 }
@@ -112,7 +117,6 @@ class _CourseDetailContentState extends State<_CourseDetailContent> {
     return Scaffold(
       backgroundColor: context.colors.surface,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         backgroundColor: context.colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -513,29 +517,42 @@ class _CreatedBy extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final names = <String>[
-      ...?course.instructors?.map((i) => i.name),
-      if (course.instructors == null && course.teacher != null)
-        course.teacher!.name,
-    ].where((n) => n.trim().isNotEmpty).toList();
-    if (names.isEmpty) return const SizedBox.shrink();
+    final people = _instructorsOf(course);
+    if (people.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
+    final base = context.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final link = base?.copyWith(
+      color: colors.primary,
+      fontWeight: FontWeight.w700,
+    );
+    final separators = _nameSeparators(people.length);
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingSm),
       child: Text.rich(
         TextSpan(
-          style: context.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          style: base,
           children: [
             const TextSpan(text: 'Created by '),
-            TextSpan(
-              text: _joinNames(names),
-              style: TextStyle(
-                color: colors.primary,
-                fontWeight: FontWeight.w700,
+            for (final (index, person) in people.indexed) ...[
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: Semantics(
+                  link: person.id.isNotEmpty,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: person.id.isEmpty
+                        ? null
+                        : () => _openInstructor(context, person),
+                    child: Text(person.name, style: link),
+                  ),
+                ),
               ),
-            ),
+              if (separators[index].isNotEmpty)
+                TextSpan(text: separators[index]),
+            ],
           ],
         ),
       ),
@@ -750,7 +767,7 @@ class _WhatYouWillLearnState extends State<_WhatYouWillLearn> {
             decoration: BoxDecoration(
               color: colors.surfaceContainerLow,
               borderRadius: BorderRadius.circular(AppConstants.radius),
-              border: Border.all(color: AppColors.courseBorder),
+              border: Border.all(color: context.colors.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1014,15 +1031,7 @@ class _InstructorsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var instructors = course.instructors ?? const <InstructorModel>[];
-    // Fall back to the lightweight single teacher when rich data is absent.
-    if (instructors.isEmpty &&
-        course.teacher != null &&
-        course.teacher!.name.isNotEmpty) {
-      instructors = [
-        InstructorModel(id: course.teacher!.id, name: course.teacher!.name),
-      ];
-    }
+    final instructors = _instructorsOf(course);
     if (instructors.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: AppConstants.spacingLg),
@@ -1077,39 +1086,43 @@ class _InstructorCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppConstants.radius + 4),
-        border: Border.all(color: AppColors.courseBorder),
+        border: Border.all(color: context.colors.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              _InstructorAvatar(instructor: i),
-              const SizedBox(width: AppConstants.spacingMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      i.name,
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    if (i.headline != null &&
-                        i.headline!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 2),
+          InkWell(
+            onTap: i.id.isEmpty ? null : () => _openInstructor(context, i),
+            borderRadius: BorderRadius.circular(AppConstants.radius),
+            child: Row(
+              children: [
+                _InstructorAvatar(instructor: i),
+                const SizedBox(width: AppConstants.spacingMd),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        i.headline!.trim(),
-                        style: context.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        i.name,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (i.headline != null &&
+                          i.headline!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          i.headline!.trim(),
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (stats.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingSm),
@@ -1138,15 +1151,11 @@ class _InstructorCard extends StatelessWidget {
             const SizedBox(height: AppConstants.spacingSm),
             _ExpandableText(text: i.bio!.trim()),
           ],
-          if (i.hasProfile) ...[
+          if (i.id.isNotEmpty) ...[
             const SizedBox(height: AppConstants.spacingMd),
             CustomButton.outlined(
               text: 'View profile',
-              onPressed: () => context.pushNamed(
-                AppRoutes.instructor,
-                pathParameters: {'id': i.id.isEmpty ? '0' : i.id},
-                extra: i,
-              ),
+              onPressed: () => _openInstructor(context, i),
             ),
           ],
         ],
@@ -1437,11 +1446,46 @@ String _compactCount(int n) {
 }
 
 /// Joins names as "A", "A and B", or "A, B and C".
-String _joinNames(List<String> names) {
-  if (names.length == 1) return names.first;
-  if (names.length == 2) return '${names[0]} and ${names[1]}';
-  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+/// The course's instructors, falling back to the lightweight `teacher` when
+/// the rich list is absent. Blank names are dropped.
+List<InstructorModel> _instructorsOf(CourseModel course) {
+  final rich = (course.instructors ?? const <InstructorModel>[])
+      .where((i) => i.name.trim().isNotEmpty)
+      .toList();
+  if (rich.isNotEmpty) return rich;
+  final teacher = course.teacher;
+  if (teacher == null || teacher.name.trim().isEmpty) return const [];
+  return [
+    InstructorModel(
+      id: teacher.id,
+      name: teacher.name,
+      avatarUrl: teacher.image,
+      bio: teacher.bio,
+      rating: teacher.avgRating,
+      studentsCount: teacher.studentsCount,
+      coursesCount: teacher.coursesCount,
+    ),
+  ];
 }
+
+/// `GET /instructors/{id}` behind the instructor profile route; [seed] paints
+/// the photo and name before it answers.
+void _openInstructor(BuildContext context, InstructorModel seed) =>
+    context.pushNamed(
+      AppRoutes.instructor,
+      pathParameters: {'id': seed.id},
+      extra: seed,
+    );
+
+/// What follows each of [count] names: ", " … " and " … "".
+List<String> _nameSeparators(int count) => [
+  for (var i = 0; i < count; i++)
+    i == count - 1
+        ? ''
+        : i == count - 2
+        ? ' and '
+        : ', ',
+];
 
 // ─── About (expandable) ─────────────────────────────────────────────────────
 
@@ -1923,13 +1967,26 @@ class _BottomCta extends StatelessWidget {
     // Free courses have nothing to pick a payment method for — go straight
     // through eSewa's (payment-free) intent call, same as before.
     if (course.isFree) {
-      context.read<CheckoutCubit>().startCheckout(
-        course.id,
-        productName: course.title,
-      );
+      unawaited(_enrollFree(context, course));
       return;
     }
     _openCheckoutSheet(context);
+  }
+
+  /// A free course still needs a phone number on file before enrolling.
+  Future<void> _enrollFree(BuildContext context, CourseModel course) async {
+    final checkout = context.read<CheckoutCubit>();
+    if (!await ensurePhoneNumber(context)) return;
+    checkout.startCheckout(course.id, productName: course.title);
+  }
+
+  /// `400 PROFILE_INCOMPLETE`: ask for the phone number, then pick up where
+  /// the student left off.
+  Future<void> _onProfileIncomplete(BuildContext context) async {
+    if (!await ensurePhoneNumber(context, force: true)) return;
+    if (!context.mounted) return;
+    context.showSnackBar('Phone number saved.');
+    _onPressed(context);
   }
 
   /// The plan picker: full course, free trial and installments. Also how a
@@ -2028,6 +2085,8 @@ class _BottomCta extends StatelessWidget {
       // leaving them under a red error below an "Enroll" button.
       case CheckoutStatus.alreadyEnrolled:
         _onAlreadyEnrolled(context, checkout.failure);
+      case CheckoutStatus.failure when isProfileIncomplete(checkout.failure):
+        unawaited(_onProfileIncomplete(context));
       case CheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',
@@ -2072,6 +2131,9 @@ class _BottomCta extends StatelessWidget {
         );
       case ManualCheckoutStatus.alreadyEnrolled:
         _onAlreadyEnrolled(context, checkout.failure);
+      case ManualCheckoutStatus.failure
+          when isProfileIncomplete(checkout.failure):
+        unawaited(_onProfileIncomplete(context));
       case ManualCheckoutStatus.failure:
         context.showSnackBar(
           checkout.failure?.displayMessage ?? 'Something went wrong',

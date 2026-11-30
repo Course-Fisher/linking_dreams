@@ -5,8 +5,8 @@ import '../../../../config/index.dart';
 import '../../../../core/index.dart';
 import '../../models/index.dart';
 
-/// One promotional unit: the creative, a "Sponsored" disclosure, and the
-/// title over a scrim when there is one.
+/// A `type: "banner"` ad: the creative and a "Sponsored" disclosure — image
+/// only, no title over it.
 ///
 /// Tapping opens the ad's own page (`/advertisements/:id`) rather than firing
 /// straight off to the advertiser. The outbound link lives behind one more
@@ -45,34 +45,8 @@ class AdvertisementCard extends StatelessWidget {
             placeholderBuilder: (_) => _CreativeFallback(title: ad.title),
             errorBuilder: (_, _) => _CreativeFallback(title: ad.title),
           ),
-          if (ad.title.isNotEmpty && ad.hasImage) ...[
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.45, 1.0],
-                  colors: [Colors.transparent, Color(0xCC000000)],
-                ),
-              ),
-            ),
-            Positioned(
-              left: AppConstants.spacingMd,
-              right: AppConstants.spacingMd,
-              bottom: AppConstants.spacingMd,
-              child: Text(
-                ad.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.titleMedium?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  height: 1.15,
-                  shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
-                ),
-              ),
-            ),
-          ],
+          // No title over the creative: the image carries its own text, and
+          // `title` is the admin's internal label.
           const Positioned(
             top: AppConstants.spacingSm,
             left: AppConstants.spacingSm,
@@ -93,6 +67,167 @@ class AdvertisementCard extends StatelessWidget {
         child: ratio == null
             ? image
             : AspectRatio(aspectRatio: ratio, child: image),
+      ),
+    );
+  }
+}
+
+/// Follows an ad straight to where it points: its `linkUrl`, else its course,
+/// else its own page. Used by popups and announcement bars, which have no
+/// room to explain themselves first.
+Future<void> openAdvertisementTarget(
+  BuildContext context,
+  AdvertisementModel ad,
+) async {
+  final link = ad.linkUrl;
+  if (link != null && link.trim().isNotEmpty) {
+    await openExternalUrl(link);
+    return;
+  }
+  if (!context.mounted) return;
+  final courseId = ad.courseId;
+  if (courseId != null) {
+    context.pushNamed(
+      AppRoutes.courseDetail,
+      pathParameters: {'id': '$courseId'},
+    );
+    return;
+  }
+  openAdvertisement(context, ad);
+}
+
+/// A `type: "inline"` ad: a card that sits in a list (between the home
+/// rails), with the creative on top and the ad's words below it rather than
+/// painted over it.
+class AdvertisementInlineCard extends StatelessWidget {
+  const AdvertisementInlineCard({super.key, required this.ad});
+
+  final AdvertisementModel ad;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final description = ad.description;
+    final cta = ad.ctaLabel;
+    return Semantics(
+      button: true,
+      label: 'Sponsored: ${ad.title.isEmpty ? 'advertisement' : ad.title}',
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppConstants.radiusImage),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openAdvertisement(context, ad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (ad.hasImage)
+                AspectRatio(
+                  aspectRatio: AdvertisementCard.defaultAspectRatio,
+                  child: AdaptiveImage(
+                    imageUrl: ad.imageUrl,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    borderRadius: BorderRadius.zero,
+                    semanticLabel: ad.title,
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(AppConstants.spacingMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SponsoredTag(onLight: true),
+                    if (ad.title.isNotEmpty) ...[
+                      const SizedBox(height: AppConstants.spacingSm),
+                      Text(
+                        ad.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                    if (description != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        description,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (cta != null) ...[
+                      const SizedBox(height: AppConstants.spacingSm),
+                      Text(
+                        cta,
+                        style: context.textTheme.labelLarge?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A `type: "announcement"` ad: a one-line notice bar with the ad's title.
+/// Tappable only when it points somewhere.
+class AdvertisementAnnouncementBar extends StatelessWidget {
+  const AdvertisementAnnouncementBar({super.key, required this.ad});
+
+  final AdvertisementModel ad;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = ad.title.isNotEmpty ? ad.title : (ad.description ?? '');
+    if (text.isEmpty) return const SizedBox.shrink();
+    final tappable = ad.hasDestination;
+    return Material(
+      color: colors.primary.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppConstants.radius + 4),
+        onTap: tappable ? () => openAdvertisementTarget(context, ad) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spacingMd,
+            vertical: AppConstants.spacingSm + 2,
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.campaign_rounded, size: 20, color: colors.primary),
+              const SizedBox(width: AppConstants.spacingSm),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (tappable)
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.onSurfaceVariant,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

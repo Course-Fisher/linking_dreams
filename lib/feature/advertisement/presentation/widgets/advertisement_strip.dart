@@ -82,24 +82,58 @@ class AdvertisementStrip extends StatelessWidget {
         final ads = state._select(this);
         if (ads.isEmpty) return const SizedBox.shrink();
 
+        // Each type draws its own way: notice bars, then the image banners,
+        // then inline cards.
+        final notices = [
+          for (final ad in ads)
+            if (ad.type == AdType.announcement) ad,
+        ];
+        final cards = [
+          for (final ad in ads)
+            if (ad.type == AdType.inline) ad,
+        ];
+        final banners = [
+          for (final ad in ads)
+            if (ad.type != AdType.announcement && ad.type != AdType.inline) ad,
+        ];
+
         return Padding(
           padding: padding,
           child: FadeSlideIn(
-            // One ad is not a carousel: no dots, no auto-advance, and no
-            // PageView to swipe uselessly against.
-            child: ads.length == 1
-                ? SizedBox(
-                    height: height,
-                    child: AdvertisementCard(ad: ads.single),
-                  )
-                : PromoCarousel(
-                    itemCount: ads.length,
-                    height: height,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: AdvertisementCard(ad: ads[index]),
-                    ),
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, ad) in notices.indexed) ...[
+                  if (i > 0) const SizedBox(height: AppConstants.spacingSm),
+                  AdvertisementAnnouncementBar(ad: ad),
+                ],
+                if (banners.isNotEmpty) ...[
+                  if (notices.isNotEmpty)
+                    const SizedBox(height: AppConstants.spacingMd),
+                  // One ad is not a carousel: no dots, no auto-advance, and
+                  // no PageView to swipe uselessly against.
+                  banners.length == 1
+                      ? SizedBox(
+                          height: height,
+                          child: AdvertisementCard(ad: banners.single),
+                        )
+                      : PromoCarousel(
+                          itemCount: banners.length,
+                          height: height,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: AdvertisementCard(ad: banners[index]),
+                          ),
+                        ),
+                ],
+                for (final (i, ad) in cards.indexed) ...[
+                  if (i > 0 || notices.isNotEmpty || banners.isNotEmpty)
+                    const SizedBox(height: AppConstants.spacingMd),
+                  AdvertisementInlineCard(ad: ad),
+                ],
+              ],
+            ),
           ),
         );
       },

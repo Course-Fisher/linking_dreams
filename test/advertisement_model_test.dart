@@ -142,9 +142,9 @@ void main() {
     test(
       'an unrecognised screen is unknown, not a crash or a wrong bucket',
       () {
-        final ad = _ad({'screen': 'checkout'});
+        final ad = _ad({'screen': 'leaderboard'});
         expect(ad.screen, AdScreen.unknown);
-        expect(ad.rawScreen, 'checkout', reason: 'the original is kept');
+        expect(ad.rawScreen, 'leaderboard', reason: 'the original is kept');
         expect(ad.targets(AdScreen.home), isFalse);
         expect(ad.targets(AdScreen.courseDetail), isFalse);
       },

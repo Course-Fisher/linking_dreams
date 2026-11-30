@@ -15,9 +15,10 @@ import '../../cubit/index.dart';
 /// Both modes render the same Udemy onboarding layout (info strip, serif
 /// question, selectable rows, "Start learning"); they differ only in how they
 /// exit:
-///  * [onboarding] — the one-time post-sign-up flow: "Save & exit" skips,
+///  * [onboarding] — shown before Home while the server says
+///    `needsInterests`. "Skip" calls `POST /students/me/preferences/skip`;
 ///    both paths clear the [PreferencesPromptGate] and land on Home.
-///  * edit (default) — reached from Home ("Edit occupation and interests") and
+///  * edit (default) — reached from Home ("Edit interest") and
 ///    Profile → Learning preferences; leaving pops back.
 class PreferencesScreen extends StatelessWidget {
   const PreferencesScreen({super.key, this.onboarding = false});
@@ -61,11 +62,34 @@ class _PreferencesViewState extends State<_PreferencesView> {
     }
   }
 
+  /// Onboarding only: tell the server the student skipped, so it stops
+  /// asking (`needsInterests` → false), then go Home. A failed skip still
+  /// lets them through — they asked to move on — and the server simply asks
+  /// again next sign-in.
+  Future<void> _skip() async {
+    if (_saving) return;
+    if (!widget.onboarding) {
+      _finish();
+      return;
+    }
+    setState(() => _saving = true);
+    final failure = await context.read<ProfileCubit>().skipPreferences();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (failure != null) {
+      AppLogger.e(
+        'Skipping interests failed: ${failure.displayMessage}',
+        name: 'PREFS',
+      );
+    }
+    _finish();
+  }
+
   Future<void> _save() async {
     final selected = context.read<PreferencesCubit>().state.selected.toList();
     if (selected.isEmpty) {
-      // PUT requires a non-empty array — treat an empty save as a skip.
-      _finish();
+      // PUT requires a non-empty array — an empty save is a skip.
+      await _skip();
       return;
     }
     setState(() => _saving = true);
@@ -104,23 +128,18 @@ class _PreferencesViewState extends State<_PreferencesView> {
     final cubit = context.read<PreferencesCubit>();
     final colors = context.colors;
     return BaseScaffoldWrapper(
-      // In onboarding the system back gesture acts like "Save & exit".
+      // In onboarding the system back gesture acts like "Skip".
       onPopInvokedWithResult: widget.onboarding
-          ? (didPop, Object? result) => _finish()
+          ? (didPop, Object? result) => _skip()
           : null,
       appBar: AppBar(
-        leading: widget.onboarding
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: _finish,
-              )
-            : null,
+        automaticallyImplyLeading: !widget.onboarding,
         actions: [
           if (widget.onboarding)
             TextButton(
-              onPressed: _finish,
+              onPressed: _saving ? null : _skip,
               child: Text(
-                'Save & exit',
+                'Skip',
                 style: context.textTheme.labelLarge?.copyWith(
                   color: colors.primary,
                   fontWeight: FontWeight.w700,

@@ -72,6 +72,13 @@ class NotificationCubit extends AppCubit<NotificationState> {
   final StreamController<int> _chatMessages = StreamController<int>.broadcast();
   Stream<int> get onChatMessage => _chatMessages.stream;
 
+  /// Emits the course id whenever a live notification says that course's
+  /// class list changed (`class_rescheduled`, `class_cancelled`), so an open
+  /// course player can refetch its classes.
+  final StreamController<int> _scheduleChanges =
+      StreamController<int>.broadcast();
+  Stream<int> get onScheduleChanged => _scheduleChanges.stream;
+
   /// The tap that launched the app from a terminated state, held until someone
   /// asks for it.
   ///
@@ -199,9 +206,11 @@ class NotificationCubit extends AppCubit<NotificationState> {
       unawaited(reconcile());
       // SSE would have announced this itself; with it down, the push is the
       // only word the chat badge gets.
-      if (message.data['type'] == NotificationType.chatMessage.wire) {
+      final type = NotificationType.fromWire(message.data['type']?.toString());
+      if (type == NotificationType.chatMessage) {
         _announceChatMessage(message.target);
       }
+      _announceScheduleChange(type, message.target);
     });
 
     // Tapping a push from the background.
@@ -285,7 +294,7 @@ class NotificationCubit extends AppCubit<NotificationState> {
       result.when(
         success: (page) => state.copyWith(
           status: NotificationStatus.success,
-          items: page.items,
+          items: page.items.where(_shownToStudents).toList(),
           page: page.page,
           hasNextPage: page.hasNextPage,
           isLoadingMore: false,
@@ -339,7 +348,9 @@ class NotificationCubit extends AppCubit<NotificationState> {
           return state.copyWith(
             items: [
               ...state.items,
-              ...page.items.where((item) => seen.add(item.id)),
+              ...page.items.where(
+                (item) => _shownToStudents(item) && seen.add(item.id),
+              ),
             ],
             page: page.page,
             hasNextPage: page.hasNextPage,
@@ -379,10 +390,33 @@ class NotificationCubit extends AppCubit<NotificationState> {
     }
   }
 
+  /// `class_started` goes to staff only; drop it if one ever reaches here.
+  static bool _shownToStudents(NotificationModel n) =>
+      n.type != NotificationType.classStarted;
+
+  void _announceScheduleChange(
+    NotificationType type,
+    NotificationTarget? target,
+  ) {
+    if (type != NotificationType.classRescheduled &&
+        type != NotificationType.classCancelled) {
+      return;
+    }
+    final courseId =
+        target?.courseId ??
+        (target?.type == NotificationTargetType.course ? target?.id : null);
+    if (courseId != null && !_scheduleChanges.isClosed) {
+      _scheduleChanges.add(courseId);
+    }
+  }
+
   void _onStreamNotification(NotificationModel notification) {
+    // Staff-only (a teacher started a class); never shown in the student app.
+    if (notification.type == NotificationType.classStarted) return;
     if (notification.type == NotificationType.chatMessage) {
       _announceChatMessage(notification.target);
     }
+    _announceScheduleChange(notification.type, notification.target);
 
     // Always bump the badge — the notification exists whether or not the
     // current filter happens to show it.
@@ -512,6 +546,7 @@ class NotificationCubit extends AppCubit<NotificationState> {
     await _endSession();
     await _pushOpened.close();
     await _chatMessages.close();
+    await _scheduleChanges.close();
     return super.close();
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../utils/constants/index.dart';
@@ -53,6 +54,10 @@ AppBarTheme appBarTheme(
   foregroundColor: colorScheme.onSurface,
   centerTitle: false,
   scrolledUnderElevation: 0,
+  // Status-bar icons that contrast with the bar, in either theme.
+  systemOverlayStyle: colorScheme.brightness == Brightness.dark
+      ? SystemUiOverlayStyle.light
+      : SystemUiOverlayStyle.dark,
   iconTheme: IconThemeData(color: colorScheme.onSurface),
   actionsIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
   titleTextStyle: textTheme.titleLarge?.withColor(colorScheme.onSurface).fw700,

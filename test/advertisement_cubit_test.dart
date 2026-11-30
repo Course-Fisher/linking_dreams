@@ -552,7 +552,7 @@ void main() {
         ads: [
           _ad(1, screen: 'home'),
           _ad(2, screen: 'course_detail'),
-          _ad(3, screen: 'checkout'),
+          _ad(3, screen: 'leaderboard'),
         ],
       );
 
