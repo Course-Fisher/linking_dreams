@@ -128,12 +128,15 @@ abstract final class AppRouter {
           // `?moduleId=` comes from a notification deep link
           // (`linkingdreams://module/88?courseId=12`) and opens that live class
           // instead of the first playable one.
+          // `?tab=` / `?itemId=` open a class tab on one item (an
+          // assignment, a note …) — set by notification deep links.
+          final query = state.uri.queryParameters;
           return LearnScreen(
             courseId: courseId,
             courseTitle: title,
-            initialModuleId: int.tryParse(
-              state.uri.queryParameters['moduleId'] ?? '',
-            ),
+            initialModuleId: int.tryParse(query['moduleId'] ?? ''),
+            initialTab: query['tab'],
+            initialItemId: int.tryParse(query['itemId'] ?? ''),
           );
         },
       ),

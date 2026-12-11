@@ -5,7 +5,7 @@ import 'notification_type.dart';
 /// `GET /notifications/:id` and the SSE `event: notification` all return.
 ///
 /// Two of its fields are **computed server-side** and are the only ones the app
-/// may route on: [target] (`{ type, id, courseId }`) and [deepLink]. The raw
+/// may route on: [target] (`{ type, id, courseId, tab, itemId }`) and [deepLink]. The raw
 /// `targetType` / `targetCourseId` columns are null for every type except
 /// `class_cancelled`, and [relatedId] means something different per [type] — so
 /// neither is safe to navigate from. See [NotificationTarget].
@@ -44,13 +44,12 @@ class NotificationModel {
   /// The server-computed destination, or null when there's no natural one — a
   /// tap should then just open the notification list.
   ///
-  /// This is the **only** routing input for in-app rows. Per the screen-mapping
-  /// doc, [deepLink] exists for a different consumer (FCM push) and is never
-  /// used to derive a row's destination.
+  /// Routing reads this, never [type]. Built from the row's `target` object,
+  /// its flat `targetType`/`targetId`/`tab`/`itemId` fields, or [deepLink] —
+  /// whichever the server sent.
   final NotificationTarget? target;
 
-  /// The `deepLink` URL as the server sent it. Display/log/debug-inspector
-  /// only — in-app navigation ignores it entirely and switches on [target].
+  /// The `deepLink` URL as the server sent it (already folded into [target]).
   final String? deepLink;
 
   /// Whether the **server** gave this notification a destination.
@@ -79,11 +78,10 @@ class NotificationModel {
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
-      // `target` alone decides routing — a missing target means "no
-      // destination", full stop. Parsing `deepLink` here as a fallback would
-      // re-create a second routing source the screen-mapping doc explicitly
-      // forbids for in-app rows (`deepLink` belongs to the FCM consumer).
-      target: NotificationTarget.fromJson(json['target']),
+      // Every notification now carries a precise target (the `target`
+      // object, flat `targetType`/`targetId`/`tab`/`itemId`, and `deepLink`
+      // all describe it); routing reads whichever the row has.
+      target: NotificationTarget.fromNotificationJson(json),
       deepLink: deepLink?.isEmpty ?? true ? null : deepLink,
     );
   }

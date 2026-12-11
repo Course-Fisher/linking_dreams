@@ -159,8 +159,8 @@ class _ModuleSlotCardState extends State<ModuleSlotCard> {
                 ),
                 if (description != null && description.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    stripHtml(description),
+                  HtmlRichText(
+                    description,
                     style: context.textTheme.bodySmall?.copyWith(
                       color: context.colors.onSurfaceVariant,
                       height: 1.4,

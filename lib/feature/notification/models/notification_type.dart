@@ -35,6 +35,14 @@ enum NotificationType {
   classReminder('class_reminder'),
   classCancelled('class_cancelled'),
 
+  /// A class moved to a later slot (a "no class today" notice pushed the rest
+  /// forward). Targets the notice's module; the class list must be refetched.
+  classRescheduled('class_rescheduled'),
+
+  /// A teacher graded a submitted assignment. Opens the class's Assignments
+  /// tab on that assignment.
+  assignmentGraded('assignment_graded'),
+
   /// Someone posted in a course chat the student belongs to. At most one
   /// unread per course; marking the chat read clears it server-side.
   chatMessage('chat_message'),
@@ -64,6 +72,10 @@ enum NotificationType {
   instructorApplication('instructor_application'),
   instructorApproved('instructor_approved'),
   payoutReleased('payout_released'),
+
+  /// A teacher pressed Start class — sent to admins and class managers only.
+  /// The student app never shows it.
+  classStarted('class_started'),
 
   unknown('unknown');
 
@@ -105,6 +117,8 @@ enum NotificationType {
     NotificationType.forumReply,
     NotificationType.classReminder,
     NotificationType.classCancelled,
+    NotificationType.classRescheduled,
+    NotificationType.assignmentGraded,
     NotificationType.chatMessage,
     NotificationType.promotion,
     NotificationType.review,

@@ -9,6 +9,7 @@ class FileRef {
     this.name,
     this.mimeType,
     this.cloudinaryPublicId,
+    this.size,
   });
 
   final String? id;
@@ -19,6 +20,18 @@ class FileRef {
   /// may be absent elsewhere.
   final String? mimeType;
   final String? cloudinaryPublicId;
+
+  /// Bytes, when the server says.
+  final int? size;
+
+  /// "1.2 MB" / "340 KB", or null when the size isn't known.
+  String? get sizeLabel {
+    final bytes = size;
+    if (bytes == null || bytes <= 0) return null;
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   /// Whether this file should be shown inline as a picture rather than listed
   /// as a download.
@@ -40,6 +53,7 @@ class FileRef {
       name: json['name'] as String?,
       mimeType: json['mimeType'] as String?,
       cloudinaryPublicId: json['cloudinaryPublicId'] as String?,
+      size: (json['size'] as num?)?.toInt(),
     );
   }
 

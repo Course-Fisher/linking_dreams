@@ -4,7 +4,7 @@
 /// been seen in the wild (`"home"`), so this is deliberately open: anything
 /// unrecognised lands on [unknown] and simply isn't placed, rather than
 /// breaking the parse or being shown in the wrong place.
-enum AdScreen { home, courseDetail, unknown }
+enum AdScreen { home, courseDetail, checkout, search, any, unknown }
 
 extension AdScreenQuery on AdScreen {
   /// The token sent as `?screen=` when asking the server for one screen's ads.
@@ -17,18 +17,20 @@ extension AdScreenQuery on AdScreen {
   String? get queryToken => switch (this) {
     AdScreen.home => 'home',
     AdScreen.courseDetail => 'course-detail',
-    AdScreen.unknown => null,
+    AdScreen.checkout => 'checkout',
+    AdScreen.search => 'search',
+    AdScreen.any || AdScreen.unknown => null,
   };
 }
 
 /// Where on that screen it sits. Also free-form server-side; only `"top"` has
 /// been seen.
-enum AdPlacement { top, inline, bottom, unknown }
+enum AdPlacement { top, inline, bottom, course, unknown }
 
 /// What kind of unit it is. Only `"banner"` has been seen. Everything renders
 /// as an image unit today — [unknown] is a forward-compatibility hatch, not a
 /// reason to hide the ad.
-enum AdType { banner, card, video, popup, unknown }
+enum AdType { banner, popup, inline, announcement, video, unknown }
 
 /// Strips the spelling differences an admin panel can produce, so
 /// `course_detail`, `courseDetail`, `Course-Detail` and `COURSE DETAIL` all
@@ -37,7 +39,11 @@ String _normalise(String? raw) =>
     (raw ?? '').toLowerCase().replaceAll(RegExp(r'[\s_\-]'), '');
 
 AdScreen _screenFrom(String? raw) => switch (_normalise(raw)) {
+  // "Any screen" is saved as `screen: null`.
+  '' || 'any' || 'all' => AdScreen.any,
   'home' || 'homescreen' || 'dashboard' => AdScreen.home,
+  'checkout' || 'payment' => AdScreen.checkout,
+  'search' => AdScreen.search,
   'coursedetail' ||
   'course' ||
   'coursedetails' ||
@@ -47,14 +53,22 @@ AdScreen _screenFrom(String? raw) => switch (_normalise(raw)) {
 
 AdPlacement _placementFrom(String? raw) => switch (_normalise(raw)) {
   'top' || 'header' || 'hero' => AdPlacement.top,
-  'inline' || 'middle' || 'mid' || 'body' => AdPlacement.inline,
+  // `center` is the dashboard's word for the mid-page slot.
+  'center' ||
+  'centre' ||
+  'inline' ||
+  'middle' ||
+  'mid' ||
+  'body' => AdPlacement.inline,
+  'course' => AdPlacement.course,
   'bottom' || 'footer' => AdPlacement.bottom,
   _ => AdPlacement.unknown,
 };
 
 AdType _typeFrom(String? raw) => switch (_normalise(raw)) {
   'banner' => AdType.banner,
-  'card' => AdType.card,
+  'inline' || 'card' => AdType.inline,
+  'announcement' || 'notice' => AdType.announcement,
   'video' => AdType.video,
   'popup' || 'interstitial' || 'modal' => AdType.popup,
   _ => AdType.unknown,
@@ -79,6 +93,10 @@ class AdvertisementModel {
     this.imageUrl,
     this.linkUrl,
     this.metadata,
+    this.startsAt,
+    this.endsAt,
+    this.frequency = AdFrequency.everyOpen,
+    this.closeDelaySeconds = 0,
   });
 
   final int id;
@@ -105,6 +123,22 @@ class AdvertisementModel {
   /// business, so it's read defensively through [metaString] and never
   /// required.
   final Map<String, dynamic>? metadata;
+
+  /// When the ad runs. The list endpoint only returns running ads; these let
+  /// a cached copy stop showing on time.
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+
+  /// Popups only: how often the same phone may see it.
+  final AdFrequency frequency;
+
+  /// Popups only: seconds before the close button appears (0–60).
+  final int closeDelaySeconds;
+
+  /// Whether the ad is inside its run window at [now].
+  bool isRunningAt(DateTime now) =>
+      (startsAt == null || !startsAt!.isAfter(now)) &&
+      (endsAt == null || endsAt!.isAfter(now));
 
   /// An ad with nothing to show is worse than no ad — a titleless, imageless
   /// entry renders as an empty grey box. Callers filter on this.
@@ -153,7 +187,14 @@ class AdvertisementModel {
   /// filter is an exact match, so asking the server for `?courseId=42`
   /// silently drops every global ad.
   bool targets(AdScreen screen, {int? courseId}) {
-    if (this.screen != screen) return false;
+    // `placement: "course"` means one course's detail page and nowhere else.
+    if (placement == AdPlacement.course) {
+      return screen == AdScreen.courseDetail &&
+          this.courseId != null &&
+          this.courseId == courseId;
+    }
+    // "Any screen" ads show wherever ads are drawn.
+    if (this.screen != AdScreen.any && this.screen != screen) return false;
     if (screen != AdScreen.courseDetail) return true;
     if (this.courseId == null) return true;
     return this.courseId == courseId;
@@ -171,7 +212,10 @@ class AdvertisementModel {
     return AdvertisementModel(
       id: _intOrNull(json['id']) ?? 0,
       title: _stringOrNull(json['title'])?.trim() ?? '',
-      screen: _screenFrom(rawScreen),
+      // Absent/null is "any screen"; a value that isn't a string is junk.
+      screen: json['screen'] != null && rawScreen == null
+          ? AdScreen.unknown
+          : _screenFrom(rawScreen),
       placement: _placementFrom(rawPlacement),
       type: _typeFrom(rawType),
       rawScreen: rawScreen,
@@ -186,9 +230,37 @@ class AdvertisementModel {
       ),
       linkUrl: _safeUrl(json['linkUrl'] ?? json['link'] ?? json['url']),
       metadata: _metadataOrNull(json['metadata']),
+      startsAt: _dateOrNull(json['startsAt']),
+      endsAt: _dateOrNull(json['endsAt']),
+      frequency: AdFrequency.fromWire(_stringOrNull(json['frequency'])),
+      closeDelaySeconds: (_intOrNull(json['closeDelaySeconds']) ?? 0).clamp(
+        0,
+        60,
+      ),
     );
   }
 }
+
+/// How often a popup ad may show on one phone.
+enum AdFrequency {
+  /// Every time the app is opened (once per app session).
+  everyOpen,
+
+  /// At most once per calendar day.
+  oncePerDay,
+
+  /// Once, ever.
+  once;
+
+  static AdFrequency fromWire(String? raw) => switch (_normalise(raw)) {
+    'onceperday' || 'daily' => AdFrequency.oncePerDay,
+    'once' => AdFrequency.once,
+    _ => AdFrequency.everyOpen,
+  };
+}
+
+DateTime? _dateOrNull(Object? value) =>
+    value is String ? DateTime.tryParse(value.trim()) : null;
 
 String? _stringOrNull(Object? value) => value is String ? value : null;
 

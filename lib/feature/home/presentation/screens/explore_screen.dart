@@ -100,7 +100,7 @@ class _SearchEntry extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: BorderRadius.circular(AppConstants.radius),
-          border: Border.all(color: AppColors.courseBorder, width: 1.4),
+          border: Border.all(color: context.colors.outlineVariant, width: 1.4),
         ),
         child: Row(
           children: [

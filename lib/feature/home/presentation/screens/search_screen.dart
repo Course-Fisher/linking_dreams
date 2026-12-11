@@ -27,7 +27,10 @@ class SearchScreen extends StatelessWidget {
       create: (_) =>
           locator<SearchCubit>()
             ..loadInitial(query: args?.query, categoryId: args?.categoryId),
-      child: _SearchView(initialQuery: args?.query),
+      child: AdPopupHost(
+        screen: AdScreen.search,
+        child: _SearchView(initialQuery: args?.query),
+      ),
     );
   }
 }

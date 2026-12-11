@@ -100,8 +100,8 @@ class PaymentSlotSection extends StatelessWidget {
         ),
         if (description != null && description.isNotEmpty) ...[
           const SizedBox(height: AppConstants.spacingXs),
-          Text(
-            stripHtml(description),
+          HtmlRichText(
+            description,
             style: context.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
               height: 1.45,

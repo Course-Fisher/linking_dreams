@@ -607,7 +607,12 @@ class CourseModel {
   String? get durationLabel {
     final value = durationValue;
     final unit = _normalisedDurationUnit;
-    if (value != null && value > 0 && unit != null) return _plural(value, unit);
+    if (value != null && value > 0 && unit != null) {
+      // Hours count teaching time, not wall-clock: "40 working hours".
+      return unit == 'hour'
+          ? '$value working ${value == 1 ? 'hour' : 'hours'}'
+          : _plural(value, unit);
+    }
 
     final start = startDate;
     final end = endDate;

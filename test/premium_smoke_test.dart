@@ -740,8 +740,10 @@ class _FakeProfileService implements ProfileService {
     String? whatsappNumber,
     String? bio,
     String? academic,
+    String? occupation,
     DateTime? dateOfBirth,
-    String? address,
+    String? currentAddress,
+    String? homeAddress,
   }) async => Result.success(
     StudentModel.fromJson({
       'id': 'usr_1',
@@ -752,10 +754,27 @@ class _FakeProfileService implements ProfileService {
       'whatsappNumber': whatsappNumber,
       'bio': bio,
       'academic': academic,
+      'occupation': occupation,
       'dateOfBirth': dateOfBirth?.toIso8601String(),
-      'address': address,
+      'currentAddress': currentAddress,
+      'homeAddress': homeAddress,
     }),
   );
+
+  @override
+  Future<Result<ProfileOptions>> fetchOptions() async => Result.success(
+    ProfileOptions.fromJson({
+      'academicBackgrounds': [
+        {'value': 'see', 'label': 'SEE / Class 10'},
+      ],
+      'occupations': [
+        {'value': 'student', 'label': 'Student'},
+      ],
+    }),
+  );
+
+  @override
+  Future<Result<void>> skipPreferences() async => const Result.success(null);
 
   @override
   Future<Result<StudentModel>> uploadAvatar(File file) async =>
@@ -2841,12 +2860,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     // The top placement, with its paid-placement disclosure.
-    expect(find.text('Graphic Design with ai'), findsOneWidget);
+    expect(_adTitled('Graphic Design with ai'), findsOneWidget);
     expect(find.text('Sponsored'), findsWidgets);
 
     // Course-detail ads must not leak onto Home.
-    expect(find.text('Every course promo'), findsNothing);
-    expect(find.text('Course one only'), findsNothing);
+    expect(_adTitled('Every course promo'), findsNothing);
+    expect(_adTitled('Course one only'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -2881,8 +2900,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Graphic Design with ai'), findsOneWidget, reason: 'top');
-    expect(find.text('Bottom of home'), findsOneWidget, reason: 'bottom');
+    expect(_adTitled('Graphic Design with ai'), findsOneWidget, reason: 'top');
+    expect(_adTitled('Bottom of home'), findsOneWidget, reason: 'bottom');
     expect(tester.takeException(), isNull);
   });
 
@@ -2897,13 +2916,13 @@ void main() {
     // This course already carries its own promo slot card, so each slot is
     // capped at one — and in the `top` slot the ad pinned to *this* course
     // wins over the one that runs on every course.
-    expect(find.text('Course one only'), findsOneWidget);
-    expect(find.text('Every course promo'), findsNothing);
+    expect(_adTitled('Course one only'), findsOneWidget);
+    expect(_adTitled('Every course promo'), findsNothing);
     // Ad 5 belongs to course 9. This is precisely the case the server filter
     // gets wrong, so it is the one worth pinning down.
-    expect(find.text('Course nine only'), findsNothing);
+    expect(_adTitled('Course nine only'), findsNothing);
     // Home's ads stay on Home.
-    expect(find.text('Graphic Design with ai'), findsNothing);
+    expect(_adTitled('Graphic Design with ai'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -2923,11 +2942,11 @@ void main() {
 
     // One ad per placement, each in its own slot — before this, course detail
     // had a single strip and every placement piled into it.
-    expect(find.text('Course top ad'), findsOneWidget, reason: 'top');
-    expect(find.text('Course inline ad'), findsOneWidget, reason: 'inline');
-    expect(find.text('Course bottom ad'), findsOneWidget, reason: 'bottom');
+    expect(_adTitled('Course top ad'), findsOneWidget, reason: 'top');
+    expect(_adTitled('Course inline ad'), findsOneWidget, reason: 'inline');
+    expect(_adTitled('Course bottom ad'), findsOneWidget, reason: 'bottom');
     // Still never another course's.
-    expect(find.text('Course nine only'), findsNothing);
+    expect(_adTitled('Course nine only'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -2969,12 +2988,12 @@ void main() {
     expect(ads.screenRequests, ['course-detail']);
     // Ad 9 is the only row spelled the way the query asks, so seeing it is
     // proof the page used that response rather than the cached inventory.
-    expect(find.text('Fresh course eleven promo'), findsOneWidget);
+    expect(_adTitled('Fresh course eleven promo'), findsOneWidget);
     // ...and ad 3 is spelled `course_detail`, so the literal match missed it
     // entirely. It renders because the inventory is still merged in — which
     // is the whole reason a guessed token is safe to send.
-    expect(find.text('Every course promo'), findsOneWidget);
-    expect(find.text('Course nine only'), findsNothing);
+    expect(_adTitled('Every course promo'), findsOneWidget);
+    expect(_adTitled('Course nine only'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -3023,7 +3042,7 @@ void main() {
 
     // Header greets the signed-in user by name (see _signIn()).
     expect(find.text('Welcome, Asha Sharma'), findsOneWidget);
-    expect(find.text('Edit occupation and interests'), findsOneWidget);
+    expect(find.text('Edit interest'), findsOneWidget);
     // Serif hero headline (falls back to this when banners are empty).
     expect(find.text('Boost your value'), findsOneWidget);
     // The sections render, and as rails. ("Popular courses" is below the fold
@@ -3305,7 +3324,7 @@ void main() {
 
     // The header above the two collapsed slots, and the hero below them.
     final headerBottom = tester
-        .getBottomLeft(find.text('Edit occupation and interests'))
+        .getBottomLeft(find.text('Edit interest'))
         .dy;
     final heroTop = tester.getTopLeft(find.text('Boost your value')).dy;
     final gap = heroTop - headerBottom;
@@ -4004,7 +4023,15 @@ void main() {
       // Opens on D2, the class scheduled for today — not D1, which has already
       // wrapped. Neither of its links is published: say that plainly rather
       // than promising a recording.
-      expect(find.text('Join class link not available yet'), findsOneWidget);
+      // v1#4: a disabled "Join the class" with the reason under it.
+      expect(find.text('Join the class'), findsOneWidget);
+      expect(
+        find.text(
+          'The class joining link will be available at the scheduled class '
+          'time.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Join class'), findsNothing);
       expect(find.text('Watch recording'), findsNothing);
 
@@ -4018,7 +4045,7 @@ void main() {
       expect(find.text('Live class is already completed'), findsOneWidget);
       expect(find.text('Join class'), findsNothing);
       expect(find.text('Watch recording'), findsNothing);
-      expect(find.text('Join class link not available yet'), findsNothing);
+      expect(find.text('Join the class'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -4110,7 +4137,7 @@ void main() {
       // `/courses/19/modules/16`, and the hero swaps to it.
       expect(learn.detailFetches, [16]);
       expect(find.text('Join class'), findsOneWidget);
-      expect(find.text('Join class link not available yet'), findsNothing);
+      expect(find.text('Join the class'), findsNothing);
 
       // D2 (module 17) is locked: no detail call, and it stays locked — the
       // detail payload omits `isUnlocked`, so a naive overwrite would unlock it.
@@ -5253,6 +5280,17 @@ void main() {
       expect(
         labelFor({'durationValue': '6', 'durationUnit': 'WEEKS'}),
         '6 weeks',
+      );
+    });
+
+    test('hours read as working hours', () {
+      expect(
+        labelFor({'durationValue': 40, 'durationUnit': 'hours'}),
+        '40 working hours',
+      );
+      expect(
+        labelFor({'durationValue': 1, 'durationUnit': 'hour'}),
+        '1 working hour',
       );
     });
 
@@ -6672,3 +6710,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+/// An ad on screen, found by its title. Banners draw the creative alone (no
+/// title text over it), so the title can't be found as text.
+Finder _adTitled(String title) => find.byWidgetPredicate(
+  (w) => switch (w) {
+    AdvertisementCard(:final ad) => ad.title == title,
+    AdvertisementInlineCard(:final ad) => ad.title == title,
+    AdvertisementAnnouncementBar(:final ad) => ad.title == title,
+    _ => false,
+  },
+  description: 'ad "$title"',
+);

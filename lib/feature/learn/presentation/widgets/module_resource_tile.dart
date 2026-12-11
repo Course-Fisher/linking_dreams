@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/index.dart';
 import '../../models/index.dart';
+import 'file_download_button.dart';
+import 'learn_file_row.dart';
 
 class ModuleResourceTile extends StatelessWidget {
   const ModuleResourceTile({super.key, required this.resource});
@@ -18,6 +20,14 @@ class ModuleResourceTile extends StatelessWidget {
     if (!opened && context.mounted) {
       context.showSnackBar("Couldn't open this resource", isError: true);
     }
+  }
+
+  /// The file this resource carries, when it's an upload rather than a link.
+  FileRef? get _downloadable {
+    for (final f in resource.files) {
+      if (f.url.trim().isNotEmpty) return f;
+    }
+    return null;
   }
 
   @override
@@ -38,49 +48,79 @@ class ModuleResourceTile extends StatelessWidget {
           onTap: () => _open(context),
           child: Padding(
             padding: const EdgeInsets.all(AppConstants.spacingMd),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppConstants.radius),
-                  ),
-                  child: Icon(resource.icon, size: 20, color: colors.primary),
-                ),
-                const SizedBox(width: AppConstants.spacingMd),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        resource.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(
+                          AppConstants.radius,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        resource.type.toUpperCase(),
-                        style: context.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          letterSpacing: 0.4,
-                        ),
+                      child: Icon(
+                        resource.icon,
+                        size: 20,
+                        color: colors.primary,
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: AppConstants.spacingMd),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            resource.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            resource.type.toUpperCase(),
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spacingSm),
+                    // An uploaded file can be kept on the device; a plain link
+                    // (a website, a video page) only opens.
+                    if (_downloadable case final file?)
+                      FileDownloadButton(
+                        url: file.url,
+                        fileName: FileDownload.fileNameFor(
+                          file.url,
+                          name: file.name ?? resource.title,
+                        ),
+                        mimeType: file.mimeType,
+                      )
+                    else
+                      Icon(
+                        Icons.open_in_new_rounded,
+                        size: 18,
+                        color: colors.primary,
+                      ),
+                  ],
                 ),
-                const SizedBox(width: AppConstants.spacingSm),
-                Icon(
-                  Icons.open_in_new_rounded,
-                  size: 18,
-                  color: colors.primary,
-                ),
+                // Further attachments, each with its own download.
+                if (resource.files.length > 1) ...[
+                  const SizedBox(height: AppConstants.spacingSm),
+                  for (final file in resource.files.skip(1))
+                    LearnFileRow(file: file),
+                ],
               ],
             ),
           ),

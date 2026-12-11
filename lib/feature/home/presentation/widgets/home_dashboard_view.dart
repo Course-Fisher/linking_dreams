@@ -24,6 +24,12 @@ import 'featured_course_card.dart';
 /// `GET /courses/showcase`, named and ordered by the admin, and are re-fetched
 /// whenever a category chip changes.
 class HomeDashboardView extends StatelessWidget {
+  /// The `placement: inline` slot, drawn between the rails.
+  static const Widget _inlineAds = AdvertisementStrip(
+    screen: AdScreen.home,
+    placement: AdPlacement.inline,
+  );
+
   const HomeDashboardView({super.key, required this.data});
 
   final HomeData data;
@@ -140,13 +146,6 @@ class HomeDashboardView extends StatelessWidget {
             ),
           ),
         },
-        // Mid-page slot: after the user has picked a category and before the
-        // rails, where a promo reads as part of the browse flow rather than
-        // an interruption to it.
-        const AdvertisementStrip(
-          screen: AdScreen.home,
-          placement: AdPlacement.inline,
-        ),
         // The rails, as the backend sent them: its order, its titles. A rail
         // with nothing in it hides itself, header included — except when a
         // category is selected and *nothing* came back, where one line says so
@@ -155,35 +154,52 @@ class HomeDashboardView extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           opacity: showcaseLoading ? 0.45 : 1,
           child: switch (data.showcase) {
-            ResultFailure(:final failure) => Padding(
-              padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-              child: SectionErrorView(
-                failure: failure,
-                onRetry: cubit.retryShowcase,
-              ),
-            ),
-            Success(:final data) when data.isEmpty => Padding(
-              padding: const EdgeInsets.only(top: AppConstants.spacingLg),
-              child: Text(
-                selectedCategoryId == null
-                    ? 'No courses to show yet.'
-                    : 'No courses in this category yet.',
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
+            ResultFailure(:final failure) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+                  child: SectionErrorView(
+                    failure: failure,
+                    onRetry: cubit.retryShowcase,
+                  ),
                 ),
-              ),
+                _inlineAds,
+              ],
+            ),
+            Success(:final data) when data.isEmpty => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: AppConstants.spacingLg),
+                  child: Text(
+                    selectedCategoryId == null
+                        ? 'No courses to show yet.'
+                        : 'No courses in this category yet.',
+                    style: context.textTheme.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                _inlineAds,
+              ],
             ),
             Success(:final data) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final rail in data.rails)
-                  if (data.coursesFor(rail).isNotEmpty)
-                    _ShowcaseRailSection(
-                      rail: rail,
-                      courses: data.coursesFor(rail),
-                      categoryId: selectedCategoryId,
-                      onCourseTap: (id) => _openCourseDetail(context, id),
-                    ),
+                for (final (i, rail) in data.rails
+                    .where((rail) => data.coursesFor(rail).isNotEmpty)
+                    .indexed) ...[
+                  _ShowcaseRailSection(
+                    rail: rail,
+                    courses: data.coursesFor(rail),
+                    categoryId: selectedCategoryId,
+                    onCourseTap: (id) => _openCourseDetail(context, id),
+                  ),
+                  // `inline` ads sit between rails: after the first one, so
+                  // the promo reads as part of the browse flow.
+                  if (i == 0) _inlineAds,
+                ],
               ],
             ),
           },
@@ -359,7 +375,7 @@ class _InterestChips extends StatelessWidget {
 }
 
 /// Udemy-style welcome header: an initials/photo avatar, a `Welcome, {name}`
-/// greeting, an occupation-style subtitle and a link to refine interests.
+/// greeting, a subtitle and an "Edit interest" link to the interests screen.
 /// Reads the signed-in user reactively from the app-wide [AuthCubit].
 class _WelcomeHeader extends StatelessWidget {
   const _WelcomeHeader({required this.onEditInterests});
@@ -440,7 +456,7 @@ class _WelcomeHeader extends StatelessWidget {
                   GestureDetector(
                     onTap: onEditInterests,
                     child: Text(
-                      'Edit occupation and interests',
+                      'Edit interest',
                       style: context.textTheme.labelLarge?.copyWith(
                         color: colors.primary,
                         fontWeight: FontWeight.w700,
@@ -509,7 +525,7 @@ class _SearchField extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: BorderRadius.circular(AppConstants.radius),
-          border: Border.all(color: AppColors.courseBorder, width: 1.4),
+          border: Border.all(color: context.colors.outlineVariant, width: 1.4),
         ),
         child: Row(
           children: [

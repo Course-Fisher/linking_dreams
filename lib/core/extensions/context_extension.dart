@@ -33,6 +33,8 @@ extension BuildContextX on BuildContext {
     String message, {
     bool isError = false,
     Duration? duration,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
     ScaffoldMessenger.of(this)
       ..hideCurrentSnackBar()
@@ -42,6 +44,13 @@ extension BuildContextX on BuildContext {
           backgroundColor: isError ? colors.error : null,
           behavior: SnackBarBehavior.floating,
           duration: duration ?? const Duration(seconds: 4),
+          action: actionLabel != null && onAction != null
+              ? SnackBarAction(
+                  label: actionLabel,
+                  textColor: isError ? colors.onError : null,
+                  onPressed: onAction,
+                )
+              : null,
         ),
       );
   }

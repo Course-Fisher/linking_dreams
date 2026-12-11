@@ -36,6 +36,10 @@ class ApiClient {
         receiveTimeout: config.receiveTimeout,
         contentType: Headers.jsonContentType,
         responseType: ResponseType.json,
+        // The backend tells the app from the dashboard by the missing browser
+        // `Origin`; this header makes it explicit. Student-only rules (e.g.
+        // workspace accounts being refused here) key off it.
+        headers: const {'x-client-type': 'mobile'},
       ),
     );
     // Connectivity first: an offline request is rejected here and never reaches

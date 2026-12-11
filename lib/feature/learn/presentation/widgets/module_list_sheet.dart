@@ -146,10 +146,11 @@ class _ModuleList extends StatelessWidget {
   /// When the class runs. Today's says so in words — a student scanning the
   /// list for "is it today?" shouldn't have to parse a date to answer it.
   String? _subtitle(CourseModuleModel module) {
-    final start = module.startTime?.toLocal();
+    // Nepal time, like the course page's hours (see NepalTime).
+    final start = module.startsAt?.inNepal;
     if (start == null) return module.isToday ? 'Today' : null;
     final time = DateFormat.jm().format(start);
-    return (module.isToday || start.isToday)
+    return (module.isToday || start.isSameDayAs(NepalTime.now()))
         ? 'Today · $time'
         : DateFormat.yMMMd().add_jm().format(start);
   }

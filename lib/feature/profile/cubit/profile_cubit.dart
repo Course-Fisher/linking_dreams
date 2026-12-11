@@ -101,8 +101,10 @@ class ProfileCubit extends AppCubit<ProfileState> {
     String? whatsappNumber,
     String? bio,
     String? academic,
+    String? occupation,
     DateTime? dateOfBirth,
-    String? address,
+    String? currentAddress,
+    String? homeAddress,
   }) async {
     final result = await _service.updateProfile(
       name: name,
@@ -110,12 +112,59 @@ class ProfileCubit extends AppCubit<ProfileState> {
       whatsappNumber: whatsappNumber,
       bio: bio,
       academic: academic,
+      occupation: occupation,
       dateOfBirth: dateOfBirth,
-      address: address,
+      currentAddress: currentAddress,
+      homeAddress: homeAddress,
     );
     return result.when(
       success: (profile) {
         _applyProfile(profile);
+        return null;
+      },
+      failure: (failure) => failure,
+    );
+  }
+
+  /// The profile form's dropdown lists (`GET /students/me/options`). Fetched
+  /// once and kept; a failure leaves them empty so the next call retries.
+  Future<ProfileOptions?> loadOptions() async {
+    if (state.options != null) return state.options;
+    final result = await _service.fetchOptions();
+    final options = result.dataOrNull;
+    if (options != null) safeEmit(state.copyWith(options: options));
+    return options;
+  }
+
+  /// Fetches `GET /students/me` fresh and folds it in. Returns null when the
+  /// request fails (the caller decides whether that should block anything).
+  Future<StudentModel?> refreshProfile() async {
+    final result = await _service.fetchProfile();
+    final profile = result.dataOrNull;
+    if (profile != null) {
+      safeEmit(
+        state.copyWith(
+          status: ProfileStatus.success,
+          profile: profile,
+          isSeeded: false,
+        ),
+      );
+    }
+    return profile;
+  }
+
+  /// The student chose not to pick interests now. Returns the [Failure] on
+  /// error, or null on success.
+  Future<Failure?> skipPreferences() async {
+    final result = await _service.skipPreferences();
+    return result.when(
+      success: (_) {
+        final profile = state.profile;
+        if (profile != null) {
+          safeEmit(
+            state.copyWith(profile: profile.copyWith(needsInterests: false)),
+          );
+        }
         return null;
       },
       failure: (failure) => failure,
@@ -150,8 +199,14 @@ class ProfileCubit extends AppCubit<ProfileState> {
             avatarUrl: profile.avatarUrl,
             whatsappNumber: profile.whatsappNumber,
             academic: profile.academic,
+            occupation: profile.occupation,
             dateOfBirth: profile.dateOfBirth,
-            address: profile.address,
+            currentAddress: profile.currentAddress,
+            homeAddress: profile.homeAddress,
+            phoneNumberVerified: profile.phoneNumberVerified,
+            isProfileComplete: profile.isProfileComplete,
+            // The server recomputes these on every save.
+            missingFields: profile.missingFields,
           );
     safeEmit(state.copyWith(profile: merged));
     _auth.updateUser(
@@ -168,7 +223,14 @@ class ProfileCubit extends AppCubit<ProfileState> {
     final result = await _service.updatePreferences(categoryIds);
     return result.when(
       success: (saved) {
-        safeEmit(state.copyWith(preferences: saved));
+        final profile = state.profile;
+        safeEmit(
+          state.copyWith(
+            preferences: saved,
+            // Saving interests also clears the server's `needsInterests`.
+            profile: profile?.copyWith(needsInterests: false),
+          ),
+        );
         return null;
       },
       failure: (failure) => failure,

@@ -355,6 +355,15 @@ class _ProfileView extends StatelessWidget {
           ProfileMenuSection(
             title: 'Settings',
             tiles: [
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: locator<ThemeModeController>(),
+                builder: (context, mode, _) => ProfileMenuTile(
+                  icon: mode.icon,
+                  title: 'Appearance',
+                  subtitle: mode.label,
+                  onTap: () => _pickThemeMode(context, mode),
+                ),
+              ),
               ProfileMenuTile(
                 icon: Icons.notifications_none_rounded,
                 title: 'Notifications',
@@ -549,4 +558,47 @@ class _HeaderError extends StatelessWidget {
       ),
     );
   }
+}
+
+/// System default / Light / Dark. Applies immediately and is remembered on
+/// this phone.
+Future<void> _pickThemeMode(BuildContext context, ThemeMode current) async {
+  final picked = await showModalBottomSheet<ThemeMode>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: RadioGroup<ThemeMode>(
+        groupValue: current,
+        onChanged: (mode) => Navigator.of(sheetContext).pop(mode),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.spacingLg,
+                0,
+                AppConstants.spacingLg,
+                AppConstants.spacingSm,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Appearance',
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+            ),
+            for (final mode in ThemeMode.values)
+              RadioListTile<ThemeMode>(
+                value: mode,
+                title: Text(mode.label),
+                secondary: Icon(mode.icon),
+              ),
+            const SizedBox(height: AppConstants.spacingSm),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (picked != null) await locator<ThemeModeController>().set(picked);
 }

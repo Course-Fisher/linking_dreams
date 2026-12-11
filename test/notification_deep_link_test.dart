@@ -229,9 +229,7 @@ void main() {
       },
     );
 
-    test('rows ignore deepLink entirely — target is the only routing input', () {
-      // Screen-mapping doc: `deepLink` exists for the FCM consumer. A row that
-      // carries only a deepLink has, by definition, no in-app destination.
+    test('a row with only a deepLink routes on it (v2 contract)', () {
       final model = NotificationModel.fromJson(
         _row(
           id: 3,
@@ -241,10 +239,43 @@ void main() {
         ),
       );
 
-      expect(model.target, isNull);
-      expect(model.hasTarget, isFalse);
-      // Kept verbatim for the debug inspector, just never routed on.
+      expect(model.target?.type, NotificationTargetType.module);
+      expect(model.target?.id, 88);
+      expect(model.target?.courseId, 12);
+      expect(model.hasTarget, isTrue);
       expect(model.deepLink, 'linking_dreams://module/88?courseId=12');
+    });
+
+    test('tab and itemId reach the class route', () {
+      final model = NotificationModel.fromJson(
+        _row(
+          id: 9,
+          type: 'module_assignment',
+          target: {'type': 'module', 'id': 12, 'courseId': 3},
+          deepLink:
+              'coursefisher://module/12?courseId=3&tab=assignments&itemId=40',
+        ),
+      );
+
+      expect(model.target?.tab, 'assignments');
+      expect(model.target?.itemId, 40);
+      final description = NotificationDeepLink.describe(model.target);
+      expect(description, contains('learn'));
+      expect(description, contains('tab: assignments'));
+      expect(description, contains('itemId: 40'));
+      expect(description, contains('moduleId: 12'));
+    });
+
+    test('push data carries tab and itemId', () {
+      final target = NotificationTarget.fromPushData({
+        'targetType': 'module',
+        'targetId': '12',
+        'courseId': '3',
+        'tab': 'notes',
+        'itemId': '7',
+      });
+      expect(target?.tab, 'notes');
+      expect(target?.itemId, 7);
     });
 
     test('no target and no deepLink means "open the list"', () {

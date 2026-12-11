@@ -63,8 +63,8 @@ class AppColors {
   static const Color gray5D6060 = Color(0xFF5D6060);
 
   // ── Udemy accent tokens ────────────────────────────────────────────────────
-  // Fixed brand-neutral accents copied from Udemy's design language (the app
-  // forces light mode, so these are not theme-dependent). The primary hue is
+  // Fixed brand-neutral accents copied from Udemy's design language (badges
+  // keep their own light fill in both themes). The primary hue is
   // deliberately NOT touched here — it stays the app's own pink brand colour.
   /// Filled star glyph colour in rating rows.
   static const Color ratingStar = Color(0xFFE59819);
@@ -87,7 +87,9 @@ class AppColors {
   static const Color valueForMoneyBackground = Color(0xFFD3EDE0);
   static const Color valueForMoneyText = Color(0xFF0C4D34);
 
-  /// Hairline border around cards, category pills and bordered panels.
+  /// Hairline border around cards, category pills and bordered panels — the
+  /// light theme's `outlineVariant`. Widgets should prefer
+  /// `colorScheme.outlineVariant`, which follows dark mode too.
   static const Color courseBorder = Color(0xFFD1D7DC);
 
   static Color primary(BuildContext context) =>
@@ -145,55 +147,71 @@ class AppColors {
 class DarkColor {
   const DarkColor._();
 
-  static const Color primary = Color(0xFFB3C5FF);
-  static const Color onPrimary = Color(0xFF00184A);
-  static const Color primaryContainer = Color(0xFF003B99);
-  static const Color onPrimaryContainer = Color(0xFFFFFFFF);
-  static const Color secondary = Color(0xFFDEFEFE);
-  static const Color onSecondary = Color(0xFF173536);
-  static const Color secondaryContainer = Color(0xFF004F51);
-  static const Color onSecondaryContainer = Color(0xFF9CF1F2);
-  static const Color tertiary = Color(0xFFFFF3E7);
+  // ── Brand ────────────────────────────────────────────────────────────────
+  // The same brand pink as light mode, not a pastel: white-on-primary
+  // surfaces (buttons, the profile header, selected chips) stay legible and
+  // the app reads as itself in both themes.
+  static const Color primary = Color(0xFFE91E64);
+  static const Color onPrimary = Color(0xFFFFFFFF);
+  static const Color primaryContainer = Color(0xFF8E0038);
+  static const Color onPrimaryContainer = Color(0xFFFFD9E2);
+
+  // Secondary: white — the dark-mode mirror of light mode's black emphasis.
+  static const Color secondary = Color(0xFFFFFFFF);
+  static const Color onSecondary = Color(0xFF000000);
+  static const Color secondaryContainer = Color(0xFF3E4143);
+  static const Color onSecondaryContainer = Color(0xFFE2E2E6);
+
+  static const Color tertiary = Color(0xFFD4C4B3);
   static const Color onTertiary = Color(0xFF382F23);
-  static const Color tertiaryContainer = Color(0xFFD8C8B7);
-  static const Color onTertiaryContainer = Color(0xFF41372B);
-  static const Color error = Color(0xFFF2B8B5);
-  static const Color onError = Color(0xFF690006);
-  static const Color errorContainer = Color(0xFFD0322D);
-  static const Color onErrorContainer = Color(0xFFFFFFFF);
-  static const Color background = Color(0xFF10131C);
-  static const Color onBackground = Color(0xFFE1E2EE);
-  static const Color surface = Color(0xFF10131C);
-  static const Color onSurface = Color(0xFFE1E2EE);
-  static const Color surfaceVariant = Color(0xFF424656);
-  static const Color onSurfaceVariant = Color(0xFFC2C6D8);
-  static const Color outline = Color(0xFF8C90A1);
-  static const Color outlineVariant = Color(0xFF1D1F28);
-  static const Color surfaceTint = Color(0xFFB3C5FF);
+  static const Color tertiaryContainer = Color(0xFF504538);
+  static const Color onTertiaryContainer = Color(0xFFF0E0CE);
+
+  static const Color error = Color(0xFFFFB4AB);
+  static const Color onError = Color(0xFF690005);
+  static const Color errorContainer = Color(0xFF93000A);
+  static const Color onErrorContainer = Color(0xFFFFDAD6);
+
+  // ── Neutrals ─────────────────────────────────────────────────────────────
+  // Udemy's dark neutrals: near-black surfaces, off-white text, a cool mid
+  // grey for meta text.
+  static const Color background = Color(0xFF121214);
+  static const Color onBackground = Color(0xFFF7F9FA);
+  static const Color surface = Color(0xFF121214);
+  static const Color onSurface = Color(0xFFF7F9FA);
+  static const Color surfaceVariant = Color(0xFF3E4143);
+  static const Color onSurfaceVariant = Color(0xFFB8BEC2);
+  static const Color outline = Color(0xFF8A9096);
+  static const Color outlineVariant = Color(0xFF3E4143);
+  static const Color surfaceTint = Color(0xFFE91E64);
   static const Color shadow = Color(0xFF000000);
   static const Color scrim = Color(0xFF000000);
-  static const Color inverseSurface = Color(0xFFE1E2EE);
-  static const Color inverseOnSurface = Color(0xFF2E303A);
-  static const Color inversePrimary = Color(0xFF0054D7);
-  static const Color primaryFixed = Color(0xFFDBE1FF);
-  static const Color onPrimaryFixed = Color(0xFF00184A);
-  static const Color primaryFixedDim = Color(0xFFB3C5FF);
-  static const Color onPrimaryFixedVariant = Color(0xFF003FA5);
-  static const Color secondaryFixed = Color(0xFFC8E9E9);
-  static const Color onSecondaryFixed = Color(0xFF002020);
-  static const Color secondaryFixedDim = Color(0xFFADCDCD);
-  static const Color onSecondaryFixedVariant = Color(0xFF2E4C4C);
+  static const Color inverseSurface = Color(0xFFF1F1F1);
+  static const Color inverseOnSurface = Color(0xFF303030);
+  static const Color inversePrimary = Color(0xFFE91E64);
+
+  // ── Fixed roles (identical in both themes by definition) ─────────────────
+  static const Color primaryFixed = Color(0xFFFFD9E2);
+  static const Color onPrimaryFixed = Color(0xFF3E001B);
+  static const Color primaryFixedDim = Color(0xFFFFB1C8);
+  static const Color onPrimaryFixedVariant = Color(0xFF8E0038);
+  static const Color secondaryFixed = Color(0xFFE2E2E6);
+  static const Color onSecondaryFixed = Color(0xFF1B1B1F);
+  static const Color secondaryFixedDim = Color(0xFFC6C6CA);
+  static const Color onSecondaryFixedVariant = Color(0xFF46464A);
   static const Color tertiaryFixed = Color(0xFFF0E0CE);
   static const Color onTertiaryFixed = Color(0xFF221A10);
   static const Color tertiaryFixedDim = Color(0xFFD4C4B3);
   static const Color onTertiaryFixedVariant = Color(0xFF504538);
-  static const Color surfaceDim = Color(0xFF10131C);
-  static const Color surfaceBright = Color(0xFF363942);
-  static const Color surfaceContainerLowest = Color(0xFF0B0E16);
-  static const Color surfaceContainerLow = Color(0xFF191B24);
-  static const Color surfaceContainer = Color(0xFF1D1F28);
-  static const Color surfaceContainerHigh = Color(0xFF272A33);
-  static const Color surfaceContainerHighest = Color(0xFF32343E);
+
+  // ── Surface containers ───────────────────────────────────────────────────
+  static const Color surfaceDim = Color(0xFF121214);
+  static const Color surfaceBright = Color(0xFF38393C);
+  static const Color surfaceContainerLowest = Color(0xFF0C0C0E);
+  static const Color surfaceContainerLow = Color(0xFF1C1D1F);
+  static const Color surfaceContainer = Color(0xFF232427);
+  static const Color surfaceContainerHigh = Color(0xFF2D2F31);
+  static const Color surfaceContainerHighest = Color(0xFF36383B);
 }
 
 class LightColor {

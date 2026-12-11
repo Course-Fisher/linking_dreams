@@ -26,8 +26,10 @@ class ProfileServiceImpl implements ProfileService {
     String? whatsappNumber,
     String? bio,
     String? academic,
+    String? occupation,
     DateTime? dateOfBirth,
-    String? address,
+    String? currentAddress,
+    String? homeAddress,
   }) {
     return _apiClient.patch<StudentModel>(
       ApiEndpoints.studentsMe,
@@ -37,11 +39,38 @@ class ProfileServiceImpl implements ProfileService {
         'whatsappNumber': ?whatsappNumber,
         'bio': ?bio,
         'academic': ?academic,
+        'occupation': ?occupation,
         if (dateOfBirth != null)
-          'dateOfBirth': dateOfBirth.toIso8601String().substring(0, 10),
-        'address': ?address,
+          'dateOfBirth': _isoDate(dateOfBirth),
+        'currentAddress': ?currentAddress,
+        'homeAddress': ?homeAddress,
       },
       parser: (json) => StudentModel.fromJson(json as Map<String, dynamic>),
+    );
+  }
+
+  /// `YYYY-MM-DD` from the calendar date as picked — never via UTC, which
+  /// would shift a local-midnight date back a day east of Greenwich.
+  static String _isoDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<Result<ProfileOptions>> fetchOptions() {
+    return _apiClient.get<ProfileOptions>(
+      ApiEndpoints.studentsMeOptions,
+      parser: (json) => json is Map<String, dynamic>
+          ? ProfileOptions.fromJson(json)
+          : const ProfileOptions(),
+    );
+  }
+
+  @override
+  Future<Result<void>> skipPreferences() {
+    return _apiClient.post<void>(
+      ApiEndpoints.studentsMePreferencesSkip,
+      parser: (_) {},
     );
   }
 

@@ -1,4 +1,4 @@
-import '../../../config/utils/extension/date_extension.dart';
+import '../../../core/utils/nepal_time.dart';
 
 /// What a row in the `/modules` feed actually *is*.
 ///
@@ -367,8 +367,10 @@ class CourseModuleModel {
   final bool? hasResponded;
 
   /// The server's verdict on whether the class can be joined right now: true
-  /// only once the teacher has started it and it has a link. Null on a payload
-  /// that predates the field — see [isJoinable].
+  /// from the scheduled start until the scheduled end (or earlier, once the
+  /// teacher presses Start class); false for cancelled, completed and
+  /// physical classes and classes with no link. Null on a payload that
+  /// predates the field — see [isJoinable].
   final bool? canJoin;
 
   /// Where the live class stands (`completed` once it's over). Kept as the raw
@@ -395,6 +397,24 @@ class CourseModuleModel {
   /// The live session has finished.
   bool get isLiveCompleted =>
       liveState?.trim().toLowerCase() == 'completed' || isCompleted;
+
+  /// The class was called off.
+  bool get isCancelled {
+    final state = liveState?.trim().toLowerCase();
+    return state == 'cancelled' || state == 'canceled';
+  }
+
+  /// An online class the student can open that hasn't started (or at least
+  /// isn't joinable) yet and isn't over — what the disabled "Join the class"
+  /// button stands for. The backend opens `canJoin` at the scheduled start,
+  /// so the player re-asks while this holds and the start is near.
+  bool get isAwaitingJoin {
+    if (isSlot || isLocked || isPhysical || isCancelled) return false;
+    if (isLiveCompleted || hasEnded || isJoinable || hasRecording) return false;
+    final start = startsAt;
+    return start == null ||
+        start.difference(DateTime.now()) < const Duration(hours: 2);
+  }
 
   /// Whether Join should be offered. [canJoin] decides whenever the backend
   /// sent it; an older payload falls back to "has a link and isn't over".
@@ -448,13 +468,15 @@ class CourseModuleModel {
   /// longer reads as scheduled — but it's still today's class, and the student
   /// still wants to find it. [ModuleStatus.scheduled] is the fallback for a
   /// feed that sends no times at all.
-  bool get isToday => startsAt?.isToday ?? isScheduled;
+  ///
+  /// "Today" is Kathmandu's today — the schedule's own clock (see NepalTime).
+  bool get isToday => startsAt?.isTodayInNepal ?? isScheduled;
 
   /// Whether this class carries a date and that date is today — [isToday]
   /// without the status fallback. What the player opens on: a feed that dates
   /// nothing can mark every upcoming class `scheduled`, and "today" has to
   /// name one class, not all of them.
-  bool get isDatedToday => startsAt?.isToday ?? false;
+  bool get isDatedToday => startsAt?.isTodayInNepal ?? false;
 
   /// Whether the class has already finished. False when it carries no end —
   /// an unfinished class and an untimed one both still lie ahead.
@@ -522,6 +544,41 @@ class CourseModuleModel {
     // List-only, like access: the detail call doesn't know the rest of the
     // feed, so it can't say which class is current.
     isCurrent: isCurrent,
+  );
+
+  /// This class (already merged with its detail) brought up to date with a
+  /// fresh list [row] — the other direction from [mergeDetail]. The list is
+  /// the authority on access, status, schedule and `canJoin`; only what the
+  /// list never carries (the join and recording links, a description) is kept
+  /// from before. A link is dropped once the row says the class can't be
+  /// joined: the server sends none then.
+  CourseModuleModel withListFields(CourseModuleModel row) => CourseModuleModel(
+    id: id,
+    title: row.title.isNotEmpty ? row.title : title,
+    courseId: row.courseId ?? courseId,
+    bundleId: row.bundleId ?? bundleId,
+    description: row.description ?? description,
+    order: row.order ?? order,
+    type: row.type,
+    offerData: row.offerData ?? offerData,
+    joinClassUrl: row.joinClassUrl ?? (row.canJoin == false ? null : joinClassUrl),
+    recordedClassUrl: row.recordedClassUrl ?? recordedClassUrl,
+    startTime: row.startTime ?? startTime,
+    endTime: row.endTime ?? endTime,
+    liveStartedAt: row.liveStartedAt ?? liveStartedAt,
+    liveEndedAt: row.liveEndedAt ?? liveEndedAt,
+    isPublished: row.isPublished,
+    status: row.status == ModuleStatus.unknown ? status : row.status,
+    isAdminCreated: row.isAdminCreated,
+    isUnlocked: row.isUnlocked,
+    hasResponded: row.hasResponded ?? hasResponded,
+    canJoin: row.canJoin ?? canJoin,
+    liveState: row.liveState ?? liveState,
+    completedNote: row.completedNote ?? completedNote,
+    isPhysical: row.isPhysical || isPhysical,
+    location: row.location ?? location,
+    reportingTime: row.reportingTime ?? reportingTime,
+    isCurrent: row.isCurrent,
   );
 
   CourseModuleModel copyWith({bool? isUnlocked, bool? hasResponded}) {

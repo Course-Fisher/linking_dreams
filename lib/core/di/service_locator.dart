@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:get_it/get_it.dart';
 
 import '../../feature/advertisement/cubit/index.dart';
+import '../../feature/advertisement/data/index.dart';
 import '../../feature/advertisement/services/index.dart';
 import '../../feature/auth/cubit/index.dart';
 import '../../feature/auth/models/index.dart';
@@ -30,6 +31,7 @@ import '../../feature/wallet/cubit/index.dart';
 import '../../feature/wallet/services/index.dart';
 import '../../feature/wishlist/cubit/index.dart';
 import '../../feature/wishlist/services/index.dart';
+import '../../config/theme/theme_mode_controller.dart';
 import '../error/index.dart';
 import '../network/index.dart';
 import '../utils/index.dart';
@@ -38,6 +40,11 @@ final GetIt locator = GetIt.instance;
 
 Future<void> setupLocator({AppInfo? appInfo}) async {
   locator.registerSingleton<AppInfo>(appInfo ?? await AppInfo.load());
+
+  // Read before the first frame so the app opens in the student's theme.
+  final themeMode = ThemeModeController();
+  await themeMode.load();
+  locator.registerSingleton<ThemeModeController>(themeMode);
 
   locator.registerLazySingleton<ErrorReporter>(
     () => const CrashlyticsErrorReporter(),
@@ -86,7 +93,12 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     )
     // Factories: one short-lived form cubit per screen.
     ..registerFactory<LoginCubit>(
-      () => LoginCubit(locator<AuthService>(), locator<AuthCubit>()),
+      () => LoginCubit(
+        locator<AuthService>(),
+        locator<AuthCubit>(),
+        beforeEnter: (user) =>
+            locator<PreferencesPromptGate>().checkFor(user.id),
+      ),
     )
     ..registerFactory<SignupCubit>(() => SignupCubit(locator<AuthService>()))
     ..registerFactory<ForgotPasswordCubit>(
@@ -136,6 +148,7 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     ..registerLazySingleton<AdvertisementService>(
       () => AdvertisementServiceImpl(locator<ApiClient>()),
     )
+    ..registerLazySingleton<PopupFrequencyStore>(SecurePopupFrequencyStore.new)
     ..registerLazySingleton<AdvertisementCubit>(
       () => AdvertisementCubit(locator<AdvertisementService>()),
     )
@@ -344,7 +357,17 @@ Future<void> setupLocator({AppInfo? appInfo}) async {
     ..registerFactory<PreferencesCubit>(
       () => PreferencesCubit(locator<HomeService>()),
     )
-    // In-session flag: sign-up requests the one-time preferences onboarding,
-    // the router redirects to it, and the preferences screen clears it.
-    ..registerLazySingleton<PreferencesPromptGate>(PreferencesPromptGate.new);
+    // Mirrors the server's `needsInterests`: the router shows the interests
+    // screen before Home while it's pending; the screen clears it on save/skip.
+    ..registerLazySingleton<PreferencesPromptGate>(
+      () => PreferencesPromptGate(
+        fetchNeedsInterests: () async => (await locator<ProfileService>()
+                .fetchProfile())
+            .dataOrNull
+            ?.needsInterests,
+      ),
+    );
+  // A restored session (app launch) is checked here; sign-in checks before it
+  // hands over the session (see LoginCubit).
+  locator<PreferencesPromptGate>().attach(locator<AuthCubit>());
 }

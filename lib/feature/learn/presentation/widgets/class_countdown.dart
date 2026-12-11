@@ -100,7 +100,8 @@ class _ClassCountdownState extends State<ClassCountdown> {
     final deadline = _deadline();
     if (deadline == null) return null;
     final now = DateTime.now();
-    if (!deadline.at.isSameDayAs(now)) return null;
+    // Only on the class's own day — Kathmandu's day, the schedule's clock.
+    if (!deadline.at.inNepal.isSameDayAs(NepalTime.of(now))) return null;
     final left = deadline.at.difference(now);
     return (
       label: '${deadline.live ? 'Ends in' : 'Starts in'} ${_remaining(left)}',

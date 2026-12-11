@@ -22,8 +22,7 @@ class SignUpRequest {
     'name': name,
     'email': email,
     'password': password,
-    // The mobile app always registers plain students.
-    'accountType': 'student',
+    // No `accountType`: the server sets it (every app sign-up is a student).
     if (phoneNumber != null && phoneNumber!.isNotEmpty)
       'phoneNumber': phoneNumber,
     if (bio != null && bio!.isNotEmpty) 'bio': bio,

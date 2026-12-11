@@ -10,6 +10,7 @@ class ProfileState {
     this.failure,
     this.isRefreshing = false,
     this.isSeeded = false,
+    this.options,
   });
 
   final ProfileStatus status;
@@ -25,6 +26,9 @@ class ProfileState {
   /// — real data, just possibly a few seconds stale.
   final bool isSeeded;
 
+  /// Dropdown lists for the profile form; null until first fetched.
+  final ProfileOptions? options;
+
   ProfileState copyWith({
     ProfileStatus? status,
     StudentModel? profile,
@@ -32,6 +36,7 @@ class ProfileState {
     Failure? failure,
     bool? isRefreshing,
     bool? isSeeded,
+    ProfileOptions? options,
   }) {
     return ProfileState(
       status: status ?? this.status,
@@ -40,6 +45,7 @@ class ProfileState {
       failure: failure ?? this.failure,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       isSeeded: isSeeded ?? this.isSeeded,
+      options: options ?? this.options,
     );
   }
 }
