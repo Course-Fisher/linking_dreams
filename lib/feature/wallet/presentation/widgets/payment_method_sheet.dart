@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -87,7 +89,8 @@ class PaymentMethodSheet extends StatefulWidget {
 class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
   late _PurchaseOption _purchaseOption;
   CourseBundleModel? _selectedBundle;
-  _PaymentMethod _method = _PaymentMethod.esewa;
+  _PaymentMethod _method =
+      Platform.isIOS ? _PaymentMethod.esewa : _PaymentMethod.manual;
   late final TextEditingController _couponController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
@@ -717,13 +720,22 @@ class _PaymentMethodList extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _MethodRow(
-            selected: selected == _PaymentMethod.esewa,
-            icon: Icons.account_balance_wallet_rounded,
-            title: 'Pay with eSewa',
-            subtitle: 'Fast, secure — confirmed instantly',
-            onTap: () => onChanged(_PaymentMethod.esewa),
-          ),
+          if (Platform.isIOS)
+            _MethodRow(
+              selected: selected == _PaymentMethod.esewa,
+              icon: Icons.account_balance_wallet_rounded,
+              title: 'Pay with eSewa',
+              subtitle: 'Fast, secure — confirmed instantly',
+              onTap: () => onChanged(_PaymentMethod.esewa),
+            )
+          else
+            _MethodRow(
+              selected: selected == _PaymentMethod.manual,
+              icon: Icons.qr_code_scanner_rounded,
+              title: 'Manual transaction (pay via QR)',
+              subtitle: 'Scan, upload proof — an admin reviews it shortly',
+              onTap: () => onChanged(_PaymentMethod.manual),
+            ),
         ],
       ),
     );
