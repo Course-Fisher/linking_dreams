@@ -22,24 +22,5 @@ flutter:
       android:
         package: com.f1soft.esewa.esewa_flutter_sdk
         pluginClass: EsewaFlutterSdkPlugin
-      # iOS REGISTRATION DISABLED — 2026-09-24.
-      #
-      # EsewaSDK.framework (ios/EsewaSDK.framework) is a vendored binary built
-      # with Apple Swift 6.3.2 against iOS SDK 26.5. The Xcode installed here is
-      # 26.3 (Swift 6.2.4, iOS SDK 26.2), and a .swiftinterface cannot be read by
-      # an older compiler, so every iOS build failed with
-      # "failed to build module 'EsewaSDK'; this SDK is not supported by the
-      # compiler" plus ~60 'X is not a member type of EsewaSDK.EsewaSDK' errors.
-      # It is also a device-only arm64 slice (no simulator slice), which made
-      # iOS Simulator builds impossible regardless of toolchain.
-      #
-      # Dropping the ios entry unregisters the plugin for iOS only: no pod, no
-      # framework, nothing to compile. Android is untouched, and every Dart type
-      # still exists so app code and tests are unchanged.
-      #
-      # TO RESTORE: update Xcode to a build shipping Swift >= 6.3.2 / iOS SDK
-      # >= 26.5, uncomment the two lines below, then re-enable the iOS guard in
-      # lib/feature/wallet/services/esewa_service.dart. For Simulator support
-      # eSewa must additionally ship an .xcframework with simulator slices.
-      # ios:
-      #   pluginClass: EsewaFlutterSdkPlugin
+      ios:
+        pluginClass: EsewaFlutterSdkPlugin

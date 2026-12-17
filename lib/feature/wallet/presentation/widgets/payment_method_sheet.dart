@@ -204,12 +204,7 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
 
     switch (_method) {
       case _PaymentMethod.esewa:
-        checkoutCubit.startCheckout(
-          widget.courseId,
-          productName: widget.courseTitle,
-          couponCode: couponCode,
-          bundleIds: bundleIds,
-        );
+        checkoutCubit.openEsewaDirectly();
       case _PaymentMethod.manual:
         manualCubit.startCheckout(
           widget.courseId,

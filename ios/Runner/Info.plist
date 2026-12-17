@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to take a photo of your payment receipt for manual (QR) checkout.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Used by the integrated eSewa payment SDK for fraud prevention and transaction verification during course checkout.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Used to pick a screenshot of your payment receipt for manual (QR) checkout.</string>
 	<key>UIApplicationSceneManifest</key>

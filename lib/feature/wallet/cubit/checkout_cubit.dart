@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
-
 import '../../../config/env/index.dart';
 import '../../../core/index.dart';
 import '../models/index.dart';
@@ -224,8 +222,8 @@ class CheckoutCubit extends AppCubit<CheckoutState> {
   /// [AppConfig]) so the native sheet can be exercised without a real
   /// backend-created order. The status poll won't find a matching payment —
   /// this only checks that the SDK sheet launches.
-  void debugOpenEsewaBypassIntent() {
-    if (!kDebugMode || state.isBusy) return;
+  void openEsewaDirectly() {
+    if (state.isBusy) return;
     final config = AppConfig.instance;
     _openSheet(
       EsewaSdkPayment(

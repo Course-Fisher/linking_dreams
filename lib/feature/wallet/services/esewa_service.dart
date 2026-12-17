@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 import 'package:esewa_flutter_sdk/esewa_config.dart';
 import 'package:esewa_flutter_sdk/esewa_flutter_sdk.dart';
 import 'package:esewa_flutter_sdk/esewa_payment.dart';
@@ -32,21 +30,6 @@ class EsewaService {
     void Function(String reason)? onFailure,
     void Function(String reason)? onCancel,
   }) {
-    // The plugin is unregistered for iOS (see esewa_flutter_sdk/pubspec.yaml —
-    // the vendored EsewaSDK.framework needs a newer Xcode than we can build
-    // with). `initPayment` fires its method call *without awaiting it*, so the
-    // resulting MissingPluginException would land as an unhandled async error
-    // and none of the three callbacks would ever run — parking CheckoutCubit in
-    // `awaitingGateway` forever. Fail fast so the caller still verifies
-    // server-side and reports an honest outcome.
-    if (Platform.isIOS) {
-      AppLogger.e(
-        'SDK disabled on iOS — see esewa_flutter_sdk/pubspec.yaml',
-        name: 'ESEWA',
-      );
-      onFailure?.call('eSewa SDK is unavailable on iOS in this build');
-      return;
-    }
     AppLogger.i(
       'Init pay: env=${payment.environment} product=${payment.productId} '
       'price=${payment.productPrice}',
